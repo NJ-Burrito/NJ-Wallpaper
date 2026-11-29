@@ -1,7 +1,9 @@
 # Settings window + tray menu — UX brief (phase 1)
 
 Mode: **Operate** (the visitor completes a task: set a wallpaper, tune quality).
-Decided by Nader 2026-11-29: library grid · native Windows 11 feel · Arabic + English switch.
+Decided by Nader 2026-11-29: library grid · Arabic + English switch · **NJ family look and
+packaging, like NJ-Flush and NJ-Sort** (his later request "make an exe file with hud to it like
+in nj-flush and nj-sort" supersedes the earlier "native Windows 11 feel" answer).
 
 ## 1. Job and audience
 Nader (and anyone he shares it with) on a laptop, usually mid-work, wanting to change what
@@ -14,13 +16,38 @@ changes within 1 s of the click, and the window can close with nothing left to "
 (every change applies at once; no Save button).
 
 ## 3. Selected direction
-- Windows 11 look: light/dark follows the system theme, rounded 8 px cards, quiet borders,
-  one accent colour (system accent), generous 16/24 px spacing. Font: **Thmanyah Sans**
-  (house rule; never Segoe/Cairo).
-- **Technology consequence:** egui cannot shape Arabic, so the settings window is a
-  **WebView2 page in its own process** (`nj-wallpaper.exe --settings`, `wry`). It costs
-  memory only while open; closing it ends the process. The wallpaper process stays native.
-- Language switch AR ⇄ EN in the header; Arabic = whole window `dir="rtl"`, mirrored layout.
+- **NJ family design** (NJ-Sort 1.1 window, NJ-Flush widget): dark navy window, rounded
+  cards with a thin lighter border, title block = logo + one-line subtitle, a green "Running in
+  the hidden icons" pill top-right, toggles each with a one-line explanation, footer
+  `Quit NJ-Wallpaper` (red text) · version · `Close (keeps running)`.
+  **Accent: frog green `#6EBE5A`** (amber is NJ-Sort's, cyan is NJ-Flush's).
+- Font: **Thmanyah Sans** (installed per-user; not bundled).
+- Language: **Auto / English / العربية** (Auto follows the Windows display language); Arabic
+  mirrors the whole window right to left, as NJ-Sort does.
+- **Technology consequence:** egui cannot shape Arabic, so the settings window is a WebView2
+  page in its own process (`/settings`, `wry`), opened on demand; closing it frees its memory.
+  The HUD and the wallpaper stay native (Direct2D/DirectWrite), so the always-on parts stay light.
+
+### 3b. Packaging (like NJ-Flush / NJ-Sort)
+- One `NJ-Wallpaper.exe` with the frog icon and version info. Run from anywhere: it copies
+  itself to `%LOCALAPPDATA%\NJ-Wallpaper\NJ-Wallpaper.exe` (no admin), starts from there, and
+  the downloaded copy exits. Double-clicking it while running opens the settings window.
+- Switches: `/settings`, `/uninstall` (stops it, removes autostart, restores the Windows
+  wallpaper, keeps `config.toml`); an unknown switch does nothing.
+
+### 3c. HUD widget (above the taskbar clock, like NJ-Flush's)
+```
++---------------------------------------+
+| [frog] Fractal.mp4          [⏸][⏭][⚙] |
+|        Playing · Balanced · 30 fps    |
++---------------------------------------+
+```
+- ~280×64 px at 100 % scaling, dark card, 40 % opacity when idle, full on hover.
+- ⏸ pause/resume · ⏭ next wallpaper in the library (primary screen) · ⚙ settings;
+  double-click opens settings. The status line says why it is paused
+  ("Paused · a window covers the desktop").
+- Native layered window, Direct2D/DirectWrite (Arabic shaped by Windows); setting
+  "Show the widget" (on by default).
 
 ## 4. Layout
 
