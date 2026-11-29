@@ -6,7 +6,6 @@ use crate::surface::Surface;
 use std::path::Path;
 use windows::core::*;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Variant::*;
 
 pub struct SwPlayer { reader: IMFSourceReader, size: (u32, u32), buf: Vec<u8> }
 
