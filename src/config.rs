@@ -40,6 +40,15 @@ impl Default for AutoPause {
     fn default() -> Self { AutoPause { fullscreen: true, covered: true, battery: false } }
 }
 
+/// The frog on the wallpaper (pretend-only; it never changes a file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PetCfg { pub enabled: bool, pub bubbles: bool, pub hunt: bool }
+
+impl Default for PetCfg {
+    fn default() -> Self { PetCfg { enabled: true, bubbles: true, hunt: true } }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -49,6 +58,7 @@ pub struct Config {
     pub library: PathBuf,
     pub lang: Lang,
     pub start_with_windows: bool,
+    pub pet: PetCfg,
     pub screens: BTreeMap<String, ScreenCfg>,
 }
 
@@ -57,7 +67,7 @@ impl Default for Config {
         let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
-            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false,
+            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
             screens: BTreeMap::new(),
         }
     }
@@ -104,6 +114,7 @@ mod tests {
         assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
         assert!(!c.paused);
         assert_eq!(c.lang, Lang::Auto);
+        assert_eq!(c.pet, PetCfg { enabled: true, bubbles: true, hunt: true });
     }
 
     #[test]

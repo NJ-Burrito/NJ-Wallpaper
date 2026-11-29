@@ -30,6 +30,7 @@ pub fn reason(monitor_id: &str, s: &SysState, cfg: &Config) -> Option<Reason> {
     else { None }
 }
 
+#[cfg(test)]
 pub fn should_pause(monitor_id: &str, s: &SysState, cfg: &Config) -> bool { reason(monitor_id, s, cfg).is_some() }
 
 /// shortcut: "covered" only looks at the foreground window (maximised); a stack of
@@ -54,6 +55,14 @@ pub fn probe(mons: &[Monitor], locked: bool) -> SysState {
         }
     }
     s
+}
+
+/// The desktop itself (not the taskbar) is the foreground window.
+pub fn desktop_in_front() -> bool {
+    let h = unsafe { GetForegroundWindow() };
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
+    matches!(String::from_utf16_lossy(&buf[..n]).as_str(), "Progman" | "WorkerW")
 }
 
 fn is_desktop(h: HWND) -> bool {

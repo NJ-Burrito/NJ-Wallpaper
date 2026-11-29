@@ -7,6 +7,9 @@ mod install;
 mod media;
 mod monitors;
 mod pause;
+mod pet;
+#[cfg(test)]
+mod pet_checks;
 mod surface;
 mod tray;
 

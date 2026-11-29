@@ -1,0 +1,75 @@
+# NJ-Wallpaper
+
+A very light live wallpaper for Windows by Nader Alzghoul. It plays a video or shows a still
+behind the desktop icons, and a cute frog lives on it. The frog hops around your icons, naps in
+the Recycle Bin, "eats" your files with its tongue and hunts your cursor when it is hungry.
+It is **pretend-only**: it never changes, moves or deletes a file.
+
+## Run it
+
+1. Double-click `NJ-Wallpaper.exe`. It installs itself to `%LOCALAPPDATA%\NJ-Wallpaper` and starts.
+2. The frog icon in the tray holds the controls:
+   - **Right-click:** Pause, Quality (Low / Balanced / High), Frog pet on/off, Settings, Quit.
+   - **Left-click:** Settings. The settings window is not built yet.
+3. Double-clicking the exe while it is running opens Settings.
+4. Run `NJ-Wallpaper.exe /uninstall` to stop it and remove autostart. Files stay in
+   `%LOCALAPPDATA%\NJ-Wallpaper`.
+
+Settings live in `%APPDATA%\NJ-Wallpaper\config.toml`. The app picks up edits to that file
+within half a second.
+
+```toml
+quality = "Balanced"          # Low | Balanced | High (60 fps)
+paused = false
+lang = "Auto"                 # Auto | En | Ar (frog speech bubbles)
+[auto_pause]
+fullscreen = true             # a full-screen app is on that screen
+covered = true                # a maximised window is in front
+battery = false
+[pet]
+enabled = true                # the frog
+bubbles = true                # speech bubbles
+hunt = true                   # tries to eat the cursor when hungry
+[screens.'\\.\DISPLAY1']
+file = 'C:\Users\you\Pictures\NJ-Wallpaper\Meadow.jpg'
+fit = "Fill"                  # Fill | Fit | Stretch | Center
+```
+
+## Playing with the frog
+
+The frog only reacts while the desktop itself is in front (click an empty spot on it).
+
+| You do | The frog does |
+|---|---|
+| Click the frog | Jumps and croaks. At night it grumbles and goes back to sleep. |
+| Double-click an empty spot | Drops a fly. The frog hops over, eats it and is no longer hungry. |
+| Rest the cursor on the desktop while it is hungry (about every 20 min) | Creeps up and flicks its tongue at the cursor. |
+| Leave it alone | Hops between icons, renames them in a bubble («ThisFrog»), digs in a full Recycle Bin and naps in an empty one. |
+| Look at the time | 06–10 sleepy, 10–18 lively, 18–23 wears a nightcap, 23–06 asleep. |
+
+When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
+
+## Build and test
+
+```
+cargo build --release          # target\release\NJ-Wallpaper.exe
+cargo test                     # unit tests, the "frog never writes" gate, frog preview PNG
+cargo test live_desktop -- --ignored --nocapture   # prints your real desktop icon map
+powershell tools\bench-frog.ps1                     # CPU / RAM with and without the frog
+```
+
+## Technology
+
+- **Rust**, using the `windows` crate for Win32 and COM.
+- **Desktop layer:** a child window inside the desktop's WorkerW. It works on 26H2 and the
+  classic layout, and re-attaches when explorer restarts.
+- **Graphics:** one Direct3D 11 device for all screens: the GPU when there is one, WARP when not.
+- **Video:** hardware decode through Media Foundation's Media Engine. Without a GPU it falls back
+  to the Source Reader.
+- **Stills:** decoded by WIC.
+- **Frog:** drawn with Direct2D on the same device. Speech bubbles use DirectWrite in Thmanyah
+  Sans, Arabic or English.
+- **Icon map:** the desktop's own shell view (`IFolderView`), read-only, refreshed every 5 s on a
+  background thread.
+
+Specs and measurements: `docs/superpowers/` and `measurements/`.

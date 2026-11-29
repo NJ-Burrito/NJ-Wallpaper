@@ -74,6 +74,26 @@ impl Surface {
         Ok(())
     }
 
+    /// A GPU copy of the backbuffer (the still under the frog; FLIP_DISCARD loses it on Present).
+    pub fn snapshot(&self, gfx: &Gfx) -> Result<ID3D11Texture2D> {
+        unsafe {
+            let bb = self.backbuffer()?;
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            bb.GetDesc(&mut d);
+            d.BindFlags = 0; d.CPUAccessFlags = 0; d.MiscFlags = 0; d.Usage = D3D11_USAGE_DEFAULT;
+            let mut t = None;
+            gfx.device.CreateTexture2D(&d, None, Some(&mut t))?;
+            let t = t.unwrap();
+            gfx.ctx.CopyResource(&t, &bb);
+            Ok(t)
+        }
+    }
+
+    pub fn restore(&self, gfx: &Gfx, from: &ID3D11Texture2D) -> Result<()> {
+        unsafe { gfx.ctx.CopyResource(&self.backbuffer()?, from); }
+        Ok(())
+    }
+
     pub fn present(&self, vsync: u32) -> Result<()> { unsafe { self.swap.Present(vsync, DXGI_PRESENT(0)).ok() } }
 }
 

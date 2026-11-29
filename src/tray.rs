@@ -12,6 +12,7 @@ pub const ID_BALANCED: usize = 3;
 pub const ID_HIGH: usize = 4;
 pub const ID_SETTINGS: usize = 5;
 pub const ID_QUIT: usize = 6;
+pub const ID_PET: usize = 7;
 
 static ICO: &[u8] = include_bytes!("../assets/frog.ico");
 
@@ -74,6 +75,7 @@ pub fn menu(hwnd: HWND, cfg: &Config) -> usize {
         let _ = AppendMenuW(q, radio(ID_HIGH, cfg.quality == Quality::High), ID_HIGH, w!("High"));
         let _ = AppendMenuW(m, MF_STRING, ID_PAUSE, if cfg.paused { w!("Resume wallpaper") } else { w!("Pause wallpaper") });
         let _ = AppendMenuW(m, MF_POPUP, q.0 as usize, w!("Quality"));
+        let _ = AppendMenuW(m, if cfg.pet.enabled { MF_STRING | MF_CHECKED } else { MF_STRING }, ID_PET, w!("Frog pet"));
         let _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, w!("Settings…"));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(m, MF_STRING, ID_QUIT, w!("Quit NJ-Wallpaper"));

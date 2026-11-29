@@ -2,12 +2,15 @@
 use crate::config::{self, Config};
 use crate::media::{self, Content};
 use crate::monitors::{self, Monitor};
+use crate::pet::host::{Host, View};
 use crate::surface::Surface;
 use crate::{desktop, gfx::Gfx, pause, tray};
 use std::cell::RefCell;
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::Threading::INFINITE;
@@ -38,7 +41,14 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
-struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: config::Fit, paused: bool, reason: Option<pause::Reason> }
+struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: config::Fit, paused: bool, reason: Option<pause::Reason>,
+    /// The still under the frog (primary screen, frog on, not a video).
+    cache: Option<ID3D11Texture2D> }
+
+fn view(s: &Screen, scale: f32) -> View {
+    let dpi = unsafe { GetDpiForWindow(s.surface.hwnd) }.max(96) as f32 / 96.0;
+    View { mon: s.mon.rect, scale, size: s.surface.size, k: dpi * scale }
+}
 
 struct App {
     gfx: Gfx,
@@ -48,6 +58,9 @@ struct App {
     cfg_mtime: Option<SystemTime>,
     screens: Vec<Screen>,
     locked: bool,
+    pet: Option<Host>,
+    next_pet: Instant,
+    ar: bool,
 }
 
 pub fn log(msg: &str) {
@@ -64,7 +77,7 @@ fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m
 
 /// Changes that need surfaces rebuilt (anything except pause, auto-pause, language, autostart).
 fn needs_rebuild(a: &Config, b: &Config) -> bool {
-    a.quality != b.quality || a.screens != b.screens
+    a.quality != b.quality || a.screens != b.screens || a.pet.enabled != b.pet.enabled
 }
 
 impl App {
@@ -81,9 +94,21 @@ impl App {
                 Ok(c) => Some(c),
                 Err(e) => { log(&format!("can't play {}: {e}", f.display())); None }
             });
-            if content.is_none() { let _ = surface.clear(&self.gfx).and_then(|_| surface.present(0)); }
+            let video = matches!(content, Some(Content::Video(_)));
+            if content.is_none() { let _ = surface.clear(&self.gfx); }
+            let cache = if self.cfg.pet.enabled && mon.primary && !video {
+                surface.snapshot(&self.gfx).map_err(|e| log(&format!("frog: no still copy: {e}"))).ok()
+            } else { None };
+            if !video { let _ = surface.present(0); }
             let file = sc.file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
-            self.screens.push(Screen { mon, surface, content, file, fit: sc.fit, paused: false, reason: None });
+            self.screens.push(Screen { mon, surface, content, file, fit: sc.fit, paused: false, reason: None, cache });
+        }
+        // the frog lives in App, so its state survives a rebuild
+        if !self.cfg.pet.enabled { self.pet = None; }
+        else if self.pet.is_none() {
+            if let Some(i) = self.pet_screen() {
+                match Host::new(&self.gfx, self.screens[i].surface.size) { Ok(h) => self.pet = Some(h), Err(e) => log(&format!("frog: {e}")) }
+            }
         }
         log(&format!("rebuilt: {} screen(s), quality {:?}, warp={}", self.screens.len(), self.cfg.quality, self.gfx.is_warp()));
     }
@@ -97,6 +122,7 @@ impl App {
         let rebuild = needs_rebuild(&self.cfg, &new);
         if new.start_with_windows != self.cfg.start_with_windows { set_autostart(new.start_with_windows); }
         self.cfg = new;
+        self.ar = self.cfg.lang.is_arabic();
         if rebuild { self.rebuild(); }
         self.probe_pause();
         tray::update(self.hwnd, &self.tip());
@@ -117,6 +143,17 @@ impl App {
             if p != s.paused {
                 s.paused = p;
                 if let Some(Content::Video(v)) = &mut s.content { v.set_paused(p); }
+                if let (true, Some(host)) = (s.mon.primary, &mut self.pet) {
+                    host.set_awake(!p);
+                    // a still stays on screen while paused: leave the frog curled up asleep on it
+                    if let (true, Some(c)) = (p, &s.cache) {
+                        let v = view(s, self.cfg.quality.scale());
+                        if s.surface.restore(&self.gfx, c).is_ok() {
+                            if let Ok(bb) = s.surface.backbuffer() { host.draw_asleep(&bb, &v, self.ar); }
+                            let _ = s.surface.present(0);
+                        }
+                    }
+                }
             }
         }
     }
@@ -126,12 +163,39 @@ impl App {
     }
 
     fn draw_frame(&mut self) {
+        let scale = self.cfg.quality.scale();
         for s in &mut self.screens {
             if s.paused { continue; }
             if let Some(Content::Video(v)) = &mut s.content {
-                if v.tick(&self.gfx, &s.surface, s.fit) { let _ = s.surface.present(0); }
+                if v.tick(&self.gfx, &s.surface, s.fit) {
+                    if let (true, Some(host), Ok(bb)) = (s.mon.primary, &self.pet, s.surface.backbuffer()) { host.draw(&bb, &view(s, scale), self.ar); }
+                    let _ = s.surface.present(0);
+                }
             }
         }
+    }
+
+    fn pet_screen(&self) -> Option<usize> { self.screens.iter().position(|s| s.mon.primary) }
+
+    fn pet_active(&self) -> bool {
+        self.pet.is_some() && self.pet_screen().is_some_and(|i| !self.screens[i].paused)
+    }
+
+    /// Step the frog; on a still, repaint the still and the frog (a video draws it on its own frames).
+    fn pet_tick(&mut self) -> Duration {
+        let (Some(i), Some(host)) = (self.pet_screen(), &mut self.pet) else { return Duration::from_secs(1) };
+        let s = &self.screens[i];
+        let v = view(s, self.cfg.quality.scale());
+        let calm = host.step(&v, &self.cfg.pet, self.ar, pause::desktop_in_front());
+        if let Some(c) = &s.cache {
+            if s.surface.restore(&self.gfx, c).is_ok() {
+                if let Ok(bb) = s.surface.backbuffer() { host.draw(&bb, &v, self.ar); }
+                let _ = s.surface.present(0);
+            }
+        }
+        let video = matches!(s.content, Some(Content::Video(_)));
+        let fps = if calm && !video { 10 } else { self.cfg.quality.fps() };
+        Duration::from_micros(1_000_000 / fps as u64)
     }
 
     fn on_tray_menu(&mut self) {
@@ -141,6 +205,7 @@ impl App {
             tray::ID_LOW => c.quality = config::Quality::Low,
             tray::ID_BALANCED => c.quality = config::Quality::Balanced,
             tray::ID_HIGH => c.quality = config::Quality::High,
+            tray::ID_PET => c.pet.enabled = !c.pet.enabled,
             tray::ID_SETTINGS => { open_settings(); return; }
             tray::ID_QUIT => { unsafe { PostQuitMessage(0) }; return; }
             _ => return,
@@ -184,7 +249,7 @@ pub fn run() -> Result<()> {
 
         let cfg = config::load_or_keep(None);
         if !cfg.library.exists() { let _ = std::fs::create_dir_all(&cfg.library); }
-        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), cfg, screens: vec![], locked: false };
+        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, pet: None, next_pet: Instant::now() };
         app.rebuild();
         app.probe_pause();
         tray::add(hwnd, &app.tip());
@@ -192,7 +257,8 @@ pub fn run() -> Result<()> {
         let (mut next_frame, mut next_cfg, mut next_probe, mut next_attach) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
         'main: loop {
             let now = Instant::now();
-            let wake = if app.animating() { next_frame.min(next_cfg) } else { next_cfg };
+            let mut wake = if app.animating() { next_frame.min(next_cfg) } else { next_cfg };
+            if app.pet_active() { wake = wake.min(app.next_pet); }
             let ms = wake.saturating_duration_since(now).as_millis().min(INFINITE as u128 - 1) as u32;
             MsgWaitForMultipleObjects(None, false, ms, QS_ALLINPUT);
             let mut msg = MSG::default();
@@ -229,6 +295,10 @@ pub fn run() -> Result<()> {
                 next_frame += step;
                 if next_frame < now { next_frame = now + step; }
             }
+            if app.pet_active() && now >= app.next_pet {
+                let step = app.pet_tick();
+                app.next_pet = now + step;
+            }
         }
         tray::remove(hwnd);
         app.screens.clear();
@@ -250,5 +320,10 @@ mod tests {
         assert!(!needs_rebuild(&a, &b));
         b.quality = config::Quality::High;
         assert!(needs_rebuild(&a, &b));
+        let mut c = a.clone();
+        c.pet.bubbles = false;
+        assert!(!needs_rebuild(&a, &c));
+        c.pet.enabled = false;
+        assert!(needs_rebuild(&a, &c), "the still copy under the frog is made in rebuild");
     }
 }

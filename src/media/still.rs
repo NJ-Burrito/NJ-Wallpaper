@@ -29,7 +29,7 @@ pub fn draw(gfx: &Gfx, s: &Surface, path: &Path, fit: Fit) -> Result<()> {
         let mut px = vec![0u8; (stride * vh) as usize];
         scaler.CopyPixels(&crop, stride, &mut px)?;
         s.clear(gfx)?;
-        s.blit(gfx, RECT { left: dst.left, top: dst.top, right: dst.right, bottom: dst.bottom }, &px, stride)?;
-        s.present(0)
+        // the caller presents (after keeping a copy for the frog)
+        s.blit(gfx, RECT { left: dst.left, top: dst.top, right: dst.right, bottom: dst.bottom }, &px, stride)
     }
 }

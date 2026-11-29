@@ -51,8 +51,12 @@ it peeks out from under files, sits beside them and hops between them.
   the wallpaper frame (video) or after a cached copy of the still. Frog drawn as vector shapes
   (as in the icon), so it is sharp at any DPI; bubbles via DirectWrite, Thmanyah Sans, AR/EN by
   the language setting.
-- **Input:** Raw Input (`RIDEV_INPUTSINK`) on the host window for clicks; `GetCursorPos` for the
-  cursor; the frog reacts only while the desktop itself is the foreground window.
+- **Input (as built):** clicks are polled with `GetAsyncKeyState` once per pet frame, cursor with
+  `GetCursorPos`; the frog reacts only while the desktop itself is the foreground window. Raw Input
+  was dropped: `RIDEV_INPUTSINK` wakes the loop on every mouse move system-wide, which breaks the
+  "asleep = 0 % CPU" budget. Cost: a tap shorter than one pet frame (100 ms when calm) can be missed.
+- **Icon map (as built):** refreshed on a background thread every 5 s (one refresh ≈ 50 ms of
+  cross-process calls, measured), and only while the frog is awake.
 - **Frame rate:** pet frames at the quality fps (30 / 60); when only a still wallpaper and the
   frog is asleep or idle-still, drop to 10 fps; 0 fps when paused.
 - **Settings:** "Frog pet" on/off, "Speech bubbles" on/off, "Hunts the cursor" on/off.
