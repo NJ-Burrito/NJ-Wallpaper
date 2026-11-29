@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NJ-Wallpaper</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark"></span><div><h1>NJ-Wallpaper</h1><p data-i="subtitle"></p></div></div>
+  <div class="hdr-r">
+    <span class="pill" id="pill"></span>
+    <div class="seg" id="lang" role="group" aria-label="Language">
+      <button type="button" data-v="Auto" data-i="lang_auto"></button>
+      <button type="button" data-v="En">English</button>
+      <button type="button" data-v="Ar" lang="ar">العربية</button>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" id="sections" role="tablist">
+  <button class="tab" role="tab" data-sec="library" data-i="sec_library"></button>
+  <button class="tab" role="tab" data-sec="online" data-i="sec_online"></button>
+  <button class="tab" role="tab" data-sec="pet" data-i="sec_pet"></button>
+</nav>
+<nav class="tabs" id="screens" role="tablist"></nav>
+
+<main id="main">
+  <section id="s-library">
+    <div class="card">
+      <div class="row sp">
+        <div><h2 data-i="lib_title"></h2><div class="path ltr" id="libpath"></div></div>
+        <div class="row"><button class="btn" id="b-folder" data-i="lib_change"></button><button class="btn pri" id="b-add" data-i="lib_add"></button></div>
+      </div>
+      <p class="mut" data-i="lib_drop" style="margin:8px 0 12px"></p>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>
+        <h3 data-i="empty_title"></h3><div class="mut" data-i="empty_text"></div>
+        <div class="row"><button class="btn" id="b-folder2" data-i="lib_change"></button><button class="btn pri" id="b-add2" data-i="lib_add"></button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row sp"><h2 id="nowon" style="margin:0"></h2><button class="btn" id="b-pause"></button></div>
+      <div class="row" style="margin-top:12px;gap:22px">
+        <label class="row"><span data-i="fit"></span><select id="fit"></select></label>
+        <div class="row"><span data-i="quality"></span><div class="seg" id="quality" role="group"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i="ap_title"></h2>
+      <label class="tog"><input type="checkbox" data-k="auto_pause.fullscreen"><span class="sw"></span><span><b data-i="ap_fullscreen"></b><small data-i="ap_fullscreen_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="auto_pause.covered"><span class="sw"></span><span><b data-i="ap_covered"></b><small data-i="ap_covered_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="auto_pause.battery"><span class="sw"></span><span><b data-i="ap_battery"></b><small data-i="ap_battery_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="start_with_windows"><span class="sw"></span><span><b data-i="autostart"></b><small data-i="autostart_d"></small></span></label>
+    </div>
+  </section>
+
+  <section id="s-online" hidden>
+    <nav class="tabs" id="onsub" role="tablist" style="padding:0 0 10px">
+      <button class="tab" role="tab" data-sub="wallhaven" data-i="on_wallhaven"></button>
+      <button class="tab" role="tab" data-sub="nasa" data-i="on_nasa"></button>
+      <button class="tab" role="tab" data-sub="anim" data-i="on_anim"></button>
+    </nav>
+    <div class="card" id="o-wallhaven">
+      <form class="row" id="whform"><input type="search" id="whq" data-ph="wh_search" aria-label="Search"><button class="btn pri" data-i="wh_go"></button></form>
+      <p class="mut" id="whnote" style="margin:8px 0 12px"></p>
+      <div class="grid" id="whgrid"></div>
+      <div id="whstate"></div>
+      <div class="pager" id="whpager" hidden><button class="btn" id="whprev" data-i="prev"></button><span class="mut" id="whpage"></span><button class="btn" id="whnext" data-i="next"></button></div>
+      <p class="mut" data-i="wh_legal"></p>
+    </div>
+    <div class="card" id="o-nasa" hidden>
+      <div class="row sp"><h2 style="margin:0" data-i="on_nasa"></h2><button class="btn" id="nasamore" data-i="nasa_more"></button></div>
+      <p class="mut" data-i="nasa_credit" style="margin:6px 0 12px"></p>
+      <div class="grid" id="nasagrid"></div>
+      <div id="nasastate"></div>
+      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+        <label class="row"><span data-i="nasa_key"></span><input type="text" id="nasakey" class="ltr" placeholder="DEMO_KEY" autocomplete="off" spellcheck="false"></label>
+        <p class="mut" data-i="nasa_key_d" style="margin:6px 0 0"></p>
+      </div>
+    </div>
+    <div class="card" id="o-anim" hidden>
+      <div class="row sp"><div><h2 style="margin:0" data-i="anim_title"></h2><p class="mut" data-i="anim_help" style="margin:4px 0 0"></p></div><button class="btn pri" id="b-add3" data-i="anim_add"></button></div>
+      <div class="links" id="links" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section id="s-pet" hidden>
+    <div class="card">
+      <h2 data-i="pet_title"></h2>
+      <label class="tog"><input type="checkbox" data-k="pet.enabled"><span class="sw"></span><span><b data-i="pet_on"></b><small data-i="pet_on_d"></small></span></label>
+      <div class="tog" style="cursor:default;flex-direction:column;gap:8px">
+        <span><b data-i="pet_kind"></b><small data-i="pet_kind_d"></small></span>
+        <div class="seg" id="petkind" role="group" style="flex-wrap:wrap"></div>
+      </div>
+      <label class="tog"><input type="checkbox" data-k="pet.bubbles"><span class="sw"></span><span><b data-i="pet_bubbles"></b><small data-i="pet_bubbles_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="pet.hunt"><span class="sw"></span><span><b data-i="pet_hunt"></b><small data-i="pet_hunt_d"></small></span></label>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <button class="q" id="b-quit" data-i="footer_quit"></button>
+  <span class="mut ltr" id="ver"></span>
+  <button class="btn" id="b-close" data-i="footer_close"></button>
+</footer>
+
+<script>const I18N=/*I18N*/;</script>
+<script>/*APP*/</script>
+</body>
+</html>

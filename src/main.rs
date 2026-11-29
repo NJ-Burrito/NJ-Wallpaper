@@ -8,6 +8,7 @@ mod media;
 mod monitors;
 mod pause;
 mod pet;
+mod settings;
 #[cfg(test)]
 mod pet_checks;
 mod surface;
@@ -46,11 +47,8 @@ fn main() {
             return;
         }
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if settings { settings::run(); return; } // WebView2 needs an STA thread, so it initialises COM itself
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        if settings {
-            app::log("settings window not built yet");
-            return;
-        }
         if MFStartup(MF_VERSION, MFSTARTUP_FULL).is_err() { app::log("Media Foundation unavailable"); }
         if let Err(e) = app::run() { app::log(&format!("fatal: {e}")); }
         let _ = MFShutdown();
