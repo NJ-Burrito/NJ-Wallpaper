@@ -22,6 +22,7 @@ static mut TASKBAR_CREATED: u32 = 0;
 extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let set = |f: fn(&mut Events)| EV.with(|e| f(&mut e.borrow_mut()));
     match m {
+        WM_CLOSE | WM_ENDSESSION => unsafe { PostQuitMessage(0) },
         WM_DISPLAYCHANGE | WM_DPICHANGED => set(|e| e.display = true),
         WM_WTSSESSION_CHANGE if w.0 == WTS_SESSION_LOCK as usize => set(|e| e.locked = Some(true)),
         WM_WTSSESSION_CHANGE if w.0 == WTS_SESSION_UNLOCK as usize => set(|e| e.locked = Some(false)),

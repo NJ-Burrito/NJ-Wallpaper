@@ -1,0 +1,98 @@
+[
+  {
+    "label": "idle (app not running)",
+    "seconds": 46.0,
+    "proc_cpu_pct": 0.0,
+    "dwm_cpu_pct": 0.85,
+    "ws_mb": 71.9,
+    "private_mb": 56.6,
+    "gpu3d_pct": 9.3,
+    "gpu_decode_pct": 0.0,
+    "gpu_vproc_pct": 0.0,
+    "closed_gracefully": true
+  },
+  {
+    "label": "still",
+    "seconds": 49.0,
+    "proc_cpu_pct": 0.0,
+    "dwm_cpu_pct": 0.52,
+    "ws_mb": 50.6,
+    "private_mb": 52.4,
+    "gpu3d_pct": 6.9,
+    "gpu_decode_pct": 0.0,
+    "gpu_vproc_pct": 0.0,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video Low",
+    "seconds": 50.0,
+    "proc_cpu_pct": 0.72,
+    "dwm_cpu_pct": 1.29,
+    "ws_mb": 160.9,
+    "private_mb": 176.0,
+    "gpu3d_pct": 9.7,
+    "gpu_decode_pct": 10.6,
+    "gpu_vproc_pct": 8.6,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video Balanced",
+    "seconds": 46.0,
+    "proc_cpu_pct": 0.4,
+    "dwm_cpu_pct": 0.71,
+    "ws_mb": 153.7,
+    "private_mb": 169.1,
+    "gpu3d_pct": 5.8,
+    "gpu_decode_pct": 8.7,
+    "gpu_vproc_pct": 7.9,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video High",
+    "seconds": 46.0,
+    "proc_cpu_pct": 0.61,
+    "dwm_cpu_pct": 1.19,
+    "ws_mb": 158.8,
+    "private_mb": 174.1,
+    "gpu3d_pct": 4.9,
+    "gpu_decode_pct": 9.5,
+    "gpu_vproc_pct": 15.9,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video paused (tray)",
+    "seconds": 49.0,
+    "proc_cpu_pct": 0.0,
+    "dwm_cpu_pct": 0.57,
+    "ws_mb": 125.4,
+    "private_mb": 142.4,
+    "gpu3d_pct": 3.6,
+    "gpu_decode_pct": 0.0,
+    "gpu_vproc_pct": 0.0,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video auto-paused (maximised window in front)",
+    "seconds": 46.0,
+    "proc_cpu_pct": 0.0,
+    "dwm_cpu_pct": 0.98,
+    "ws_mb": 125.8,
+    "private_mb": 142.9,
+    "gpu3d_pct": 6.7,
+    "gpu_decode_pct": 0.0,
+    "gpu_vproc_pct": 0.0,
+    "closed_gracefully": true
+  },
+  {
+    "label": "video Low, WARP (no GPU)",
+    "seconds": 48.0,
+    "proc_cpu_pct": 12.08,
+    "dwm_cpu_pct": 1.64,
+    "ws_mb": 188.4,
+    "private_mb": 166.5,
+    "gpu3d_pct": 9.4,
+    "gpu_decode_pct": 0.3,
+    "gpu_vproc_pct": 0.0,
+    "closed_gracefully": true
+  }
+]
