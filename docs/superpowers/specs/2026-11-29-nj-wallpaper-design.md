@@ -21,8 +21,13 @@ good quality, interaction, and desktop widgets, all optional.
 - Widgets, each optional: clock + date (Arabic and English digits), weather, CPU / RAM /
   battery, time-of-day wallpaper switching, break reminder (start time + duration),
   normal timer, digital pet.
-- Pet: walks on screen edges, has needs (hunger/mood), and its mood changes through the day.
-  (Confirmed by Nader 2026-11-29: e.g. sleepy morning, active midday, tired night.)
+- Pet: **a cute frog** (Nader 2026-11-29: frog, never a penguin). Hops along screen edges,
+  has needs (hunger/mood), and its mood changes through the day
+  (confirmed: e.g. sleepy morning, active midday, tired night).
+- **UX is a first-class deliverable** (Nader 2026-11-29: "work hard on its UX design"):
+  the settings window, tray menu, widgets and the frog each get a designed spec
+  (layout sketch, states, motion timings, empty/error states) before their code, and a
+  UX review against `nj-ui-motion-laws` / `nj-interface-polish` at the end of each phase.
 - Pause on battery: an option, **off by default** (Nader 2026-11-29).
 
 ## Non-goals (v1)
