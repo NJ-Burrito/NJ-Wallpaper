@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NJ-Wallpaper · painted pets</title>
+<style>
+  :root { --bg:#0b0f1c; --card:#141a2e; --line:#2b3558; --ink:#f3f5fb; --soft:#c9d0e6; --accent:#6ebe5a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.55 "Thmanyah Sans", sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  p.lead { margin:0 0 20px; color:var(--soft); }
+  .how { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:22px; }
+  .how b { color:var(--accent); }
+  button { font:inherit; color:var(--ink); background:#1c2542; border:1px solid var(--line); border-radius:10px; padding:8px 16px; cursor:pointer; margin-bottom:22px; }
+  button[aria-pressed="true"] { background:var(--accent); color:#06120a; border-color:var(--accent); font-weight:700; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:20px; }
+  h2 { font-size:22px; margin:0 0 4px; }
+  .desc { color:var(--soft); margin:0 0 14px; }
+  .row { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  figure { margin:0; border-radius:12px; overflow:hidden; text-align:center; background:radial-gradient(circle at 50% 45%, transparent 45%, rgba(0,0,0,.38)), var(--scene); }
+  figure svg { width:100%; max-width:320px; aspect-ratio:1; display:block; margin:0 auto; overflow:visible; }
+  figcaption { background:#0f1426; font-size:16px; padding:6px 4px; }
+  @media (max-width:700px) { .row { grid-template-columns:1fr; } }
+  .lift { filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .38)); }
+  .pet, .eyes { transform-box: fill-box; }
+  .pet { transform-origin: 50% 100%; animation: breathe 3.4s ease-in-out infinite; }
+  .pet.hop { animation: hop 4.2s infinite; }
+  .pet.sway { animation: sway 1.6s ease-in-out infinite; }
+  .eyes { transform-origin: 50% 50%; animation: blink 4.6s infinite; }
+  @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.025, 0.972); } }
+  @keyframes sway { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(3.5deg); } }
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.12); } }
+  @keyframes hop {
+    0%, 30%, 60%, 100% { transform: translateY(0) scale(1, 1); } 15%, 45% { transform: translateY(0) scale(1.025, 0.972); }
+    68% { transform: translateY(0) scale(1.1, 0.84); } 76% { transform: translateY(-26px) scale(0.94, 1.1); }
+    82% { transform: translateY(-34px) scale(1, 1); } 91% { transform: translateY(0) scale(1.12, 0.82); } 96% { transform: translateY(0) scale(0.98, 1.03); }
+  }
+  body.still .pet, body.still .eyes { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .pet, .eyes { animation: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <!-- hand-drawn wobble on every edge -->
+  <filter id="wob" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="5"/></filter>
+  <!-- paper grain inside the body -->
+  <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="4"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="form" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+    <feOffset in="SourceAlpha" dx="-4" dy="-5" result="o1"/><feComposite in="SourceAlpha" in2="o1" operator="out" result="eD"/>
+    <feGaussianBlur in="eD" stdDeviation="3" result="bD"/><feFlood flood-color="#2a1205" flood-opacity=".62"/><feComposite in2="bD" operator="in" result="dark"/>
+    <feOffset in="SourceAlpha" dx="3" dy="3.5" result="o2"/><feComposite in="SourceAlpha" in2="o2" operator="out" result="eL"/>
+    <feGaussianBlur in="eL" stdDeviation="1.5" result="bL"/><feFlood flood-color="#fff8e0" flood-opacity=".5"/><feComposite in2="bL" operator="in" result="light"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="5"/><feColorMatrix values="0 0 0 0 .12  0 0 0 0 .06  0 0 0 0 .02  0 0 0 -1.0 .5" result="gr"/>
+    <feMerge result="m"><feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="light"/><feMergeNode in="gr"/></feMerge>
+    <feComposite in="m" in2="SourceAlpha" operator="in"/>
+  </filter>
+  <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter>
+</defs></svg>
+<main>
+  <h1>NJ-Wallpaper · painted pets</h1>
+  <p class="lead">Third take, after your frog example. I took its idea, not its drawings: lumpy gumdrop bodies instead of perfect circles, tiny calm eyes set wide, almost no face, a warm glowing belly, a thin wobbly hand-drawn line, soft painted shading and paper grain, in muted natural colours.</p>
+  <div class="how">Tell me in the chat: <b>“go”</b> to build this into the app, or what to change, for example <b>“frog rounder, lizard longer, no hat on the penguin”</b>.</div>
+  <button id="motion" aria-pressed="true">Moving</button>
+  <div id="pets"></div>
+</main>
+<script>
+"use strict";
+let uid = 0;
+const ln = (d, col, w = 2.4, op = 1) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+// ink: a firm dark line plus a thin loose second pass, like a pen gone over twice
+const ink = (d, col, w = 3.1) => ln(d, col, w) + `<g transform="translate(1.4 1.1)">${ln(d, col, 0.9, 0.4)}</g>`;
+// a filled shape: painted fill (form shadow, rim light, grain) under a crisp inked edge
+const shape = (d, fill, col, w = 2.8) => `<path d="${d}" fill="${fill}" filter="url(#form)"/>` + ink(d, col, w);
+const tube = (d, w, fill, col) => ln(d, col, w + 6) + `<g filter="url(#form)">${ln(d, fill, w)}</g>`;
+const eye = (x, y, ring, s = 1) => `<ellipse cx="${x}" cy="${y}" rx="${8.4 * s}" ry="${9.6 * s}" fill="${ring}" stroke="#2a2118" stroke-width="1.5"/><ellipse cx="${x}" cy="${y + 0.6}" rx="${5 * s}" ry="${6.6 * s}" fill="#1c150f"/><circle cx="${x - 1.7 * s}" cy="${y - 2.4 * s}" r="${1.9 * s}" fill="#fff"/><circle cx="${x + 1.9 * s}" cy="${y + 2.6 * s}" r="${0.9 * s}" fill="#fff" opacity=".8"/><path d="M${x - 8.4 * s} ${y - 3 * s} q${8.4 * s} ${-9 * s} ${16.8 * s} 0" fill="none" stroke="#2a2118" stroke-width="2" stroke-linecap="round"/>`;
+const eyes = (...e) => `<g class="eyes">${e.join("")}</g>`;
+// three scalloped toes
+const toes = (x, y, fill, col) => shape(`M${x - 13} ${y} q0 -10 5 -9 q4 -1 4 4 q0 -6 4 -6 q4 0 4 6 q0 -5 4 -4 q5 -1 5 9 z`, fill, col, 2.4);
+const dots = (list, fill, op = 0.6) => list.map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.85}" fill="${fill}" opacity="${op}"/><path d="M${x - r * 0.6} ${y - r * 0.5} q${r * 0.6} ${-r * 0.5} ${r * 1.2} 0" fill="none" stroke="#fff" stroke-width=".9" opacity=".35" stroke-linecap="round"/>`).join("");
+// brush hatching that follows a round form: dark strokes low on the shadow side, pale ones up in the light
+function hatch([cx, cy, rx, ry], dark) {
+  let out = "";
+  for (let i = 0; i < 7; i++) {
+    const a = (18 + i * 13) * Math.PI / 180, x = cx + rx * 0.8 * Math.cos(a), y = cy + ry * 0.8 * Math.sin(a), t = a + Math.PI / 2, l = 7 + (i % 3) * 3;
+    out += `<path d="M${x - l * Math.cos(t)} ${y - l * Math.sin(t)} Q${x + 3 * Math.cos(a)} ${y + 3 * Math.sin(a)} ${x + l * Math.cos(t)} ${y + l * Math.sin(t)}" fill="none" stroke="${dark}" stroke-width="1.7" stroke-linecap="round" opacity=".5"/>`;
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (205 + i * 16) * Math.PI / 180, x = cx + rx * 0.74 * Math.cos(a), y = cy + ry * 0.74 * Math.sin(a), t = a + Math.PI / 2, l = 6 + i * 2;
+    out += `<path d="M${x - l * Math.cos(t)} ${y - l * Math.sin(t)} Q${x - 3 * Math.cos(a)} ${y - 3 * Math.sin(a)} ${x + l * Math.cos(t)} ${y + l * Math.sin(t)}" fill="none" stroke="#fffbe8" stroke-width="1.8" stroke-linecap="round" opacity=".42"/>`;
+  }
+  return out;
+}
+
+// one painted creature: a body silhouette, shaded and grained inside, with things behind and in front of it
+function critter(o) {
+  const id = "c" + (uid++), sh = o.sh || 62;
+  return `<defs><clipPath id="${id}"><path d="${o.body}"/></clipPath>
+    <radialGradient id="${id}b"><stop offset="0" stop-color="#fffdf0" stop-opacity=".95"/><stop offset=".3" stop-color="${o.pal.belly}" stop-opacity=".95"/><stop offset=".7" stop-color="${o.pal.belly}" stop-opacity=".5"/><stop offset="1" stop-color="${o.pal.belly}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}s" cx=".4" cy=".32" r=".8"><stop offset=".42" stop-color="${o.pal.shade}" stop-opacity="0"/><stop offset="1" stop-color="${o.pal.shade}" stop-opacity=".78"/></radialGradient></defs>
+    <ellipse cx="100" cy="181" rx="${sh * 1.12}" ry="11" fill="#000" opacity=".2" filter="url(#soft)"/>
+    <ellipse cx="100" cy="180" rx="${sh * 0.8}" ry="6.5" fill="#000" opacity=".5" filter="url(#soft2)"/>
+    <g class="lift"><g class="pet ${o.move || ""}" filter="url(#wob)">${o.behind || ""}
+      <g filter="url(#form)"><path d="${o.body}" fill="${o.pal.base}"/>
+      <g clip-path="url(#${id})">
+        <rect width="200" height="200" fill="url(#${id}s)"/>
+        <ellipse cx="68" cy="58" rx="44" ry="24" fill="#fff8dc" opacity=".2" filter="url(#soft)"/>
+        ${o.belly ? `<ellipse cx="${o.belly[0]}" cy="${o.belly[1]}" rx="${o.belly[2]}" ry="${o.belly[3]}" fill="url(#${id}b)"/>` : ""}
+        ${o.inside || ""}
+        ${hatch(o.form || [100, 112, 72, 66], o.pal.shade)}
+        <rect width="200" height="200" filter="url(#grain)" opacity=".5" style="mix-blend-mode:soft-light"/>
+      </g></g>
+      ${ink(o.body, o.pal.line, 3.4)}
+      ${o.front || ""}</g></g>`;
+}
+
+const GUMDROP = "M100 44 C78 44 70 38 58 40 C44 42 40 56 44 68 C30 92 22 120 26 146 C30 170 60 178 100 178 C140 178 170 170 174 146 C178 120 170 92 156 68 C160 56 156 42 142 40 C130 38 122 44 100 44 Z";
+const EGG = "M100 32 C64 32 44 72 38 112 C32 152 54 178 100 178 C146 178 168 152 162 112 C156 72 136 32 100 32 Z";
+const BUG = "M100 62 C76 62 60 74 56 96 C50 124 56 150 68 164 C78 174 122 174 132 164 C144 150 150 124 144 96 C140 74 124 62 100 62 Z";
+
+const PETS = [
+  { name: "Frog", season: "spring", scene: "radial-gradient(circle at 50% 40%, #7fb866, #2d6247)",
+    note: "A fat orange gumdrop of a frog. From behind you see two round rump cheeks. It sits and breathes, then hops with a squash.",
+    views: () => { const pal = { base: "#e58a24", belly: "#ffe27a", shade: "#7c3608", line: "#4f2506", ring: "#f6cf96", wart: "#a85a17" };
+      return {
+      Front: critter({ pal, body: GUMDROP, move: "hop", sh: 70, belly: [100, 130, 60, 50],
+        inside: dots([[84, 50, 3], [120, 48, 2.6], [40, 102, 3.6], [162, 98, 3], [152, 152, 3], [50, 150, 2.6]], pal.wart),
+        front: eyes(eye(62, 62, pal.ring), eye(138, 62, pal.ring)) + ln("M89 78 q11 5 22 0", pal.line, 2.6) +
+          `<circle cx="95" cy="70" r="1.3" fill="${pal.line}"/><circle cx="105" cy="70" r="1.3" fill="${pal.line}"/><ellipse cx="46" cy="84" rx="8" ry="4.5" fill="#f2603c" opacity=".35"/><ellipse cx="154" cy="84" rx="8" ry="4.5" fill="#f2603c" opacity=".35"/>` +
+          ln("M37 114 q-9 16 5 27", pal.line) + ln("M163 114 q9 16 -5 27", pal.line) + toes(56, 180, pal.base, pal.line) + toes(144, 180, pal.base, pal.line) }),
+      Side: critter({ pal, move: "hop", sh: 70, belly: [128, 138, 46, 38],
+        body: "M118 44 C136 36 154 46 152 64 C168 84 176 118 170 146 C166 172 130 178 92 178 C52 178 26 170 26 146 C26 112 52 78 88 60 C96 50 106 46 118 44 Z",
+        behind: `<circle cx="110" cy="50" r="13" fill="${pal.base}" stroke="${pal.line}" stroke-width="2.4"/>`,
+        inside: dots([[70, 96, 4], [92, 78, 3], [48, 124, 3.4], [112, 62, 2.6], [150, 150, 2.6]], pal.wart),
+        front: eyes(eye(140, 60, pal.ring)) + ln("M150 78 q8 3 15 -2", pal.line, 2.2) + ln("M30 130 C28 150 36 166 52 174", pal.line) +
+          shape("M44 150 C44 128 96 124 100 152 C102 172 84 180 66 180 C52 180 44 166 44 150 Z", pal.base, pal.line) + toes(62, 182, pal.base, pal.line) +
+          ln("M134 120 q-7 15 7 23", pal.line) + toes(140, 181, pal.base, pal.line) }),
+      Back: critter({ pal, body: GUMDROP, move: "hop", sh: 70,
+        inside: dots([[80, 70, 5], [118, 64, 4], [100, 92, 6], [64, 104, 4], [138, 108, 5], [96, 120, 3.5], [124, 88, 3]], pal.wart, 0.6) +
+          `<ellipse cx="68" cy="152" rx="30" ry="24" fill="${pal.belly}" opacity=".34" filter="url(#soft)"/><ellipse cx="132" cy="152" rx="30" ry="24" fill="${pal.belly}" opacity=".34" filter="url(#soft)"/>`,
+        front: ink("M100 178 C100 156 88 136 66 134 C46 134 36 150 40 166", pal.line, 2.8) + ink("M100 178 C100 156 112 136 134 134 C154 134 164 150 160 166", pal.line, 2.8) +
+          ln("M52 148 q8 -9 20 -7", "#fff8dc", 2.2, 0.6) + ln("M118 142 q10 -4 20 2", "#fff8dc", 2.2, 0.6) +
+          `<ellipse cx="62" cy="164" rx="9" ry="5" fill="#f2603c" opacity=".3"/><ellipse cx="138" cy="164" rx="9" ry="5" fill="#f2603c" opacity=".3"/>` +
+          toes(40, 180, pal.base, pal.line) + toes(160, 180, pal.base, pal.line) }) }; } },
+
+  { name: "Cricket", season: "summer", scene: "radial-gradient(circle at 50% 40%, #d2cf6a, #5c8338)",
+    note: "A small olive bug with a soft pear body, long feelers and tall folded jumping legs. It leaps further than the frog.",
+    views: () => { const pal = { base: "#8db33f", belly: "#f5f0a0", shade: "#2f4a12", line: "#22330d", ring: "#e8f0c2", leg: "#6f8e38", wart: "#5c7a2c" };
+      const feel = d => ln(d, pal.line, 1.8), knee = d => tube(d, 6, pal.leg, pal.line);
+      return {
+      Front: critter({ pal, body: BUG, move: "hop", sh: 54, belly: [100, 134, 36, 36],
+        behind: feel("M88 66 C80 36 60 22 40 26") + feel("M112 66 C120 36 140 22 160 26") + knee("M66 150 L30 106 L24 176") + knee("M134 150 L170 106 L176 176"),
+        inside: dots([[84, 72, 2.6], [116, 70, 2.4], [70, 120, 2.6], [132, 124, 2.4]], pal.wart),
+        front: eyes(eye(80, 92, pal.ring, 0.9), eye(120, 92, pal.ring, 0.9)) + ln("M92 107 q8 4 16 0", pal.line, 2) + toes(80, 177, pal.leg, pal.line) + toes(120, 177, pal.leg, pal.line) }),
+      Side: critter({ pal, move: "hop", sh: 62, belly: [104, 156, 46, 12],
+        body: "M140 78 C160 78 172 94 170 112 C168 128 158 138 146 142 C130 162 96 170 66 164 C44 160 30 148 34 134 C38 120 70 112 108 112 C112 92 122 78 140 78 Z",
+        behind: feel("M144 80 C150 50 170 36 190 40") + feel("M134 80 C134 48 150 30 168 28"),
+        inside: `<ellipse cx="74" cy="128" rx="44" ry="13" fill="#d7e39a" opacity=".55" filter="url(#soft2)"/>` + ln("M36 132 q36 -12 74 -6", pal.line, 1.4),
+        front: eyes(eye(150, 104, pal.ring, 0.9)) + ln("M156 123 q8 2 13 -4", pal.line, 2) + knee("M84 148 L52 94 L40 176") +
+          ln("M112 160 q-2 10 -4 16", pal.line, 3) + ln("M136 148 q2 16 4 28", pal.line, 3) }),
+      Back: critter({ pal, body: BUG, move: "hop", sh: 54,
+        behind: feel("M88 66 C80 36 60 22 40 26") + feel("M112 66 C120 36 140 22 160 26") + knee("M66 150 L30 106 L24 176") + knee("M134 150 L170 106 L176 176"),
+        inside: `<ellipse cx="100" cy="128" rx="34" ry="42" fill="#d7e39a" opacity=".5" filter="url(#soft2)"/>` + ln("M100 92 L100 172", pal.line, 1.8) +
+          ln("M84 104 q-8 30 2 58", pal.line, 1.3) + ln("M116 104 q8 30 -2 58", pal.line, 1.3) }) }; } },
+
+  { name: "Lizard", season: "autumn", scene: "radial-gradient(circle at 50% 40%, #c79a52, #5b3c20)",
+    note: "A russet lizard with dark freckles, stubby legs and a tail that curls up. It runs in short bursts and then freezes.",
+    views: () => { const pal = { base: "#d5672e", belly: "#fde0ac", shade: "#6a2410", line: "#4a1c0a", ring: "#f6cda6", wart: "#7c3618" };
+      const leg = (x, y) => shape(`M${x - 11} ${y} C${x - 13} ${y - 16} ${x + 13} ${y - 16} ${x + 11} ${y} Z`, pal.base, pal.line) + toes(x, y + 4, pal.base, pal.line);
+      return {
+      Front: critter({ pal, sh: 66, belly: [100, 142, 46, 22],
+        body: "M100 60 C70 60 62 52 50 56 C38 60 36 74 42 84 C28 100 26 124 36 140 C48 158 74 164 100 164 C126 164 152 158 164 140 C174 124 172 100 158 84 C164 74 162 60 150 56 C138 52 130 60 100 60 Z",
+        behind: tube("M150 142 C182 142 192 118 182 100 C176 90 166 94 168 104", 13, pal.base, pal.line) + leg(54, 166) + leg(146, 166),
+        inside: dots([[84, 70, 3], [116, 68, 2.6], [100, 76, 2.2], [50, 108, 3], [152, 112, 2.6]], pal.wart, 0.7),
+        front: eyes(eye(60, 80, pal.ring), eye(140, 80, pal.ring)) + ln("M84 100 q16 7 32 0", pal.line, 2.2) }),
+      Side: critter({ pal, sh: 76, belly: [108, 160, 52, 12],
+        body: "M150 96 C172 96 186 110 184 126 C182 140 168 148 150 148 C140 160 120 166 96 166 C70 166 52 160 40 148 C26 136 16 118 22 100 C26 88 38 86 40 96 C38 112 46 126 60 132 C76 122 100 118 122 120 C126 106 136 96 150 96 Z",
+        inside: dots([[70, 142, 4], [92, 134, 5], [112, 134, 4], [50, 130, 3.5], [32, 108, 3], [140, 112, 3], [130, 146, 3]], pal.wart, 0.7),
+        front: eyes(eye(160, 114, pal.ring)) + ln("M166 134 q10 2 16 -6", pal.line, 2.2) + leg(124, 170) + leg(74, 172) }),
+      Back: critter({ pal, sh: 66,
+        body: "M100 84 C70 84 50 104 50 130 C50 154 70 168 100 168 C130 168 150 154 150 130 C150 104 130 84 100 84 Z",
+        behind: leg(52, 122) + leg(148, 122) +
+          shape("M100 46 C78 46 72 40 64 44 C56 48 58 60 62 66 C56 80 66 100 100 100 C134 100 144 80 138 66 C142 60 144 48 136 44 C128 40 122 46 100 46 Z", pal.base, pal.line) +
+          dots([[86, 62, 3], [112, 60, 2.6], [100, 72, 2.4]], pal.wart, 0.7) + tube("M100 160 C96 186 60 192 44 174 C34 160 46 148 56 154", 13, pal.base, pal.line),
+        inside: dots([[100, 102, 4.5], [86, 120, 4], [114, 122, 4.5], [100, 138, 5], [84, 150, 3], [118, 150, 3]], pal.wart, 0.7),
+        front: leg(56, 168) + leg(144, 168) }) }; } },
+
+  { name: "Penguin", season: "winter", scene: "radial-gradient(circle at 50% 40%, #c4dbec, #6c90b3)",
+    note: "A slate-blue egg of a penguin with a cream belly, a tiny beak, a woolly hat and a scarf. It rocks from side to side as it walks.",
+    views: () => { const pal = { base: "#4f5f86", belly: "#fff6e0", shade: "#141b33", line: "#11162a", ring: "#e2e7f0", beak: "#e39a3c", hat: "#c5594c", wool: "#f3ead8", scarf: "#5f9a8e" };
+      const hat = `${shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line)}${ln("M72 44 q28 -10 56 0", pal.wool, 3)}${shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line)}<circle cx="100" cy="27" r="9" fill="${pal.wool}" stroke="${pal.line}" stroke-width="2.6"/>${ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.6)}`;
+      const flip = shape("M42 104 C24 120 22 146 34 158 C44 146 48 126 48 110 Z", pal.base, pal.line) + shape("M158 104 C176 120 178 146 166 158 C156 146 152 126 152 110 Z", pal.base, pal.line);
+      const feet = toes(74, 181, pal.beak, pal.line) + toes(126, 181, pal.beak, pal.line);
+      return {
+      Front: critter({ pal, body: EGG, move: "sway", sh: 56, behind: flip + feet,
+        inside: `<ellipse cx="100" cy="126" rx="42" ry="50" fill="${pal.belly}" opacity=".95" filter="url(#soft2)"/>`,
+        front: eyes(eye(80, 90, pal.ring, 0.9), eye(120, 90, pal.ring, 0.9)) + shape("M92 100 q8 -5 16 0 q-8 9 -16 0z", pal.beak, pal.line, 2) +
+          shape("M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z", pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + hat }),
+      Side: critter({ pal, move: "sway", sh: 56,
+        body: "M104 32 C136 32 158 72 160 112 C162 152 140 178 100 178 C60 178 40 152 42 114 C44 72 70 32 104 32 Z", behind: toes(112, 181, pal.beak, pal.line),
+        inside: `<ellipse cx="128" cy="126" rx="30" ry="48" fill="${pal.belly}" opacity=".95" filter="url(#soft2)"/>`,
+        front: eyes(eye(128, 90, pal.ring, 0.9)) + shape("M150 96 q16 2 20 8 q-10 6 -22 2z", pal.beak, pal.line, 2) +
+          shape("M48 124 C84 138 124 136 160 118 l1 13 C124 150 84 152 46 137 z", pal.scarf, pal.line) + shape("M54 132 l-24 12 l5 14 l26 -11z", pal.scarf, pal.line) +
+          shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line) +
+          shape("M68 62 C72 28 140 28 146 64 C120 52 94 52 68 62 Z", pal.hat, pal.line) + shape("M62 60 C92 48 120 48 152 62 l0 11 C120 60 92 60 62 71 z", pal.wool, pal.line) +
+          `<circle cx="104" cy="27" r="9" fill="${pal.wool}" stroke="${pal.line}" stroke-width="2.2"/>` }),
+      Back: critter({ pal, body: EGG, move: "sway", sh: 56, behind: flip + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
+        front: shape("M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z", pal.scarf, pal.line) +
+          shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + hat }) }; } },
+];
+
+const host = document.getElementById("pets");
+for (const p of PETS) {
+  const v = p.views();
+  host.insertAdjacentHTML("beforeend", `<section style="--scene:${p.scene}"><h2>${p.name} · ${p.season}</h2><p class="desc">${p.note}</p><div class="row">` +
+    Object.entries(v).map(([view, svg]) => `<figure><svg viewBox="0 0 200 200" role="img" aria-label="${p.name}, ${view.toLowerCase()} view">${svg}</svg><figcaption>${view}</figcaption></figure>`).join("") +
+    `</div></section>`);
+}
+const mo = document.getElementById("motion");
+mo.onclick = () => { const still = document.body.classList.toggle("still"); mo.setAttribute("aria-pressed", !still); mo.textContent = still ? "Still" : "Moving"; };
+if (/still/.test(location.hash)) mo.click();
+</script>
+</body>
+</html>

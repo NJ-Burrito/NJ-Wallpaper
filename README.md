@@ -1,7 +1,8 @@
 # NJ-Wallpaper
 
 A very light live wallpaper for Windows by Nader Alzghoul. It plays a video or shows a still
-behind the desktop icons, and a cute frog lives on it. The frog hops around your icons, naps in
+behind the desktop icons, and a pet lives on it: a frog in spring, a cricket in summer, a lizard
+in autumn and a penguin in winter (or the one you pick). It hops around your icons, naps in
 the Recycle Bin, "eats" your files with its tongue and hunts your cursor when it is hungry.
 It is **pretend-only**: it never changes, moves or deletes a file.
 
@@ -9,8 +10,9 @@ It is **pretend-only**: it never changes, moves or deletes a file.
 
 1. Double-click `NJ-Wallpaper.exe`. It installs itself to `%LOCALAPPDATA%\NJ-Wallpaper` and starts.
 2. The frog icon in the tray holds the controls:
-   - **Right-click:** Pause, Quality (Low / Balanced / High), Frog pet on/off, Settings, Quit.
-   - **Left-click:** Settings. The settings window is not built yet.
+   - **Right-click:** Pause, Quality (Low / Balanced / High), Desktop pet (on/off and which animal), Settings, Quit.
+   - **Left-click:** Settings: pick a wallpaper per screen from your library, add your own files,
+     browse Wallhaven and NASA pictures online, open sites with animated wallpapers, and set the pet.
 3. Double-clicking the exe while it is running opens Settings.
 4. Run `NJ-Wallpaper.exe /uninstall` to stop it and remove autostart. Files stay in
    `%LOCALAPPDATA%\NJ-Wallpaper`.
@@ -27,7 +29,8 @@ fullscreen = true             # a full-screen app is on that screen
 covered = true                # a maximised window is in front
 battery = false
 [pet]
-enabled = true                # the frog
+enabled = true                # the pet
+kind = "Auto"                 # Auto (by season) | Frog | Cricket | Lizard | Penguin
 bubbles = true                # speech bubbles
 hunt = true                   # tries to eat the cursor when hungry
 [screens.'\\.\DISPLAY1']
@@ -67,7 +70,9 @@ powershell tools\bench-frog.ps1                     # CPU / RAM with and without
 - **Video:** hardware decode through Media Foundation's Media Engine. Without a GPU it falls back
   to the Source Reader.
 - **Stills:** decoded by WIC.
-- **Frog:** drawn with Direct2D on the same device. Speech bubbles use DirectWrite in Thmanyah
+- **Settings window:** a WebView2 page (`wry`) in its own short-lived process, `NJ-Wallpaper.exe /settings`.
+  Online pictures come from Wallhaven (safe-for-work only) and NASA; no wallpaper is generated.
+- **Pet:** drawn with Direct2D on the same device. Speech bubbles use DirectWrite in Thmanyah
   Sans, Arabic or English.
 - **Icon map:** the desktop's own shell view (`IFolderView`), read-only, refreshed every 5 s on a
   background thread.

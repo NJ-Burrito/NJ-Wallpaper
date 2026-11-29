@@ -1,56 +1,39 @@
 # goals
 
 NJ-Wallpaper: a very light Rust live wallpaper for Windows, built for Nader's laptop
-(i5-1334U, Iris Xe, no discrete GPU, 1920×1200 @125 %, Windows 26H2).
-- Packaged like NJ-Flush / NJ-Sort: one self-installing `NJ-Wallpaper.exe`, a tray icon, the NJ
-  family look, Arabic and English.
-- On screen: **only the wallpaper layer behind the icons, plus a cute frog pet.** The frog plays
-  pretend-only tricks with desktop files, folders and the Recycle Bin.
-- No HUD widget: it was built, then removed at Nader's request.
+(i5-1334U, Iris Xe, 1920×1200 @125 %, Windows 26H2).
+- One self-installing `NJ-Wallpaper.exe`, a tray icon, the NJ family look, Arabic and English.
+- On screen: only the wallpaper layer behind the icons, plus a desktop pet (pretend-only).
+- Wallpapers are **never generated**: they come from online sources or Nader's own files (Nader 2026-11-29).
+- Pets by season: frog = spring, cricket = summer, lizard = autumn, penguin = winter; `pet.kind = Auto` follows the month.
 
-Specs, read first in this order:
-1. `docs/superpowers/specs/2026-11-29-nj-wallpaper-design.md`: the whole product, budgets, stack and phases.
-2. `docs/superpowers/specs/2026-11-29-frog-pet-design.md`: the frog. Nader's decisions are in its
-   table; the input and icon-map sections describe what was built.
-3. `docs/superpowers/specs/2026-11-29-settings-ux-brief.md`: the settings window and tray.
-4. `docs/superpowers/plans/2026-11-29-phase1-core.md`: phase 1 plan (Tasks 1–8).
-5. `docs/research/2026-11-29-wallpaper-sources.md`: where wallpapers can come from online.
-6. `measurements/2026-11-29-phase1.md`: every measured run with a verdict. Raw files:
-   `phase1-raw.json`, `frog-raw.json`.
+Specs, in order: `docs/superpowers/specs/2026-11-29-nj-wallpaper-design.md`, `…-frog-pet-design.md`
+(decisions table revised this session), `…-settings-ux-brief.md`, `docs/research/2026-11-29-wallpaper-sources.md`,
+`measurements/2026-11-29-phase1.md`.
 
 ## current state
 
-- **Repo:** branch `main`, all committed. Last code commit `6adf904` (frog pet).
-- **Tests:** 26 unit tests pass with `cargo test`. One live test is ignored by design
-  (`live_desktop`).
-- **Anti-sabotage gate:** `PASS: 0 open, 1 accepted`. The accepted one is an iterator `.skip(2)`,
-  not a test; it is marked `sabotage-ok`.
-- ✅ **Frog pet built:** `src/pet/{icons,brain,draw,host}.rs` and `src/pet_checks.rs`.
-  - Icon map: read-only, about 50 ms per refresh, on a background thread every 5 s, only while
-    the frog is awake.
-  - Brain: pure. Mood by hour, hunger, behaviour picker, Frognaming and bubbles in English and Arabic.
-  - Drawing: Direct2D on the wallpaper's own device.
-  - Clicks are polled, not read through Raw Input; the frog spec says why.
-  - Config `[pet]` and a tray item «Frog pet».
-  - The gate test fails on any write, registry call or icon move inside `src/pet/`.
-  - The preview `target/frog-preview.png` was looked at and looks right.
-- **Not seen live by eye:** nobody has watched the frog on the real desktop.
-- **RAM over budget**, from `tools/bench-frog.ps1`. CPU is within budget.
-
-  | Run | CPU | Private MB | Budget | Verdict |
-  |---|---|---|---|---|
-  | still, no frog (baseline) | 0.01 % | 52.6 | — | — |
-  | still + frog | 0.26 % | 76.5 | ≤ 3 % CPU, ≤ +10 MB | ❌ +24 MB |
-  | still paused + frog | 0.00 % | 71.4 | paused baseline | ❌ |
-  | video + frog | 1.22 % | 181.6 | ≤ 2 %, ≤ 170 MB working set | ❌ 175.8 MB working set |
-
-- ✅ README and the phase-1 measurements table are done.
-- ❌ The settings window (Task 7) is not built.
-- **Exe copies:** both `C:\Users\ACER\Desktop\NJ-Wallpaper.exe` and
-  `%LOCALAPPDATA%\NJ-Wallpaper\NJ-Wallpaper.exe` are the frog build.
-- **Running:** one `NJ-Wallpaper.exe` (installed copy), started 2026-11-29 19:19 outside the session
-  (not by the bench, which closed its own). Leave it alone. The user config was restored, with `paused = true`.
-- **Not registered with nj-rank:** this is not client work, so it has no Jira Task.
+- **Repo:** branch `main`. 39 tests pass, release build clean, anti-sabotage `PASS: 0 open, 1 accepted`.
+- ✅ **Settings window built and merged** (`src/settings/`, WebView2 via `wry`): screen tabs, library grid with
+  thumbnails, Add files, Change folder, Fit, Quality, Pause, auto-pause, autostart, language, pet section
+  (on/off, species, bubbles, hunt). Online tab: Wallhaven (SFW, verified with a real download), NASA APOD,
+  link cards for animated sites. Screenshots: `measurements/ui/`.
+- ✅ **Four pets in the app**, drawn as stacked ellipses in a top-down view, with real leap physics
+  (`src/pet/brain.rs`: 45° ballistic leap, crouch, landing squash; lizard scurries; penguin waddles).
+- 🟡 **Pet artwork is being replaced.** Nader rejected the in-app look (2/10) and a glossy kawaii redraw (2/10),
+  then **approved the painted style** ("i love it", after his Abi Toads example) and asked for more refinement:
+  shadows, outlines, contrast, strokes on shapes.
+  The direction lives in `docs/art/painted-pets-preview.html` (also on the Desktop as
+  `NJ-Wallpaper-pet-styles.html`): lumpy gumdrop bodies, tiny wide-set eyes, glowing belly, wobbly two-weight
+  ink line, form shadow + rim light + grain on every shape, front / side / back views per animal.
+  The refined version was shown; **his verdict on it is not in yet**.
+- **Not verified:** NASA tab with real images (NASA's API returned a placeholder), the folder dialog, real
+  drag-and-drop, the Quit button, the pets and the settings window on the live desktop.
+- **Exe copies:** `Desktop\NJ-Wallpaper.exe` is this session's build (settings + four pets, old pet art).
+  The installed copy in `%LOCALAPPDATA%\NJ-Wallpaper` is still the earlier frog build.
+- **Running:** one `NJ-Wallpaper.exe` (installed copy, PID 43648 at 20:00), not started by any session here.
+  Leave it alone.
+- Not registered with nj-rank: not client work.
 
 ## files in flight
 
@@ -58,56 +41,37 @@ None mid-edit.
 
 ## changed
 
-This session:
-- `Cargo.toml`: new `windows` features.
-- `src/pet/*` and `src/pet_checks.rs`: new.
-- `src/{app,config,main,pause,surface,tray}.rs`: the frog wired in.
-- `src/media/still.rs`: the caller now presents.
-- `tools/bench-frog.ps1`, `README.md`, `measurements/2026-11-29-phase1.md`, `measurements/frog-raw.json`: new.
-- The frog spec: input and icon map rewritten to match what was built.
-
-Earlier sessions: phase 1 core, packaging, and the HUD (added in `15d45f1`, removed in `ddda311`).
+This session: `src/config.rs` (`PetKind`, `NJW_CONFIG`, `online`, `window`), `src/main.rs` (`NJW_DEV`, settings
+branch), `src/pet/{brain,draw,host}.rs` (species, gaits, new drawing), `src/pet_checks.rs`, `src/tray.rs`
+(Desktop pet submenu), `src/app.rs`, `src/settings/**` (new), `Cargo.toml` (`wry`, `tao`, `serde_json`),
+`README.md`, the pet spec, `docs/art/painted-pets-preview.html`, `measurements/ui/*.png`.
 
 ## failed attempts
 
-**Shell and tooling**
-- Python heredocs with Windows paths (`\U…`, `\N…`) fail on unicode escapes. Use the Edit or
-  Write tool, or put the script in a file.
-- A long heredoc with many triple-quoted blocks broke bash quoting. Write the script to the
-  scratchpad and run that file.
-- From PowerShell, `FindWindow("Progman", $null)` returns 0, because PowerShell passes "" instead
-  of NULL. Use `FindWindowW(string, IntPtr.Zero)`.
-- `dwm.exe` TotalProcessorTime is access-denied without admin. Read the
-  `\Process(dwm)\% Processor Time` counter instead.
-
-**windows 0.58 features**
-- `IShellBrowser` needs `Win32_System_Ole`.
-- WIC `CreateNewFrame` needs `Win32_System_Com_StructuredStorage`.
-- `CreateSolidColorBrush` needs `Foundation_Numerics`.
-- `WM_MOUSELEAVE` is not in the imported modules; use `0x02A3`.
-
-**Graphics and video**
-- D3D11 WARP with `VIDEO_SUPPORT` fails with `0x887A0004`.
-- Media Engine without a DXGI manager cannot `TransferVideoFrame`, so the WARP path uses the
-  Source Reader.
-- Without per-monitor DPI awareness the swapchain renders at 1536×960 and looks blurry.
-- Media Engine keeps the aspect ratio, so Stretch shows as Fit for video.
-
-**Frog**
-- A 60 px top margin let a jump push the frog's head off-screen; a test caught it. It is now 85 px.
+- **Pet art:** (1) flat ellipse stacks in a top-down view: 2/10. (2) Glossy kawaii vector with big eyes and
+  thick outlines: 2/10. What worked: painterly, lumpy, tiny eyes, muted colours. Do not go back to clean
+  geometric vector shapes.
+- Never copy a specific existing character or wallpaper; mimic the concept only (Nader agreed).
+- A bash heredoc holding Python with quotes breaks quoting, twice this session: write the script or the file
+  with the Write tool, then run or copy it.
+- `ID2D1Factory1::CreatePathGeometry` returns `ID2D1PathGeometry1` in windows 0.58.
+- Running a build from outside the install folder self-installs and stops the running copy: always set
+  `NJW_DEV=1` and `NJW_CONFIG=<scratch file>` for dev runs.
+- NASA APOD list requests returned one placeholder logo for every item on 2026-11-29.
+- Earlier notes still valid: `FindWindowW(string, IntPtr.Zero)` from PowerShell; D3D11 WARP + VIDEO_SUPPORT
+  fails; Media Engine needs a DXGI manager; per-monitor DPI awareness or the swapchain is blurry.
 
 ## next step
 
-1. **Bring the frog's RAM down to budget:** at most +10 MB over the still, and the paused run
-   equal to the paused baseline.
-   - First, find what costs the memory. Run `tools/bench-frog.ps1` three more times, each with
-     one piece removed: (a) the still copy (`Screen.cache`), (b) the icon thread, (c) the `Painter`.
-   - Likely fixes:
-     - On pause, drop the Painter and the still copy and call `EmptyWorkingSet`; re-make them on resume.
-     - If the still copy is the bulk, redraw only the frog's rectangle (FLIP_SEQUENTIAL +
-       `Present1` with dirty rects) instead of keeping a full copy.
-   - Re-run the bench and update the table in `measurements/2026-11-29-phase1.md`.
-2. **Ask Nader to watch the frog once on the real desktop:** click it, and double-click an empty
-   spot for a fly.
-3. **Build the settings window** (Task 7 in the plan), with the three frog switches. Then run the
-   Review Focus 1–2 manual checks (Task 8).
+1. **Get Nader's verdict on the refined painted pets** (`Desktop\NJ-Wallpaper-pet-styles.html`), then build
+   that art into the app. Plan: render each animal's front / side / back views from the SVG to transparent
+   PNG sprites at build time (headless Edge or resvg), embed them, and draw them with Direct2D bitmaps in
+   `src/pet/draw.rs` (pick the view from the heading, mirror the side view, keep squash, lift and shadow from
+   the brain). The ellipse tables in `draw.rs` go away. Update `render_preview` and its pixel check.
+2. **Install and watch it live:** Nader double-clicks `Desktop\NJ-Wallpaper.exe` (it replaces the running
+   copy), opens Settings from the tray, and tries: pick a wallpaper, Add files, Wallhaven "Use", the pet picker.
+3. **RAM budget** (still open from before): the frog costs +24 MB against a +10 MB budget. The bench
+   (`tools/bench-frog.ps1`) could not run because Nader's own instance was up. Once it is closed: bisect
+   (still copy, icon thread, Painter), fix, re-run, update `measurements/2026-11-29-phase1.md`.
+4. Re-check the NASA tab when the API serves real items; make the remaining pet lines less frog-only
+   ("Cosy pond…", "not a fly").

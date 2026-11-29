@@ -13,7 +13,9 @@ screen and trash bin and other types of folders, funny thing."
 | Antics | Recycle Bin antics · tongue-snatch files · folder visits · reacts to you · **tries to eat your cursor when hungry** |
 | Frognaming ("This PC" → "ThisFrog") | **Speech bubbles only** (the label stays as it is) |
 | Mood | Follows the time of day (sleepy morning, active midday, tired night); sleeps when the wallpaper is paused |
-| Look | Cute frog (never a penguin), same character as the app icon `assets/frog.png` |
+| Look (revised 2026-11-29, evening) | **Angled god view** (camera above, looking down), not a front view. The frog is **fat, big and orange, with cute rump cheeks**. This replaces "same character as the app icon" and "never a penguin". |
+| Seasons (2026-11-29, evening) | One animal per season: **frog = spring** (Mar–May), **cricket = summer** (Jun–Aug), **lizard = autumn** (Sep–Nov), **penguin = winter** (Dec–Feb). `pet.kind = Auto` follows the month; the tray and the settings window can pick any of them. |
+| Movement (2026-11-29, evening) | **Real frog physics**: sit, crouch, leap at 45° on a ballistic arc (range d: apex d/4, air time √(2d/g), g = 900 units/s²), land with a squash, pause. The cricket leaps the same way but further; the lizard runs in bursts and freezes; the penguin waddles. |
 | HUD widget | Removed; the frog on the wallpaper layer is the only on-screen presence |
 
 ## Where it lives
@@ -60,6 +62,16 @@ it peeks out from under files, sits beside them and hops between them.
 - **Frame rate:** pet frames at the quality fps (30 / 60); when only a still wallpaper and the
   frog is asleep or idle-still, drop to 10 fps; 0 fps when paused.
 - **Settings:** "Frog pet" on/off, "Speech bubbles" on/off, "Hunts the cursor" on/off.
+
+## The four animals (as built, 2026-11-29 evening)
+- **One table of parts per animal** in `src/pet/draw.rs`: flat ellipses at a forward, sideways and height
+  position. Each frame they are turned to the heading, flattened by the camera tilt, pushed up the
+  screen by their height and drawn back to front. So any heading comes from one table, and the rump
+  cheeks show from behind while the pupils only show from the front and the sides.
+- **Sizes live in one place**, `Species::body` in `src/pet/brain.rs` (half-width, head height, gait). The
+  screen clamp, the click hit box, the bubble anchor and the tests all read it.
+- **Words:** each animal has its own sound and its own names for This PC and the Recycle Bin. Still
+  frog-flavoured for every animal: "Cosy pond…", "Nice pond!", "Gulp… not a fly", and the fly it eats.
 
 ## Gates
 - `pet` module has **no filesystem or registry writes** (unit test greps its own source for
