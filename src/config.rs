@@ -64,6 +64,20 @@ impl Default for PetCfg {
     fn default() -> Self { PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto } }
 }
 
+/// Online sources: the user's own NASA key (empty = the public DEMO_KEY).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct OnlineCfg { pub nasa_key: String }
+
+/// Settings window size (logical px), remembered between runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowCfg { pub w: u32, pub h: u32 }
+
+impl Default for WindowCfg {
+    fn default() -> Self { WindowCfg { w: 960, h: 680 } }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -74,6 +88,8 @@ pub struct Config {
     pub lang: Lang,
     pub start_with_windows: bool,
     pub pet: PetCfg,
+    pub online: OnlineCfg,
+    pub window: WindowCfg,
     pub screens: BTreeMap<String, ScreenCfg>,
 }
 
@@ -83,6 +99,7 @@ impl Default for Config {
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
             library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
+            online: OnlineCfg::default(), window: WindowCfg::default(),
             screens: BTreeMap::new(),
         }
     }
