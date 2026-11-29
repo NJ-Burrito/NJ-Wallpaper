@@ -49,7 +49,6 @@ pub struct Config {
     pub library: PathBuf,
     pub lang: Lang,
     pub start_with_windows: bool,
-    pub show_widget: bool,
     pub screens: BTreeMap<String, ScreenCfg>,
 }
 
@@ -58,7 +57,7 @@ impl Default for Config {
         let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
-            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, show_widget: true,
+            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false,
             screens: BTreeMap::new(),
         }
     }
@@ -105,7 +104,6 @@ mod tests {
         assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
         assert!(!c.paused);
         assert_eq!(c.lang, Lang::Auto);
-        assert!(c.show_widget);
     }
 
     #[test]

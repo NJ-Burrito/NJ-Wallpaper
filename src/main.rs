@@ -3,7 +3,6 @@ mod app;
 mod config;
 mod desktop;
 mod gfx;
-mod hud;
 mod install;
 mod media;
 mod monitors;

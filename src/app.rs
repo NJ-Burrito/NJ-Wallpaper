@@ -3,7 +3,7 @@ use crate::config::{self, Config};
 use crate::media::{self, Content};
 use crate::monitors::{self, Monitor};
 use crate::surface::Surface;
-use crate::{desktop, gfx::Gfx, hud, pause, tray};
+use crate::{desktop, gfx::Gfx, pause, tray};
 use std::cell::RefCell;
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
@@ -48,8 +48,6 @@ struct App {
     cfg_mtime: Option<SystemTime>,
     screens: Vec<Screen>,
     locked: bool,
-    hud: Option<hud::Hud>,
-    fullscreen_primary: bool,
 }
 
 pub fn log(msg: &str) {
@@ -113,7 +111,6 @@ impl App {
     fn probe_pause(&mut self) {
         let mons: Vec<Monitor> = self.screens.iter().map(|s| s.mon.clone()).collect();
         let st = pause::probe(&mons, self.locked);
-        self.fullscreen_primary = self.screens.iter().any(|s| s.mon.primary && st.fullscreen_on.contains(&s.mon.id));
         for s in &mut self.screens {
             s.reason = pause::reason(&s.mon.id, &st, &self.cfg);
             let p = s.reason.is_some();
@@ -137,42 +134,6 @@ impl App {
         }
     }
 
-    fn hud_state(&self) -> hud::HudState {
-        let ar = self.cfg.lang.is_arabic();
-        let primary = self.screens.iter().find(|s| s.mon.primary).or(self.screens.first());
-        let q = match (self.cfg.quality, ar) {
-            (config::Quality::Low, false) => "Low", (config::Quality::Balanced, false) => "Balanced", (config::Quality::High, false) => "High",
-            (config::Quality::Low, true) => "منخفضة", (config::Quality::Balanced, true) => "متوازنة", (config::Quality::High, true) => "عالية",
-        };
-        let name = primary.and_then(|s| s.file.clone()).unwrap_or_else(|| "NJ-Wallpaper".into());
-        let status = match primary {
-            None => if ar { "لا توجد شاشة".into() } else { "No screen found".into() },
-            Some(s) if s.content.is_none() => if ar { "لا توجد خلفية · اخترها من الإعدادات".into() } else { "No wallpaper · pick one in Settings".into() },
-            Some(s) if matches!(s.content, Some(Content::Still)) => if ar { "صورة ثابتة".into() } else { "Still image".into() },
-            Some(s) => match (s.reason, ar) {
-                (None, false) => format!("Playing · {q} · {} fps", self.cfg.quality.fps()),
-                (None, true) => format!("قيد التشغيل · {q} · {} إطاراً/ث", self.cfg.quality.fps()),
-                (Some(r), _) => pause_text(r, ar).into(),
-            },
-        };
-        hud::HudState { name, status, paused: primary.map(|s| s.reason.is_some()).unwrap_or(false), manual_paused: self.cfg.paused, arabic: ar }
-    }
-
-    /// Next file in the library (by name) on the primary screen.
-    fn next_wallpaper(&mut self) {
-        let Some(primary) = self.screens.iter().find(|s| s.mon.primary).or(self.screens.first()) else { return };
-        let id = primary.mon.id.clone();
-        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&self.cfg.library).into_iter().flatten().flatten()
-            .map(|e| e.path()).filter(|p| media::kind(p).is_some()).collect();
-        files.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
-        if files.is_empty() { open_settings(); return; }
-        let cur = self.cfg.screens.get(&id).and_then(|s| s.file.clone());
-        let i = cur.and_then(|c| files.iter().position(|f| *f == c)).map(|i| (i + 1) % files.len()).unwrap_or(0);
-        let mut c = self.cfg.clone();
-        c.screens.entry(id).or_default().file = Some(files[i].clone());
-        self.save_and_apply(c);
-    }
-
     fn on_tray_menu(&mut self) {
         let mut c = self.cfg.clone();
         match tray::menu(self.hwnd, &self.cfg) {
@@ -185,20 +146,6 @@ impl App {
             _ => return,
         }
         self.save_and_apply(c);
-    }
-}
-
-fn pause_text(r: pause::Reason, ar: bool) -> &'static str {
-    use pause::Reason::*;
-    match (r, ar) {
-        (Manual, false) => "Paused",
-        (Manual, true) => "متوقفة مؤقتاً",
-        (Locked, false) => "Paused · screen locked",
-        (Locked, true) => "متوقفة · الشاشة مقفلة",
-        (Battery, false) => "Paused · on battery",
-        (Battery, true) => "متوقفة · على البطارية",
-        (Fullscreen | Covered, false) => "Paused · desktop covered",
-        (Fullscreen | Covered, true) => "متوقفة · سطح المكتب مغطّى",
     }
 }
 
@@ -237,8 +184,7 @@ pub fn run() -> Result<()> {
 
         let cfg = config::load_or_keep(None);
         if !cfg.library.exists() { let _ = std::fs::create_dir_all(&cfg.library); }
-        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), cfg, screens: vec![], locked: false,
-            hud: hud::Hud::new().map_err(|e| log(&format!("hud: {e}"))).ok(), fullscreen_primary: false };
+        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), cfg, screens: vec![], locked: false };
         app.rebuild();
         app.probe_pause();
         tray::add(hwnd, &app.tip());
@@ -277,16 +223,6 @@ pub fn run() -> Result<()> {
                 next_attach = now + Duration::from_secs(2);
                 if desktop::needs_reattach(app.parent) { log("desktop parent gone: re-attaching"); app.rebuild(); }
             }
-            let acts = app.hud.as_ref().map(|h| h.take_actions()).unwrap_or_default();
-            for a in acts {
-                match a {
-                    hud::Action::TogglePause => { let mut c = app.cfg.clone(); c.paused = !c.paused; app.save_and_apply(c); }
-                    hud::Action::Next => app.next_wallpaper(),
-                    hud::Action::Settings => open_settings(),
-                }
-            }
-            let (hs, show) = (app.hud_state(), app.cfg.show_widget && !app.fullscreen_primary);
-            if let Some(h) = app.hud.as_mut() { h.update(&hs, show); }
             if app.animating() && now >= next_frame {
                 app.draw_frame();
                 let step = Duration::from_micros(1_000_000 / app.cfg.quality.fps() as u64);

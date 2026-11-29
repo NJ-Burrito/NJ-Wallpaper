@@ -35,19 +35,10 @@ changes within 1 s of the click, and the window can close with nothing left to "
 - Switches: `/settings`, `/uninstall` (stops it, removes autostart, restores the Windows
   wallpaper, keeps `config.toml`); an unknown switch does nothing.
 
-### 3c. HUD widget (above the taskbar clock, like NJ-Flush's)
-```
-+---------------------------------------+
-| [frog] Fractal.mp4          [⏸][⏭][⚙] |
-|        Playing · Balanced · 30 fps    |
-+---------------------------------------+
-```
-- ~280×64 px at 100 % scaling, dark card, 40 % opacity when idle, full on hover.
-- ⏸ pause/resume · ⏭ next wallpaper in the library (primary screen) · ⚙ settings;
-  double-click opens settings. The status line says why it is paused
-  ("Paused · a window covers the desktop").
-- Native layered window, Direct2D/DirectWrite (Arabic shaped by Windows); setting
-  "Show the widget" (on by default).
+### 3c. No HUD widget (Nader 2026-11-29)
+A HUD above the clock was built and then **removed at Nader's request**: "no need for it at all,
+only the desktop back layer". Kept in git history (commit before "remove HUD"). The on-screen
+presence is the frog pet on the wallpaper layer instead (see the pet spec).
 
 ## 4. Layout
 
