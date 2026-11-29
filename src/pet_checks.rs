@@ -23,7 +23,7 @@ fn pet_module_has_no_writes() {
     }
 }
 
-/// Renders a few frog poses to target/frog-preview.png for a look by eye.
+/// Renders every animal in six poses to target/frog-preview.png for a look by eye.
 #[test]
 fn render_preview() {
     use crate::gfx::Gfx;
@@ -35,7 +35,7 @@ fn render_preview() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let gfx = Gfx::new().expect("d3d device");
-        let (w, h) = (900u32, 300u32);
+        let (w, h) = (1320u32, 760u32);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
@@ -47,15 +47,24 @@ fn render_preview() {
 
         let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
         let k = 1.25;
-        let base = Pose { x: 0.0, y: 270.0, lift: 0.0, face: 1.0, look: Some((0.6, -0.3)), tongue: None, bubble: None, zz: false, cap: false, dig: false, fly: None };
-        let poses = [
-            Pose { x: 110.0, bubble: Some("I'll call you ThisFrog".into()), ..base.clone() },
-            Pose { x: 330.0, lift: 18.0, tongue: Some((430.0, 160.0)), look: Some((0.8, -0.5)), ..base.clone() },
-            Pose { x: 560.0, look: None, zz: true, cap: true, ..base.clone() },
-            Pose { x: 780.0, bubble: Some("سأسميك «ضفدعي»".into()), fly: Some((850.0, 140.0)), dig: true, ..base.clone() },
-        ];
-        for (n, p) in poses.iter().enumerate() {
-            painter.draw(&tex, p, k, (w as f32, h as f32), n == 3).expect("draw");
+        use crate::pet::brain::Species;
+        use std::f32::consts::PI;
+        // one row per animal: sitting, crouched, mid-leap, seen from behind, asleep, towards the viewer
+        for (row, sp) in [Species::Frog, Species::Penguin, Species::Lizard, Species::Cricket].into_iter().enumerate() {
+            let y = 160.0 + row as f32 * 180.0;
+            let base = Pose { species: sp, x: 0.0, y, lift: 0.0, heading: 0.5, squash: 0.0, legs: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
+                tongue: None, bubble: None, zz: false, cap: false, dig: false, fly: None };
+            let poses = [
+                Pose { x: 120.0, bubble: Some(crate::pet::brain::naming("This PC", &crate::pet::icons::Kind::ThisPc, false, sp)), ..base.clone() },
+                Pose { x: 330.0, squash: -0.22, heading: 0.0, ..base.clone() },
+                Pose { x: 540.0, lift: 36.0, squash: 0.2, legs: 0.9, heading: 0.0, tongue: (sp == Species::Frog).then_some((650.0, y - 90.0)), ..base.clone() },
+                Pose { x: 760.0, heading: -PI / 2.0, look: Some((0.0, -0.8)), cycle: 2.6, ..base.clone() },
+                Pose { x: 960.0, heading: -2.4, look: None, zz: true, cap: true, ..base.clone() },
+                Pose { x: 1180.0, heading: PI / 2.0, look: Some((0.0, 0.6)), bubble: Some(crate::pet::brain::sound(sp, true).into()), dig: true, ..base.clone() },
+            ];
+            for (n, p) in poses.iter().enumerate() {
+                painter.draw(&tex, p, k, (w as f32, h as f32), n == 5).expect("draw");
+            }
         }
 
         let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
@@ -67,9 +76,11 @@ fn render_preview() {
         gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
         let px = std::slice::from_raw_parts(map.pData as *const u8, (map.RowPitch * h) as usize).to_vec();
         gfx.ctx.Unmap(&st, 0);
-        // something green was drawn
-        let greenish = px.chunks(4).filter(|c| c[1] > 150 && c[0] < 120 && c[2] < 140).count();
-        assert!(greenish > 2000, "no frog pixels: {greenish}");
+        // every animal's own skin colour was drawn (BGRA): orange frog, coal penguin, rust lizard, olive cricket
+        let count = |b: u8, g: u8, r: u8| px.chunks(4).filter(|c| c[0] == b && c[1] == g && c[2] == r).count();
+        for (name, n) in [("frog", count(0x28, 0x8C, 0xF2)), ("penguin", count(0x3A, 0x28, 0x23)), ("lizard", count(0x3A, 0x70, 0xC2)), ("cricket", count(0x3E, 0x9A, 0x8A))] {
+            assert!(n > 1500, "too few {name} pixels: {n}"); // the cricket is small and half under its wings
+        }
 
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("frog-preview.png");
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();

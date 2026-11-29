@@ -1,10 +1,10 @@
 //! Live glue for the frog on the primary screen: a background thread keeps the icon map fresh
 //! (only while the frog is awake), the cursor and clicks are polled each pet frame (no input hooks,
 //! so a moving mouse never wakes a sleeping frog), and the brain is stepped and drawn.
-use super::brain::{Item, Pet, Pose, World};
+use super::brain::{Item, Pet, Pose, Species, World};
 use super::draw::Painter;
 use super::icons::{self, DesktopItem};
-use crate::config::PetCfg;
+use crate::config::{PetCfg, PetKind};
 use crate::gfx::Gfx;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -71,6 +71,10 @@ impl Host {
     /// (only blinking), so the caller can drop to 10 fps.
     pub fn step(&mut self, v: &View, cfg: &PetCfg, ar: bool, desktop_in_front: bool) -> bool {
         let now = Instant::now();
+        let clock = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        self.brain.species = match cfg.kind.resolve(clock.wMonth as u32) {
+            PetKind::Penguin => Species::Penguin, PetKind::Lizard => Species::Lizard, PetKind::Cricket => Species::Cricket, _ => Species::Frog };
+        let body = self.brain.species.body();
         let dt = now.duration_since(self.last).as_secs_f32();
         self.last = now;
         let to_buf = |x: i32, y: i32| ((x - v.mon.left) as f32 * v.scale, (y - v.mon.top) as f32 * v.scale);
@@ -100,7 +104,7 @@ impl Host {
         let (mut click_frog, mut dbl) = (false, None);
         if let (true, Some(c), Some((bx, by))) = (pressed, cur, cursor) {
             let pose = self.brain.pose(&World { w: 0.0, h: 0.0, k: v.k, hour: 12, items: &[], bin_full, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: false, ar });
-            let on_frog = (bx - pose.x).abs() <= 24.0 * v.k && by >= pose.y - pose.lift - 58.0 * v.k && by <= pose.y + 6.0 * v.k;
+            let on_frog = (bx - pose.x).abs() <= body.r * v.k && by >= pose.y - pose.lift - (body.top + 6.0) * v.k && by <= pose.y + 8.0 * v.k;
             let on_icon = items.iter().any(|i| bx >= i.l && bx <= i.r && by >= i.t && by <= i.b);
             let quick = self.last_press.is_some_and(|(t, q)| now.duration_since(t).as_millis() <= unsafe { GetDoubleClickTime() } as u128
                 && (q.x - c.x).abs() <= 8 && (q.y - c.y).abs() <= 8);
@@ -109,7 +113,7 @@ impl Host {
             else { self.last_press = Some((now, c)); }
         }
 
-        let hour = unsafe { windows::Win32::System::SystemInformation::GetLocalTime().wHour } as u32;
+        let hour = clock.wHour as u32;
         let w = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog, dbl, hunt: cfg.hunt, ar };
         self.brain.step(dt, &w);
@@ -127,7 +131,7 @@ impl Host {
 
     /// The frog curls up: closed eyes, "z z", no bubble (drawn once when the wallpaper pauses).
     pub fn draw_asleep(&mut self, target: &ID3D11Texture2D, v: &View, ar: bool) {
-        if let Some(p) = &mut self.pose { p.look = None; p.zz = true; p.bubble = None; p.tongue = None; p.lift = 0.0; }
+        if let Some(p) = &mut self.pose { p.look = None; p.zz = true; p.bubble = None; p.tongue = None; p.lift = 0.0; p.squash = 0.0; p.legs = 0.0; }
         self.draw(target, v, ar);
     }
 }

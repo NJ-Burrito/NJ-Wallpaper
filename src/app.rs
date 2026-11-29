@@ -206,6 +206,7 @@ impl App {
             tray::ID_BALANCED => c.quality = config::Quality::Balanced,
             tray::ID_HIGH => c.quality = config::Quality::High,
             tray::ID_PET => c.pet.enabled = !c.pet.enabled,
+            id if (tray::ID_KIND..tray::ID_KIND + tray::KINDS.len()).contains(&id) => c.pet.kind = tray::KINDS[id - tray::ID_KIND].0,
             tray::ID_SETTINGS => { open_settings(); return; }
             tray::ID_QUIT => { unsafe { PostQuitMessage(0) }; return; }
             _ => return,

@@ -1,5 +1,5 @@
 //! Tray icon: left-click opens Settings; right-click menu = Pause, Quality, Settings, Quit.
-use crate::config::{Config, Quality};
+use crate::config::{Config, PetKind, Quality};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Shell::*;
@@ -13,6 +13,10 @@ pub const ID_HIGH: usize = 4;
 pub const ID_SETTINGS: usize = 5;
 pub const ID_QUIT: usize = 6;
 pub const ID_PET: usize = 7;
+/// ID_KIND + n picks the n-th entry of KINDS.
+pub const ID_KIND: usize = 10;
+pub const KINDS: [(PetKind, PCWSTR); 5] = [(PetKind::Auto, w!("By season")), (PetKind::Frog, w!("Frog (spring)")),
+    (PetKind::Cricket, w!("Cricket (summer)")), (PetKind::Lizard, w!("Lizard (autumn)")), (PetKind::Penguin, w!("Penguin (winter)"))];
 
 static ICO: &[u8] = include_bytes!("../assets/frog.ico");
 
@@ -75,7 +79,11 @@ pub fn menu(hwnd: HWND, cfg: &Config) -> usize {
         let _ = AppendMenuW(q, radio(ID_HIGH, cfg.quality == Quality::High), ID_HIGH, w!("High"));
         let _ = AppendMenuW(m, MF_STRING, ID_PAUSE, if cfg.paused { w!("Resume wallpaper") } else { w!("Pause wallpaper") });
         let _ = AppendMenuW(m, MF_POPUP, q.0 as usize, w!("Quality"));
-        let _ = AppendMenuW(m, if cfg.pet.enabled { MF_STRING | MF_CHECKED } else { MF_STRING }, ID_PET, w!("Frog pet"));
+        let Ok(pet) = CreatePopupMenu() else { return 0 };
+        let _ = AppendMenuW(pet, radio(ID_PET, cfg.pet.enabled), ID_PET, w!("Show the pet"));
+        let _ = AppendMenuW(pet, MF_SEPARATOR, 0, None);
+        for (n, (kind, label)) in KINDS.iter().enumerate() { let _ = AppendMenuW(pet, radio(ID_KIND + n, cfg.pet.kind == *kind), ID_KIND + n, *label); }
+        let _ = AppendMenuW(m, MF_POPUP, pet.0 as usize, w!("Desktop pet"));
         let _ = AppendMenuW(m, MF_STRING, ID_SETTINGS, w!("Settings…"));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(m, MF_STRING, ID_QUIT, w!("Quit NJ-Wallpaper"));
