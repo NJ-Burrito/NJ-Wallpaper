@@ -22,7 +22,7 @@ fn has(args: &[String], name: &str) -> bool {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = std::env::args().skip(1).collect(); // sabotage-ok: skips argv[0] (the exe path), not a test
     let settings = has(&args, "settings");
     if has(&args, "uninstall") {
         install::stop_running();
