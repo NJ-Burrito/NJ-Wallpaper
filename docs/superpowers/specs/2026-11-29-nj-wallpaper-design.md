@@ -44,15 +44,17 @@ good quality, interaction, and desktop widgets, all optional.
 
 ## Budgets (measured on the target machine, 1080p class, every phase)
 
-| Preset   | CPU (avg) | RAM      | Notes                          |
-|----------|-----------|----------|--------------------------------|
-| Low      | ≤ 2 %     | ≤ 60 MB  | video                          |
-| Balanced | ≤ 3 %     | ≤ 60 MB  | video                          |
-| High     | ≤ 5 %     | ≤ 80 MB  | video, 60 fps                  |
-| Paused   | ~0 %      | ≤ 40 MB  | still frame, no render loop    |
+| Content              | CPU (app + dwm over idle) | RAM (working set) |
+|----------------------|---------------------------|-------------------|
+| Still image / paused | ~0 %                      | ≤ 45 MB           |
+| Video, Low/Balanced  | ≤ 2 %                     | ≤ 170 MB          |
+| Video, High (60 fps) | ≤ 3 %                     | ≤ 170 MB          |
 
-No-GPU fallback (WARP software renderer): runs, Low preset, budget measured and reported,
-not promised.
+Revised 2026-11-29 from the spike (`measurements/2026-11-29-spike.md`): hardware video
+costs ~157 MB (decoder surfaces live in shared RAM on an iGPU); Nader accepted ~160 MB for
+video in exchange for < 1 % CPU. Original 60 MB budget superseded.
+
+No-GPU fallback (WARP + software decode): runs, Low preset, measured and reported, not promised.
 
 ## Approaches
 
@@ -68,20 +70,29 @@ Nader picked **A** (2026-11-29): only it meets "very light" and "runs without a 
 ## How (decided)
 
 - **Language:** Rust (toolchain on machine: rustc/cargo 1.100.0).
-- **Rendering:** `wgpu` on DX12 (Iris Xe); fallback adapter = WARP when no hardware adapter.
-- **Desktop layer:** child window of the `WorkerW` behind desktop icons (Progman
-  `0x052C` message), one window per monitor; restore the normal wallpaper on exit/crash.
-- **Video:** Windows Media Foundation source reader with DXVA hardware decode, frames
-  shared to wgpu as textures; software decode only as fallback.
+- **Rendering:** Direct3D 11 via the `windows` crate (Nader 2026-11-29, replaces wgpu: same
+  device as the video path, no interop). Fallback device = WARP when no hardware adapter.
+- **Desktop layer:** after Progman `0x052C`, Windows 26H2 puts a `WorkerW` **inside
+  Progman** (spike-verified); older builds use a top-level WorkerW after the one holding
+  `SHELLDLL_DefView`. Support both. One child window per monitor, per-monitor DPI aware;
+  restore the normal wallpaper on exit/crash.
+- **Video:** Media Foundation **Media Engine** in frame-server mode with a DXGI device
+  manager (hardware decode + colour conversion on the Iris Xe), `TransferVideoFrame` into
+  the swapchain. Fallback (WARP): Source Reader software decode to RGB32 → texture upload.
 - **GIF/WebP:** `image` crate, frames decoded once and cached at render resolution.
-- **Scenes:** small WGSL shaders + CPU-light particle systems (built-in set: particles,
+- **Scenes:** small HLSL shaders + CPU-light particle systems (built-in set: particles,
   rain, gradient drift).
 - **Auto-pause:** full-screen app in foreground, wallpaper fully covered, on battery
   (option), session locked.
 - **Audio-reactive:** WASAPI loopback capture of the default output, FFT bands + volume.
-- **Widgets/pet:** drawn natively in the same wgpu surface (text via `glyphon`), so no
-  extra windows; clicks reach them through the desktop-window mouse hook.
-- **Settings UI:** tray icon + `egui` settings window, opened on demand, closed = freed.
+- **Widgets/pet:** drawn with Direct2D + DirectWrite on the same D3D11 surface (Arabic
+  shaping and Thmanyah handled by Windows), so no extra windows. A window behind the icons
+  gets no mouse input: interaction uses Raw Input (`RIDEV_INPUTSINK`) for cursor position
+  and clicks.
+- **Settings UI:** tray icon in the wallpaper process; the settings window is a separate
+  process (`nj-wallpaper.exe --settings`, `eframe`/glow), so closing it frees all its memory.
+  The two talk through `config.toml` (the wallpaper watches the file). Settings UI is in
+  English for v1 (egui does not shape Arabic); widget text on the wallpaper is bilingual.
 - **Config:** one `config.toml` in `%APPDATA%\NJ-Wallpaper\`.
 - **Weather:** Open-Meteo (free, no key), city chosen by the user, refresh 30 min.
 
