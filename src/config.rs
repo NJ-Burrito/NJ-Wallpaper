@@ -14,7 +14,18 @@ impl Quality {
 pub enum Fit { #[default] Fill, Fit, Stretch, Center }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Lang { #[default] En, Ar }
+pub enum Lang { #[default] Auto, En, Ar }
+
+impl Lang {
+    /// Auto follows the Windows display language (like NJ-Sort / NJ-Flush).
+    pub fn is_arabic(&self) -> bool {
+        match self {
+            Lang::Ar => true,
+            Lang::En => false,
+            Lang::Auto => unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3FF == 0x01 },
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -38,6 +49,7 @@ pub struct Config {
     pub library: PathBuf,
     pub lang: Lang,
     pub start_with_windows: bool,
+    pub show_widget: bool,
     pub screens: BTreeMap<String, ScreenCfg>,
 }
 
@@ -46,7 +58,7 @@ impl Default for Config {
         let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
-            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false,
+            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, show_widget: true,
             screens: BTreeMap::new(),
         }
     }
@@ -92,7 +104,8 @@ mod tests {
         assert_eq!(c.quality, Quality::Balanced);
         assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
         assert!(!c.paused);
-        assert_eq!(c.lang, Lang::En);
+        assert_eq!(c.lang, Lang::Auto);
+        assert!(c.show_widget);
     }
 
     #[test]

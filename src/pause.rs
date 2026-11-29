@@ -16,14 +16,21 @@ pub struct SysState {
     pub locked: bool,
 }
 
-pub fn should_pause(monitor_id: &str, s: &SysState, cfg: &Config) -> bool {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason { Manual, Locked, Battery, Fullscreen, Covered }
+
+/// Why this monitor's wallpaper should not animate (first reason that applies), or None.
+pub fn reason(monitor_id: &str, s: &SysState, cfg: &Config) -> Option<Reason> {
     let ap = cfg.auto_pause;
-    cfg.paused
-        || s.locked
-        || (ap.battery && s.on_battery)
-        || (ap.fullscreen && s.fullscreen_on.iter().any(|m| m == monitor_id))
-        || (ap.covered && s.covered.iter().any(|m| m == monitor_id))
+    if cfg.paused { Some(Reason::Manual) }
+    else if s.locked { Some(Reason::Locked) }
+    else if ap.battery && s.on_battery { Some(Reason::Battery) }
+    else if ap.fullscreen && s.fullscreen_on.iter().any(|m| m == monitor_id) { Some(Reason::Fullscreen) }
+    else if ap.covered && s.covered.iter().any(|m| m == monitor_id) { Some(Reason::Covered) }
+    else { None }
 }
+
+pub fn should_pause(monitor_id: &str, s: &SysState, cfg: &Config) -> bool { reason(monitor_id, s, cfg).is_some() }
 
 /// shortcut: "covered" only looks at the foreground window (maximised); a stack of
 /// smaller windows that together cover the screen is not detected. Upgrade if it matters.
@@ -93,5 +100,13 @@ mod tests {
         let mut off = c.clone();
         off.auto_pause.fullscreen = false;
         assert!(!should_pause("B", &s, &off));
+    }
+    #[test]
+    fn manual_reason_wins() {
+        let mut c = Config::default();
+        c.paused = true;
+        let s = SysState { locked: true, fullscreen_on: vec!["A".into()], ..st() };
+        assert_eq!(reason("A", &s, &c), Some(Reason::Manual));
+        assert_eq!(reason("A", &SysState { covered: vec!["A".into()], ..st() }, &Config::default()), Some(Reason::Covered));
     }
 }
