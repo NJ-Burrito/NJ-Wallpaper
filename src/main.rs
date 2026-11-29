@@ -35,7 +35,8 @@ fn main() {
         app::log("uninstalled (autostart removed; files kept in %LOCALAPPDATA%\\NJ-Wallpaper)");
         return;
     }
-    if install::relocate_if_needed(&args) { return; }
+    // NJW_DEV: run a build in place (no self-install, which would stop and replace the installed copy)
+    if std::env::var_os("NJW_DEV").is_none() && install::relocate_if_needed(&args) { return; }
     unsafe {
         let name = if settings { w!("Local\\NJ-Wallpaper-Settings") } else { w!("Local\\NJ-Wallpaper") };
         let _mutex = CreateMutexW(None, false, name);

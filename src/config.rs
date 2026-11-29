@@ -40,13 +40,28 @@ impl Default for AutoPause {
     fn default() -> Self { AutoPause { fullscreen: true, covered: true, battery: false } }
 }
 
-/// The frog on the wallpaper (pretend-only; it never changes a file).
+/// Which pet walks the desktop. Auto follows the season (Jordan): Dec–Feb penguin, Mar–May frog,
+/// Jun–Aug cricket, Sep–Nov lizard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum PetKind { #[default] Auto, Frog, Penguin, Lizard, Cricket }
+
+impl PetKind {
+    /// The concrete animal for `month` (1–12); never returns Auto.
+    pub fn resolve(self, month: u32) -> PetKind {
+        match self {
+            PetKind::Auto => match month { 12 | 1 | 2 => PetKind::Penguin, 3..=5 => PetKind::Frog, 6..=8 => PetKind::Cricket, _ => PetKind::Lizard },
+            k => k,
+        }
+    }
+}
+
+/// The pet on the wallpaper (pretend-only; it never changes a file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct PetCfg { pub enabled: bool, pub bubbles: bool, pub hunt: bool }
+pub struct PetCfg { pub enabled: bool, pub bubbles: bool, pub hunt: bool, pub kind: PetKind }
 
 impl Default for PetCfg {
-    fn default() -> Self { PetCfg { enabled: true, bubbles: true, hunt: true } }
+    fn default() -> Self { PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto } }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,6 +89,8 @@ impl Default for Config {
 }
 
 pub fn path() -> PathBuf {
+    // NJW_CONFIG: a dev or bench run uses its own file and leaves the user's settings alone
+    if let Some(p) = std::env::var_os("NJW_CONFIG") { return PathBuf::from(p); }
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default().join("NJ-Wallpaper").join("config.toml")
 }
 
@@ -114,7 +131,17 @@ mod tests {
         assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
         assert!(!c.paused);
         assert_eq!(c.lang, Lang::Auto);
-        assert_eq!(c.pet, PetCfg { enabled: true, bubbles: true, hunt: true });
+        assert_eq!(c.pet, PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto });
+    }
+
+    #[test]
+    fn pet_follows_the_season() {
+        let by = |m| PetKind::Auto.resolve(m);
+        assert_eq!([by(12), by(1), by(2)], [PetKind::Penguin; 3]);
+        assert_eq!([by(3), by(5)], [PetKind::Frog; 2]);
+        assert_eq!([by(6), by(8)], [PetKind::Cricket; 2]);
+        assert_eq!([by(9), by(11)], [PetKind::Lizard; 2]);
+        assert_eq!(PetKind::Frog.resolve(12), PetKind::Frog);
     }
 
     #[test]
