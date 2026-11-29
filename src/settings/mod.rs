@@ -3,6 +3,7 @@
 //! file copies and the online sources, all on background threads.
 mod online;
 mod thumbs;
+mod we;
 
 use crate::config::{self, Config};
 use serde_json::{json, Value};
@@ -197,6 +198,10 @@ fn handle(ctx: &Ctx, m: Value) {
                 push(&p, reply("apod", online::apod(key.trim())));
             });
         }
+        "we" => {
+            let (p, dev) = (p.clone(), ctx.dev);
+            std::thread::spawn(move || push(&p, reply("we", Ok(we::to_json(&we::scan(dev))))));
+        }
         "use" => {
             let (p, src, id, url, screen) = (p.clone(), str_of(&m, "source").to_string(), str_of(&m, "id").to_string(), str_of(&m, "url").to_string(), str_of(&m, "screen").to_string());
             std::thread::spawn(move || {
@@ -329,6 +334,57 @@ mod tests {
         }
         assert!(used.len() > 30, "found only {} keys", used.len());
         for k in used { assert!(!t[&k].is_null(), "i18n key {k} is used but not defined"); }
+    }
+
+    /// The Wallpaper Engine import only lists and reads: its source must hold no write, move, delete or copy call.
+    #[test]
+    fn we_module_has_no_writes() {
+        let src = include_str!("we.rs");
+        for b in ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions", "RegSet", "RegDelete",
+            "RegCreate", "SHFileOperation", "IFileOperation", "MoveFile", "DeleteFile", "CopyFile", "set_len", "set_permissions"] {
+            assert!(!src.contains(b), "src/settings/we.rs contains `{b}`: the import must not change anything");
+        }
+    }
+
+    #[test]
+    fn we_parses_libraries_and_projects() {
+        let vdf = r#""libraryfolders"
+{
+	"0"
+	{
+		"path"		"C:\\Program Files (x86)\\Steam"
+		"label"		""
+		"apps"
+		{
+			"431960"		"123"
+		}
+	}
+	"1"
+	{
+		"path"		"D:\\SteamLibrary"
+	}
+}"#;
+        assert_eq!(we::parse_libraries(vdf), [PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"D:\SteamLibrary")]);
+
+        let lib = std::env::temp_dir().join(format!("njw-we-{}", std::process::id()));
+        let item = |id: &str, json: &str, files: &[&str]| {
+            let d = lib.join(r"steamapps\workshop\content\431960").join(id);
+            std::fs::create_dir_all(&d).unwrap();
+            for f in files { std::fs::write(d.join(f), b"x").unwrap(); }
+            std::fs::write(d.join("project.json"), json).unwrap();
+        };
+        item("111", "\u{feff}{\"title\":\"Rain\",\"type\":\"Video\",\"file\":\"rain.mp4\",\"preview\":\"preview.gif\"}", &["rain.mp4", "preview.gif"]);
+        item("222", r#"{"title":"Scene","type":"scene","file":"scene.pkg"}"#, &["scene.pkg"]);
+        item("333", r#"{"title":"Gone","type":"video","file":"gone.mp4"}"#, &[]);
+        item("444", r#"{"title":"Odd","type":"video","file":"..\\x.mp4"}"#, &[]);
+        let s = we::scan_libraries(&[lib.clone(), lib.clone()]);
+        assert_eq!(s.items.len(), 1);
+        assert_eq!(s.skipped, 3);
+        let i = &s.items[0];
+        assert_eq!((i.id.as_str(), i.title.as_str()), ("111", "Rain"));
+        assert!(i.file.ends_with("rain.mp4") && i.preview.as_ref().unwrap().ends_with("preview.gif"));
+        assert_eq!(we::to_json(&s)["items"][0]["page"], "https://steamcommunity.com/sharedfiles/filedetails/?id=111");
+        let _ = std::fs::remove_dir_all(&lib);
     }
 
     #[test]
