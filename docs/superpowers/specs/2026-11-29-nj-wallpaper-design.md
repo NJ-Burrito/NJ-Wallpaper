@@ -90,9 +90,10 @@ Nader picked **A** (2026-11-29): only it meets "very light" and "runs without a 
   gets no mouse input: interaction uses Raw Input (`RIDEV_INPUTSINK`) for cursor position
   and clicks.
 - **Settings UI:** tray icon in the wallpaper process; the settings window is a separate
-  process (`nj-wallpaper.exe --settings`, `eframe`/glow), so closing it frees all its memory.
-  The two talk through `config.toml` (the wallpaper watches the file). Settings UI is in
-  English for v1 (egui does not shape Arabic); widget text on the wallpaper is bilingual.
+  process (`nj-wallpaper.exe --settings`) showing a **WebView2** page (`wry`), because Nader
+  chose an Arabic + English switch (2026-11-29) and egui cannot shape Arabic. It costs memory
+  only while open. The two processes talk through `config.toml` (the wallpaper watches it).
+  UX brief: `docs/superpowers/specs/2026-11-29-settings-ux-brief.md`.
 - **Config:** one `config.toml` in `%APPDATA%\NJ-Wallpaper\`.
 - **Weather:** Open-Meteo (free, no key), city chosen by the user, refresh 30 min.
 
