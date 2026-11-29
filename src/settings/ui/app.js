@@ -2,7 +2,7 @@
 // NJ-Wallpaper settings page. State lives in Rust (config.toml); every control sends one "set" and the
 // window repaints from the config Rust sends back.
 const S = { cfg: null, screens: [], files: [], autoAr: false, running: false, sel: null, sec: "library", sub: "wallhaven",
-  thumbs: {}, asked: new Set(), wh: { q: "", page: 1, last: 1, items: [], state: "idle" }, nasa: { items: [], state: "idle" }, used: {} };
+  thumbs: {}, asked: new Set(), wh: { q: "", page: 1, last: 1, items: [], state: "idle" }, nasa: { items: [], state: "idle" }, we: { data: null, state: "idle" }, used: {} };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const send = m => window.ipc.postMessage(JSON.stringify(m));
@@ -48,7 +48,7 @@ function renderSections() {
   $$("#sections .tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sec === S.sec)));
   for (const n of ["library", "online", "pet"]) $("#s-" + n).hidden = S.sec !== n;
   $$("#onsub .tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sub === S.sub)));
-  for (const n of ["wallhaven", "nasa", "anim"]) $("#o-" + n).hidden = S.sub !== n;
+  for (const n of ["wallhaven", "nasa", "anim", "we"]) $("#o-" + n).hidden = S.sub !== n;
 }
 
 // ---- library ----
@@ -130,6 +130,27 @@ function loadWh() {
   const s = screen(); S.wh.state = "loading"; S.wh.items = []; renderOnline();
   send({ cmd: "wh", q: S.wh.q, page: S.wh.page, atleast: s ? s.w + "x" + s.h : "" });
 }
+// ---- Wallpaper Engine: the owner's own subscribed videos, listed read-only and used in place ----
+function weCard(it) {
+  const src = it.preview || it.path, cur = currentFile() || "", on = same(it.path, cur);
+  const th = h("div", { class: "th" }, S.thumbs[src] ? h("img", { src: S.thumbs[src], alt: "" }) : "▶");
+  const card = h("div", { class: "item biz", "data-path": src, "aria-pressed": String(on) }, th,
+    h("div", { class: "cap", title: it.title }, h("span", {}, it.title)),
+    h("div", { class: "acts" },
+      h("button", { class: on ? "btn" : "btn pri", onclick: () => { const s = screen(); if (s) setCfg(["screens", s.id, "file"], it.path); } }, L(on ? "we_in_use" : "use")),
+      h("a", { onclick: () => send({ cmd: "open", url: it.page }) }, L("open_page") + " ↗")));
+  io.observe(card);
+  return card;
+}
+function renderWe() {
+  const w = S.we, d = w.data, items = d ? d.items : [];
+  $("#wegrid").replaceChildren(...items.map(weCard));
+  $("#westate").replaceChildren(...(w.state === "loading" ? [h("div", { class: "msg" }, L("loading"))]
+    : d && !d.steam ? [h("div", { class: "msg" }, L("we_no_steam"))]
+    : d && !items.length ? [h("div", { class: "msg" }, L("we_none"))] : []));
+  const sk = $("#weskip"); sk.hidden = !(d && d.skipped); sk.textContent = d && d.skipped ? L("we_skipped", { n: d.skipped }) : "";
+}
+function loadWe() { S.we.state = "loading"; renderWe(); send({ cmd: "we" }); }
 function loadNasa() { S.nasa.state = "loading"; S.nasa.items = []; renderOnline(); send({ cmd: "apod" }); }
 
 const LINKS = [
@@ -148,7 +169,7 @@ function renderLinks() {
 function render() {
   if (!S.cfg) return;
   if (!S.screens.some(s => s.id === S.sel)) S.sel = (S.screens[0] || {}).id;
-  applyStatic(); renderSections(); renderScreens(); renderGrid(); renderControls(); renderOnline(); renderLinks();
+  applyStatic(); renderSections(); renderScreens(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks();
 }
 
 // ---- messages from Rust ----
@@ -157,9 +178,10 @@ window.njw = {
     switch (m.type) {
       case "init": Object.assign(S, { cfg: m.cfg, screens: m.screens, files: m.files, autoAr: m.autoAr, running: m.running, version: m.version }); render(); send({ cmd: "ready" }); break;
       case "cfg": S.cfg = m.cfg; S.files = m.files; render(); break;
-      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; const c = $$("#grid .item").find(x => x.dataset.path === m.path); if (c) c.querySelector(".th").replaceChildren(h("img", { src: m.url, alt: "" })); } break;
+      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => c.querySelector(".th").replaceChildren(h("img", { src: m.url, alt: "" }))); } break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else S.wh.state = "err"; renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else S.nasa.state = "err"; renderOnline(); break;
+      case "we": S.we = { data: m.data, state: "ok" }; renderWe(); break;
       case "used": S.used[m.source + ":" + m.id] = m.ok ? { ok: true } : { err: true }; renderOnline(); break;
     }
   },
@@ -177,6 +199,7 @@ $("#onsub").addEventListener("click", e => { const b = e.target.closest("[data-s
 function onlineOpened() {
   if (S.sub === "wallhaven" && S.wh.state === "idle") loadWh();
   if (S.sub === "nasa" && S.nasa.state === "idle") loadNasa();
+  if (S.sub === "we" && S.we.state === "idle") loadWe();
 }
 for (const id of ["b-folder", "b-folder2"]) $("#" + id).onclick = () => send({ cmd: "pickFolder", ar: isAr() });
 for (const id of ["b-add", "b-add2", "b-add3"]) $("#" + id).onclick = () => send({ cmd: "addFiles", ar: isAr() });
@@ -187,6 +210,7 @@ $("#whform").onsubmit = e => { e.preventDefault(); S.wh.q = $("#whq").value.trim
 $("#whprev").onclick = () => { S.wh.page = Math.max(1, S.wh.page - 1); loadWh(); $("#main").scrollTop = 0; };
 $("#whnext").onclick = () => { S.wh.page += 1; loadWh(); $("#main").scrollTop = 0; };
 $("#nasamore").onclick = loadNasa;
+$("#wemore").onclick = loadWe;
 let keyTimer; $("#nasakey").oninput = e => { clearTimeout(keyTimer); keyTimer = setTimeout(() => setCfg(["online", "nasa_key"], e.target.value.trim()), 500); };
 $("#b-quit").onclick = () => send({ cmd: "quit" });
 $("#b-close").onclick = () => send({ cmd: "close" });

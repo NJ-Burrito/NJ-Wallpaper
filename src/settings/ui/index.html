@@ -61,6 +61,7 @@
       <button class="tab" role="tab" data-sub="wallhaven" data-i="on_wallhaven"></button>
       <button class="tab" role="tab" data-sub="nasa" data-i="on_nasa"></button>
       <button class="tab" role="tab" data-sub="anim" data-i="on_anim"></button>
+      <button class="tab" role="tab" data-sub="we" data-i="on_we"></button>
     </nav>
     <div class="card" id="o-wallhaven">
       <form class="row" id="whform"><input type="search" id="whq" data-ph="wh_search" aria-label="Search"><button class="btn pri" data-i="wh_go"></button></form>
@@ -83,6 +84,13 @@
     <div class="card" id="o-anim" hidden>
       <div class="row sp"><div><h2 style="margin:0" data-i="anim_title"></h2><p class="mut" data-i="anim_help" style="margin:4px 0 0"></p></div><button class="btn pri" id="b-add3" data-i="anim_add"></button></div>
       <div class="links" id="links" style="margin-top:14px"></div>
+    </div>
+    <div class="card" id="o-we" hidden>
+      <div class="row sp"><h2 style="margin:0" data-i="we_title"></h2><button class="btn" id="wemore" data-i="we_refresh"></button></div>
+      <div class="grid" id="wegrid" style="margin-top:12px"></div>
+      <div id="westate"></div>
+      <p class="mut" id="weskip" style="margin:12px 0 0" hidden></p>
+      <p class="mut" data-i="we_note" style="margin:8px 0 0"></p>
     </div>
   </section>
 
