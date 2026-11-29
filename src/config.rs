@@ -1,0 +1,125 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Quality { Low, #[default] Balanced, High }
+
+impl Quality {
+    pub fn fps(&self) -> u32 { match self { Quality::High => 60, _ => 30 } }
+    pub fn scale(&self) -> f32 { match self { Quality::Low => 2.0 / 3.0, _ => 1.0 } }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Fit { #[default] Fill, Fit, Stretch, Center }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Lang { #[default] En, Ar }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ScreenCfg { pub file: Option<PathBuf>, pub fit: Fit }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoPause { pub fullscreen: bool, pub covered: bool, pub battery: bool }
+
+impl Default for AutoPause {
+    // battery off by default (Nader 2026-11-29)
+    fn default() -> Self { AutoPause { fullscreen: true, covered: true, battery: false } }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub quality: Quality,
+    pub paused: bool,
+    pub auto_pause: AutoPause,
+    pub library: PathBuf,
+    pub lang: Lang,
+    pub start_with_windows: bool,
+    pub screens: BTreeMap<String, ScreenCfg>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
+        Config {
+            quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
+            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false,
+            screens: BTreeMap::new(),
+        }
+    }
+}
+
+pub fn path() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default().join("NJ-Wallpaper").join("config.toml")
+}
+
+/// Load from `p`; on a missing or invalid file keep `prev` (a half-written file must not reset settings).
+pub fn load_or_keep_at(p: &Path, prev: Option<&Config>) -> Config {
+    match std::fs::read_to_string(p).ok().and_then(|s| toml::from_str::<Config>(&s).ok()) {
+        Some(c) => c,
+        None => prev.cloned().unwrap_or_default(),
+    }
+}
+
+pub fn load_or_keep(prev: Option<&Config>) -> Config { load_or_keep_at(&path(), prev) }
+
+/// Atomic save: write a temp file next to the target, then rename over it.
+pub fn save_at(p: &Path, c: &Config) -> std::io::Result<()> {
+    if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; }
+    let tmp = p.with_extension("toml.tmp");
+    std::fs::write(&tmp, toml::to_string_pretty(c).map_err(std::io::Error::other)?)?;
+    std::fs::rename(&tmp, p)
+}
+
+pub fn save(c: &Config) -> std::io::Result<()> { save_at(&path(), c) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmpdir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("njw-test-{name}-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn defaults() {
+        let c = Config::default();
+        assert_eq!(c.quality, Quality::Balanced);
+        assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
+        assert!(!c.paused);
+        assert_eq!(c.lang, Lang::En);
+    }
+
+    #[test]
+    fn presets() {
+        assert_eq!((Quality::Low.fps(), Quality::Low.scale()), (30, 2.0 / 3.0));
+        assert_eq!((Quality::Balanced.fps(), Quality::Balanced.scale()), (30, 1.0));
+        assert_eq!((Quality::High.fps(), Quality::High.scale()), (60, 1.0));
+    }
+
+    #[test]
+    fn roundtrip() {
+        let p = tmpdir("rt").join("config.toml");
+        let mut c = Config::default();
+        c.quality = Quality::High;
+        c.lang = Lang::Ar;
+        c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Fit });
+        save_at(&p, &c).unwrap();
+        assert_eq!(load_or_keep_at(&p, None), c);
+    }
+
+    #[test]
+    fn invalid_keeps_previous() {
+        let p = tmpdir("bad").join("config.toml");
+        std::fs::write(&p, "quality = [[[ half written").unwrap();
+        let mut prev = Config::default();
+        prev.paused = true;
+        assert_eq!(load_or_keep_at(&p, Some(&prev)), prev);
+        assert_eq!(load_or_keep_at(&p, None), Config::default());
+    }
+}

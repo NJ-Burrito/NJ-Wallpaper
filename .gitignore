@@ -1,0 +1,5 @@
+/target
+fonts/
+*.otf
+*.ttf
+*.woff2
