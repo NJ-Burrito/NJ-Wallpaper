@@ -1,0 +1,66 @@
+# Frog pet on the desktop layer — design
+
+Author: Nader Alzghoul · 2026-11-29 · status: decided in conversation (answers below), build next.
+
+## What Nader asked (verbatim intent)
+"No widget… only on desktop layer back layer a frog pet that can interact with your files on
+screen and trash bin and other types of folders, funny thing."
+
+## Decisions (Nader, 2026-11-29)
+| Question | Answer |
+|---|---|
+| Real file changes? | **Pretend only.** The frog never writes, moves, renames or deletes anything. |
+| Antics | Recycle Bin antics · tongue-snatch files · folder visits · reacts to you · **tries to eat your cursor when hungry** |
+| Frognaming ("This PC" → "ThisFrog") | **Speech bubbles only** (the label stays as it is) |
+| Mood | Follows the time of day (sleepy morning, active midday, tired night); sleeps when the wallpaper is paused |
+| Look | Cute frog (never a penguin), same character as the app icon `assets/frog.png` |
+| HUD widget | Removed; the frog on the wallpaper layer is the only on-screen presence |
+
+## Where it lives
+Drawn into the wallpaper surface (behind the icons). Icons and their labels always draw over it:
+it peeks out from under files, sits beside them and hops between them.
+
+## Behaviours (each a state in a small state machine; one at a time)
+- **Idle / wander:** blinks, looks around, short hops between free spots on the primary screen.
+- **Recycle Bin:** hops to the bin; when it is **empty** it naps in it; when it is **full** it digs
+  (bubbles: "So much junk!"); when the bin becomes empty while watching, it pops out surprised.
+  Fullness via `SHQueryRecycleBinW`.
+- **Tongue-snatch:** flicks its tongue at a file icon, "gulp" and a burp bubble with the type
+  ("crunchy .pdf", "spicy .exe"); the icon is untouched.
+- **Folder visit:** hops to a folder, peeks behind it, comes out with a bubble about its name
+  (Downloads: "So messy!", Desktop folder: "Turtles all the way down").
+- **Frognaming bubble:** stands under an icon: "I'll call you **ThisFrog**" (This PC), "Frog Pond"
+  (Recycle Bin), generic rule for others (replace or append "Frog", e.g. "Reports" → "Repfrogs").
+- **Reacts to you:** eyes follow the cursor when it is on the desktop; click = jump + croak;
+  double-click = drop a fly, the frog eats it (hunger resets).
+- **Hungry → cursor hunt:** hunger rises over ~20 min; when hungry and the cursor rests on the
+  desktop, it creeps toward it and flicks its tongue at it ("Missed!" / "Gulp… not a fly").
+  The real cursor is never hidden or moved.
+- **Mood by time:** 06–10 sleepy (slow, yawns), 10–18 active (hops more), 18–23 tired (nightcap),
+  23–06 asleep with "z z" (wakes on a click, grumbles, sleeps again).
+- **Sleeps** whenever the wallpaper is auto-paused (window covers the desktop, locked, battery
+  option): no frames are drawn, 0 % CPU.
+
+## How (builder decisions, correctable)
+- **Icon map:** desktop `IFolderView` via `IShellWindows::FindWindowSW(CSIDL_DESKTOP)` →
+  `IShellBrowser` → `QueryActiveShellView`; `Items(SVGIO_ALLVIEW)` + `GetItemPosition`;
+  item kind from `SFGAO_FOLDER`, extension, and the known CLSIDs (Recycle Bin
+  `{645FF040-5081-101B-9F08-00AA002F954E}`, This PC `{20D04FE0-3AEA-1069-A2D8-08002B30309D}`).
+  Refreshed every 5 s and after explorer restarts. Read-only COM calls.
+- **Drawing:** Direct2D device context on the same D3D11 device, drawn into the backbuffer after
+  the wallpaper frame (video) or after a cached copy of the still. Frog drawn as vector shapes
+  (as in the icon), so it is sharp at any DPI; bubbles via DirectWrite, Thmanyah Sans, AR/EN by
+  the language setting.
+- **Input:** Raw Input (`RIDEV_INPUTSINK`) on the host window for clicks; `GetCursorPos` for the
+  cursor; the frog reacts only while the desktop itself is the foreground window.
+- **Frame rate:** pet frames at the quality fps (30 / 60); when only a still wallpaper and the
+  frog is asleep or idle-still, drop to 10 fps; 0 fps when paused.
+- **Settings:** "Frog pet" on/off, "Speech bubbles" on/off, "Hunts the cursor" on/off.
+
+## Gates
+- `pet` module has **no filesystem or registry writes** (unit test greps its own source for
+  `fs::write|remove|rename|create|Reg` and fails on a hit).
+- Budgets (measured with `tools/measure.ps1`): still wallpaper + active frog ≤ 3 % CPU, +≤ 10 MB
+  RAM over the still baseline; asleep/paused = the paused baseline.
+- Pure tests: mood by hour, Frognaming rule, behaviour picker (bin empty/full, hunger threshold),
+  hop path stays inside the monitor.
