@@ -3,6 +3,7 @@ mod app;
 mod config;
 mod desktop;
 mod gfx;
+mod install;
 mod media;
 mod monitors;
 mod pause;
@@ -16,12 +17,30 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 
+fn has(args: &[String], name: &str) -> bool {
+    args.iter().any(|a| a.eq_ignore_ascii_case(&format!("/{name}")) || a.eq_ignore_ascii_case(&format!("--{name}")))
+}
+
 fn main() {
-    let settings = std::env::args().any(|a| a == "--settings");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let settings = has(&args, "settings");
+    if has(&args, "uninstall") {
+        install::stop_running();
+        app::set_autostart(false);
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        desktop::restore();
+        app::log("uninstalled (autostart removed; files kept in %LOCALAPPDATA%\\NJ-Wallpaper)");
+        return;
+    }
+    if install::relocate_if_needed(&args) { return; }
     unsafe {
         let name = if settings { w!("Local\\NJ-Wallpaper-Settings") } else { w!("Local\\NJ-Wallpaper") };
         let _mutex = CreateMutexW(None, false, name);
-        if GetLastError() == ERROR_ALREADY_EXISTS { return; } // one instance of each
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            // double-click while running opens the settings window (like NJ-Flush's panel)
+            if !settings { app::open_settings(); }
+            return;
+        }
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         if settings {

@@ -1,5 +1,6 @@
 [package]
 name = "nj-wallpaper"
+# exe name matches NJ-Flush.exe / NJ-Sort.exe
 version = "0.1.0"
 edition = "2021"
 authors = ["Nader Alzghoul"]
@@ -34,6 +35,9 @@ windows = { version = "0.58", features = [
   "Win32_Security",
 ] }
 
+[build-dependencies]
+winresource = "0.1"
+
 [dev-dependencies]
 
 [profile.release]
@@ -42,3 +46,7 @@ lto = true
 panic = "abort"
 strip = true
 codegen-units = 1
+
+[[bin]]
+name = "NJ-Wallpaper"
+path = "src/main.rs"

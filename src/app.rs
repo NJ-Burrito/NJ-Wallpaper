@@ -95,7 +95,7 @@ impl App {
 
     fn apply_config(&mut self, new: Config) {
         let rebuild = needs_rebuild(&self.cfg, &new);
-        if new.start_with_windows != self.cfg.start_with_windows { autostart(new.start_with_windows); }
+        if new.start_with_windows != self.cfg.start_with_windows { set_autostart(new.start_with_windows); }
         self.cfg = new;
         if rebuild { self.rebuild(); }
         self.probe_pause();
@@ -150,11 +150,11 @@ impl App {
 
 pub fn open_settings() {
     if let Ok(exe) = std::env::current_exe() {
-        if let Err(e) = std::process::Command::new(exe).arg("--settings").spawn() { log(&format!("settings: {e}")); }
+        if let Err(e) = std::process::Command::new(exe).arg("/settings").spawn() { log(&format!("settings: {e}")); }
     }
 }
 
-fn autostart(on: bool) {
+pub fn set_autostart(on: bool) {
     use windows::Win32::System::Registry::*;
     unsafe {
         let mut k = HKEY::default();
