@@ -1,6 +1,6 @@
 # NJ-Wallpaper — design
 
-Author: Nader Alzghoul · 2026-11-29 · status: awaiting approval
+Author: Nader Alzghoul · 2026-11-29 · status: approved by Nader 2026-11-29
 
 ## Intent and the why
 
@@ -22,7 +22,8 @@ good quality, interaction, and desktop widgets, all optional.
   battery, time-of-day wallpaper switching, break reminder (start time + duration),
   normal timer, digital pet.
 - Pet: walks on screen edges, has needs (hunger/mood), and its mood changes through the day.
-  *(Reading of Nader's answer "and has mode through out the day" — confirm.)*
+  (Confirmed by Nader 2026-11-29: e.g. sleepy morning, active midday, tired night.)
+- Pause on battery: an option, **off by default** (Nader 2026-11-29).
 
 ## Non-goals (v1)
 
