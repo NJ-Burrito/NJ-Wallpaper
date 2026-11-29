@@ -48,7 +48,8 @@ Specs, read first in this order:
 - ❌ The settings window (Task 7) is not built.
 - **Exe copies:** both `C:\Users\ACER\Desktop\NJ-Wallpaper.exe` and
   `%LOCALAPPDATA%\NJ-Wallpaper\NJ-Wallpaper.exe` are the frog build.
-- **Nothing is running:** the bench closed it. The user config was restored, with `paused = true`.
+- **Running:** one `NJ-Wallpaper.exe` (installed copy), started 2026-11-29 19:19 outside the session
+  (not by the bench, which closed its own). Leave it alone. The user config was restored, with `paused = true`.
 - **Not registered with nj-rank:** this is not client work, so it has no Jira Task.
 
 ## files in flight
