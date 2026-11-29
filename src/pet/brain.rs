@@ -32,16 +32,17 @@ pub const G: f32 = 900.0;
 pub const JUMP: f32 = 30.0;
 
 /// One place for the sizes the brain, the hit test and the drawing all need (logical units):
-/// `r` = half-width on the ground, `top` = top of the head above the feet when sitting.
+/// `r` = half-width on the ground, `top` = how far the body reaches above its pose point (the centre
+/// of an animal seen from above, the feet of the standing penguin).
 pub struct Body { pub r: f32, pub top: f32, pub gait: Gait }
 
 impl Species {
     pub fn body(self) -> Body {
         match self {
-            Species::Frog => Body { r: 36.0, top: 48.0, gait: Gait::Leap { max: 130.0 } },
-            Species::Penguin => Body { r: 30.0, top: 50.0, gait: Gait::Waddle { speed: 45.0 } },
-            Species::Lizard => Body { r: 28.0, top: 26.0, gait: Gait::Scurry { speed: 240.0 } },
-            Species::Cricket => Body { r: 26.0, top: 30.0, gait: Gait::Leap { max: 190.0 } },
+            Species::Frog => Body { r: 40.0, top: 50.0, gait: Gait::Leap { max: 130.0 } },
+            Species::Penguin => Body { r: 28.0, top: 72.0, gait: Gait::Waddle { speed: 45.0 } },
+            Species::Lizard => Body { r: 34.0, top: 46.0, gait: Gait::Scurry { speed: 240.0 } },
+            Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 } },
         }
     }
     /// Highest the body ever rises above the ground.
@@ -101,7 +102,7 @@ fn idx(items: &[Item], f: impl Fn(&Kind) -> bool) -> Vec<usize> {
 /// Keep the pet's feet inside the screen with a margin for its body and its highest leap.
 pub fn clamp(p: (f32, f32), w: f32, h: f32, k: f32, sp: Species) -> (f32, f32) {
     let b = sp.body();
-    let (mx, top, bottom) = ((b.r + 4.0) * k, (b.top + sp.max_lift() + 6.0) * k, 8.0 * k);
+    let (mx, top, bottom) = ((b.r + 4.0) * k, (b.top + sp.max_lift() + 6.0) * k, (b.r + 4.0) * k);
     (p.0.clamp(mx, (w - mx).max(mx)), p.1.clamp(top, (h - bottom).max(top)))
 }
 
@@ -452,11 +453,10 @@ impl Pet {
                 (dx / d, dy / d)
             }).unwrap_or((self.heading.cos() * 0.4, self.heading.sin() * 0.4)))
         };
-        // never frozen: a resting body breathes; a penguin rolls as it walks
+        // never frozen: a resting body breathes
         let resting = matches!(self.act, Act::Rest(_) | Act::Sleep | Act::Do { .. });
         let squash = self.squash + if resting { 0.02 * self.breath.sin() } else { 0.0 };
-        let roll = if self.species == Species::Penguin { 0.14 * self.cycle.sin() } else { 0.0 };
-        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading + roll, squash, legs: self.legs, cycle: self.cycle, look, tongue: self.tongue,
+        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, legs: self.legs, cycle: self.cycle, look, tongue: self.tongue,
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: mood(w.hour) == Mood::Tired,
             dig: self.dig, fly: self.fly }
     }

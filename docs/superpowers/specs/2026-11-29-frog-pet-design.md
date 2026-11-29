@@ -63,7 +63,20 @@ it peeks out from under files, sits beside them and hops between them.
   frog is asleep or idle-still, drop to 10 fps; 0 fps when paused.
 - **Settings:** "Frog pet" on/off, "Speech bubbles" on/off, "Hunts the cursor" on/off.
 
-## The four animals (as built, 2026-11-29 evening)
+## Artwork (Nader, 2026-11-29 late evening; replaces the ellipse drawing described below)
+- Nader rated the ellipse drawing and a glossy kawaii redraw 2/10, then approved a **painted** look after his
+  own example (lumpy bodies, tiny wide-set eyes, firm wobbly ink line, soft form shadow and rim light), asked
+  for **less grain and cleaner colour**, the camera **from above**, the frog's rump cheeks **barely hinted**,
+  and the **penguin standing upright and wiggling as it walks**.
+- One art source: `assets/pets/pets.html`. `tools/make-sprites.ps1` renders it with headless Edge into
+  `assets/pets/<animal>.png`: animals seen from above = 8 headings (lit from the top left) by 3 rows (rest,
+  moving, eyes closed); penguin = front / side / back by 2 rows (eyes open, closed).
+- `src/pet/draw.rs` picks the nearest heading, turns the sprite the last few degrees, and keeps the brain's
+  squash, lift and shadow. Only the animal on screen is decoded.
+- Given up with sprites: pupils no longer follow the cursor, and the night cap is not drawn.
+- Never copy an existing character or wallpaper; mimic the idea only.
+
+## The four animals (first version, 2026-11-29 evening; the drawing part is superseded above)
 - **One table of parts per animal** in `src/pet/draw.rs`: flat ellipses at a forward, sideways and height
   position. Each frame they are turned to the heading, flattened by the camera tilt, pushed up the
   screen by their height and drawn back to front. So any heading comes from one table, and the rump

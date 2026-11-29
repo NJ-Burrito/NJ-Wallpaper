@@ -104,7 +104,7 @@ impl Host {
         let (mut click_frog, mut dbl) = (false, None);
         if let (true, Some(c), Some((bx, by))) = (pressed, cur, cursor) {
             let pose = self.brain.pose(&World { w: 0.0, h: 0.0, k: v.k, hour: 12, items: &[], bin_full, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: false, ar });
-            let on_frog = (bx - pose.x).abs() <= body.r * v.k && by >= pose.y - pose.lift - (body.top + 6.0) * v.k && by <= pose.y + 8.0 * v.k;
+            let on_frog = (bx - pose.x).abs() <= body.r * v.k && by >= pose.y - pose.lift - (body.top + 6.0) * v.k && by <= pose.y + body.r * v.k;
             let on_icon = items.iter().any(|i| bx >= i.l && bx <= i.r && by >= i.t && by <= i.b);
             let quick = self.last_press.is_some_and(|(t, q)| now.duration_since(t).as_millis() <= unsafe { GetDoubleClickTime() } as u128
                 && (q.x - c.x).abs() <= 8 && (q.y - c.y).abs() <= 8);

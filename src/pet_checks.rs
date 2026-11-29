@@ -76,10 +76,12 @@ fn render_preview() {
         gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
         let px = std::slice::from_raw_parts(map.pData as *const u8, (map.RowPitch * h) as usize).to_vec();
         gfx.ctx.Unmap(&st, 0);
-        // every animal's own skin colour was drawn (BGRA): orange frog, coal penguin, rust lizard, olive cricket
-        let count = |b: u8, g: u8, r: u8| px.chunks(4).filter(|c| c[0] == b && c[1] == g && c[2] == r).count();
-        for (name, n) in [("frog", count(0x28, 0x8C, 0xF2)), ("penguin", count(0x3A, 0x28, 0x23)), ("lizard", count(0x3A, 0x70, 0xC2)), ("cricket", count(0x3E, 0x9A, 0x8A))] {
-            assert!(n > 1500, "too few {name} pixels: {n}"); // the cricket is small and half under its wings
+        // every animal's row holds a real drawing: plenty of pixels that are not the background (BGRA)
+        let stride = map.RowPitch as usize;
+        for (row, name) in ["frog", "penguin", "lizard", "cricket"].into_iter().enumerate() {
+            let band = &px[(40 + row * 180) * stride..(220 + row * 180) * stride];
+            let n = band.chunks(4).filter(|c| (c[0] as i32 - 115).abs() + (c[1] as i32 - 77).abs() + (c[2] as i32 - 41).abs() > 90).count();
+            assert!(n > 12_000, "too little of the {name} drawn: {n} pixels");
         }
 
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("frog-preview.png");

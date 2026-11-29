@@ -12,7 +12,8 @@ It is **pretend-only**: it never changes, moves or deletes a file.
 2. The frog icon in the tray holds the controls:
    - **Right-click:** Pause, Quality (Low / Balanced / High), Desktop pet (on/off and which animal), Settings, Quit.
    - **Left-click:** Settings: pick a wallpaper per screen from your library, add your own files,
-     browse Wallhaven and NASA pictures online, open sites with animated wallpapers, and set the pet.
+     browse Wallhaven and NASA pictures online, list the video wallpapers of your own Wallpaper Engine
+     (Steam) subscriptions, open sites with animated wallpapers, and set the pet.
 3. Double-clicking the exe while it is running opens Settings.
 4. Run `NJ-Wallpaper.exe /uninstall` to stop it and remove autostart. Files stay in
    `%LOCALAPPDATA%\NJ-Wallpaper`.
@@ -55,6 +56,7 @@ When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
 ## Build and test
 
 ```
+powershell tools\make-sprites.ps1                  # only after editing assets\pets\pets.html: re-renders the pet sprites
 cargo build --release          # target\release\NJ-Wallpaper.exe
 cargo test                     # unit tests, the "frog never writes" gate, frog preview PNG
 cargo test live_desktop -- --ignored --nocapture   # prints your real desktop icon map
@@ -72,6 +74,8 @@ powershell tools\bench-frog.ps1                     # CPU / RAM with and without
 - **Stills:** decoded by WIC.
 - **Settings window:** a WebView2 page (`wry`) in its own short-lived process, `NJ-Wallpaper.exe /settings`.
   Online pictures come from Wallhaven (safe-for-work only) and NASA; no wallpaper is generated.
+- **Pet art:** painted sprites rendered from one source, `assets/pets/pets.html` (open it to preview the animals).
+  Frog, cricket and lizard are seen from above in 8 headings; the penguin stands upright and wiggles.
 - **Pet:** drawn with Direct2D on the same device. Speech bubbles use DirectWrite in Thmanyah
   Sans, Arabic or English.
 - **Icon map:** the desktop's own shell view (`IFolderView`), read-only, refreshed every 5 s on a

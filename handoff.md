@@ -8,30 +8,32 @@ NJ-Wallpaper: a very light Rust live wallpaper for Windows, built for Nader's la
 - Pets by season: frog = spring, cricket = summer, lizard = autumn, penguin = winter; `pet.kind = Auto` follows the month.
 
 Specs, in order: `docs/superpowers/specs/2026-11-29-nj-wallpaper-design.md`, `…-frog-pet-design.md`
-(decisions table revised this session), `…-settings-ux-brief.md`, `docs/research/2026-11-29-wallpaper-sources.md`,
+(read its "Artwork" section first), `…-settings-ux-brief.md`, `docs/research/2026-11-29-wallpaper-sources.md`,
 `measurements/2026-11-29-phase1.md`.
 
 ## current state
 
-- **Repo:** branch `main`. 39 tests pass, release build clean, anti-sabotage `PASS: 0 open, 1 accepted`.
-- ✅ **Settings window built and merged** (`src/settings/`, WebView2 via `wry`): screen tabs, library grid with
-  thumbnails, Add files, Change folder, Fit, Quality, Pause, auto-pause, autostart, language, pet section
-  (on/off, species, bubbles, hunt). Online tab: Wallhaven (SFW, verified with a real download), NASA APOD,
-  link cards for animated sites. Screenshots: `measurements/ui/`.
-- ✅ **Four pets in the app**, drawn as stacked ellipses in a top-down view, with real leap physics
-  (`src/pet/brain.rs`: 45° ballistic leap, crouch, landing squash; lizard scurries; penguin waddles).
-- 🟡 **Pet artwork is being replaced.** Nader rejected the in-app look (2/10) and a glossy kawaii redraw (2/10),
-  then **approved the painted style** ("i love it", after his Abi Toads example) and asked for more refinement:
-  shadows, outlines, contrast, strokes on shapes.
-  The direction lives in `docs/art/painted-pets-preview.html` (also on the Desktop as
-  `NJ-Wallpaper-pet-styles.html`): lumpy gumdrop bodies, tiny wide-set eyes, glowing belly, wobbly two-weight
-  ink line, form shadow + rim light + grain on every shape, front / side / back views per animal.
-  The refined version was shown; **his verdict on it is not in yet**.
-- **Not verified:** NASA tab with real images (NASA's API returned a placeholder), the folder dialog, real
-  drag-and-drop, the Quit button, the pets and the settings window on the live desktop.
-- **Exe copies:** `Desktop\NJ-Wallpaper.exe` is this session's build (settings + four pets, old pet art).
-  The installed copy in `%LOCALAPPDATA%\NJ-Wallpaper` is still the earlier frog build.
-- **Running:** one `NJ-Wallpaper.exe` (installed copy, PID 43648 at 20:00), not started by any session here.
+- **Repo:** branch `main`, no remote. 42 tests pass, release build clean. Anti-sabotage: PASS with accepted
+  items (two iterator `.skip`, and the deletion of two superseded preview pages).
+- ✅ **Settings window** (`src/settings/`, WebView2 via `wry`): screen tabs, library grid, Add files, Change
+  folder, Fit, Quality, Pause, auto-pause, autostart, language, pet section. Online tab: Wallhaven (SFW,
+  verified with a real download), NASA APOD, Wallpaper Engine (read-only list of his subscribed video
+  wallpapers, played in place), link cards for animated sites. Screenshots: `measurements/ui/`.
+- ✅ **Pets are painted sprites now.** One art source, `assets/pets/pets.html`; `tools/make-sprites.ps1` renders
+  `assets/pets/{frog,cricket,lizard,penguin}.png`; `src/pet/draw.rs` draws them. Frog, cricket and lizard are
+  seen from above (8 headings × rest / moving / eyes closed); the penguin stands upright (front / side / back)
+  and wiggles as it walks. Movement physics unchanged (`src/pet/brain.rs`).
+- **Nader's art decisions (2026-11-29):** painted look approved ("i love it"); less grain and cleaner; camera
+  from above; frog rump cheeks barely hinted; penguin stands and wiggles. He has **not yet seen** the last
+  version (cheeks toned down, standing penguin) nor any pet moving on the real desktop.
+- **Not verified:** everything live on the desktop (pets, settings window, wallpaper switching); the NASA tab
+  with real images (NASA's API returned a placeholder); the folder dialog; real drag-and-drop; the Quit button;
+  Wallpaper Engine against a real Steam install (**Steam was not found on this machine**; only a fake folder
+  was tested).
+- **Exe copies:** `Desktop\NJ-Wallpaper.exe` is the current build (2.4 MB). The installed copy in
+  `%LOCALAPPDATA%\NJ-Wallpaper` is still the old frog build.
+- **Preview for Nader:** `Desktop\NJ-Wallpaper-pet-styles.html` = a copy of `assets/pets/pets.html`.
+- **Running:** one `NJ-Wallpaper.exe` (installed copy, PID 43648 at 21:00), not started by any session here.
   Leave it alone.
 - Not registered with nj-rank: not client work.
 
@@ -41,37 +43,40 @@ None mid-edit.
 
 ## changed
 
-This session: `src/config.rs` (`PetKind`, `NJW_CONFIG`, `online`, `window`), `src/main.rs` (`NJW_DEV`, settings
-branch), `src/pet/{brain,draw,host}.rs` (species, gaits, new drawing), `src/pet_checks.rs`, `src/tray.rs`
-(Desktop pet submenu), `src/app.rs`, `src/settings/**` (new), `Cargo.toml` (`wry`, `tao`, `serde_json`),
-`README.md`, the pet spec, `docs/art/painted-pets-preview.html`, `measurements/ui/*.png`.
+This session: `src/config.rs`, `src/main.rs`, `src/app.rs`, `src/tray.rs`, `src/pet/{brain,draw,host}.rs`,
+`src/pet_checks.rs`, `src/settings/**` (new, incl. `we.rs`), `Cargo.toml`, `assets/pets/**` (new),
+`tools/make-sprites.ps1` (new), `README.md`, the pet spec, `measurements/ui/*.png`.
 
 ## failed attempts
 
-- **Pet art:** (1) flat ellipse stacks in a top-down view: 2/10. (2) Glossy kawaii vector with big eyes and
-  thick outlines: 2/10. What worked: painterly, lumpy, tiny eyes, muted colours. Do not go back to clean
-  geometric vector shapes.
-- Never copy a specific existing character or wallpaper; mimic the concept only (Nader agreed).
-- A bash heredoc holding Python with quotes breaks quoting, twice this session: write the script or the file
-  with the Write tool, then run or copy it.
-- `ID2D1Factory1::CreatePathGeometry` returns `ID2D1PathGeometry1` in windows 0.58.
+- **Pet art:** (1) flat ellipse stacks: 2/10. (2) Glossy kawaii vector, big eyes, thick outlines: 2/10.
+  (3) Painted but heavy speckle grain: "less grain, cleaner". What worked: painted, lumpy, tiny eyes, firm ink
+  line, soft form shadow and rim light, bright clean colour. Do not go back to clean geometric vector shapes.
+- Seen from above, the penguin read as a hat with a target on it; Nader asked for it standing.
+- Never copy a specific existing character or wallpaper; mimic the idea only.
+- A bash heredoc holding Python with quotes breaks quoting: write the script or the file with the Write tool,
+  then run or copy it. The Write tool also refuses a file changed on disk since it was read: write a new file
+  and copy it over.
+- windows 0.58: `CreatePathGeometry` returns `ID2D1PathGeometry1`; `ID2D1DeviceContext::DrawBitmap` takes 6
+  arguments with `D2D1_INTERPOLATION_MODE`.
 - Running a build from outside the install folder self-installs and stops the running copy: always set
-  `NJW_DEV=1` and `NJW_CONFIG=<scratch file>` for dev runs.
-- NASA APOD list requests returned one placeholder logo for every item on 2026-11-29.
+  `NJW_DEV=1` and `NJW_CONFIG=<scratch file>` for dev runs (`NJW_STEAM=<folder>` fakes a Steam library).
+- Headless Edge needs `--default-background-color=00000000` for transparent sprite sheets.
 - Earlier notes still valid: `FindWindowW(string, IntPtr.Zero)` from PowerShell; D3D11 WARP + VIDEO_SUPPORT
   fails; Media Engine needs a DXGI manager; per-monitor DPI awareness or the swapchain is blurry.
 
 ## next step
 
-1. **Get Nader's verdict on the refined painted pets** (`Desktop\NJ-Wallpaper-pet-styles.html`), then build
-   that art into the app. Plan: render each animal's front / side / back views from the SVG to transparent
-   PNG sprites at build time (headless Edge or resvg), embed them, and draw them with Direct2D bitmaps in
-   `src/pet/draw.rs` (pick the view from the heading, mirror the side view, keep squash, lift and shadow from
-   the brain). The ellipse tables in `draw.rs` go away. Update `render_preview` and its pixel check.
-2. **Install and watch it live:** Nader double-clicks `Desktop\NJ-Wallpaper.exe` (it replaces the running
-   copy), opens Settings from the tray, and tries: pick a wallpaper, Add files, Wallhaven "Use", the pet picker.
-3. **RAM budget** (still open from before): the frog costs +24 MB against a +10 MB budget. The bench
-   (`tools/bench-frog.ps1`) could not run because Nader's own instance was up. Once it is closed: bisect
-   (still copy, icon thread, Painter), fix, re-run, update `measurements/2026-11-29-phase1.md`.
-4. Re-check the NASA tab when the API serves real items; make the remaining pet lines less frog-only
-   ("Cosy pond…", "not a fly").
+1. **Nader installs and watches it live:** double-click `Desktop\NJ-Wallpaper.exe` (it replaces the running
+   copy), then: tray → «Desktop pet» → pick each animal and watch it walk; click it; double-click empty desktop
+   for a fly; tray → Settings → pick a wallpaper, Add files, Wallhaven "Use", Wallpaper Engine tab.
+   His notes on the art go into `assets/pets/pets.html`, then `powershell tools\make-sprites.ps1`, then rebuild.
+2. **Known rough edges to fix after he has seen it:** the round ground shadow under the long lizard and
+   cricket; pupils no longer follow the cursor; no night cap; the eyes-closed row is only used for sleep and
+   blinks; pet lines still frog-flavoured for the other animals ("Cosy pond…", "not a fly").
+3. **RAM budget** (still open): the pet cost +24 MB against a +10 MB budget before the sprites; not measured
+   since. `tools/bench-frog.ps1` needs Nader's own instance closed. Then bisect (still copy, icon thread,
+   Painter + sprite sheet), fix, update `measurements/2026-11-29-phase1.md`.
+4. Wallpaper Engine: Steam is not on this machine. Ask Nader where his Wallpaper Engine lives (other PC, or a
+   portable Steam folder) and test the scan against the real thing. Re-check the NASA tab when its API serves
+   real items. Proofread the Arabic strings of the settings window and the new pet bubbles (`nj-proofread`).
