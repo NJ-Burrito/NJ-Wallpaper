@@ -93,3 +93,11 @@ it peeks out from under files, sits beside them and hops between them.
   RAM over the still baseline; asleep/paused = the paused baseline.
 - Pure tests: mood by hour, Frognaming rule, behaviour picker (bin empty/full, hunger threshold),
   hop path stays inside the monitor.
+
+## Pets v2 (Nader, 2026-11-30): own diets, real gaits, sound, hand-held
+- **Diets:** frog = tongue-flick (a fly), lizard = lunge-bite (a beetle), cricket = nibbles a leaf (crumbs, no tongue), penguin = beak dip, head toss and swallow (a fish). `Species::eat_kind`, `eat_len`; every line is per animal (`line(l, ar, species)`); a test fails if a non-frog line mentions pond, fly, frog or tongue.
+- **Gaits** (one pose per sheet row, `LAYOUT` in `pets.html` = `art()` in `draw.rs`, checked by a size test): frog crouch (eased anticipation), launch, air, land (reaching forelegs, damped squash); lizard four-phase diagonal gait, S-curve body, tail a beat late, bursts that start fast and stop soft; cricket tripod walk for short trips, hind-leg jump for long; penguin waddle (roll, flippers swap), flap, dip/toss, belly slide, dangle.
+- **Eyes** are empty sockets in the art; pupils and closed lids are drawn live (they follow the cursor). The night cap is drawn live. The ground shadow is a body-shaped ellipse turned with the animal.
+- **Sound:** 12 real recordings (`assets/pets/sfx/`, credits in `CREDITS.md`), `PlaySoundW` from memory, volume applied to a copy of the samples. The brain only emits `Sfx`; the host plays them.
+- **Mouse:** polled; a press on the pet's own pixels (mask of the sprite alpha) and not on an icon is held back: quick release = click (jump), move or hold = pick-up (dangles, falls, lands, resumes). Explorer still gets the press, so its selection rectangle may show while dragging (known limit).
+- **Settings:** size, energy, count (1-3), eat and talk frequency, sleep at night, taskbar line, ignore the mouse, sound, volume (`PetCfg`, all with serde defaults).

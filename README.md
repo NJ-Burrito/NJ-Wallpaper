@@ -50,8 +50,16 @@ The frog only reacts while the desktop itself is in front (click an empty spot o
 | Rest the cursor on the desktop while it is hungry (about every 20 min) | Creeps up and flicks its tongue at the cursor. |
 | Leave it alone | Hops between icons, renames them in a bubble («ThisFrog»), digs in a full Recycle Bin and naps in an empty one. |
 | Look at the time | 06–10 sleepy, 10–18 lively, 18–23 wears a nightcap, 23–06 asleep. |
+| Press and drag the pet | Picks it up: it dangles under the cursor and kicks its legs; let go and it falls, lands with a squash and goes on. Only the pet's own pixels grab it; the desktop still receives the click, so Explorer may also start its selection rectangle. |
 
 When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
+
+Each animal eats its own way and has its own words: the frog flicks its tongue at flies, the lizard lunges and bites beetles, the cricket nibbles leaves, the penguin dips its beak for fish and tosses its head to swallow. Gaits: frog crouch-leap-land, lizard diagonal-limb run with a bending body, cricket six-legged tripod walk and hind-leg jump, penguin waddle (and sometimes a belly slide).
+
+Settings (Desktop pet tab): which animal, size, energy, how many pets (1-3), how often it eats and talks, sleep at night, stay on the taskbar line, ignore the mouse, sound effects and volume.
+
+Sound credits: the pet sounds are short real recordings (CC0 from BigSoundBank and Freesound; the penguin call is CC BY 4.0, Favaro et al. 2015, Scientific Reports, via Wikimedia Commons). Sources and licences per file: `assets/pets/sfx/CREDITS.md`.
+
 
 ## Build and test
 

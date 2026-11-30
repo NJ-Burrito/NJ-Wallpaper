@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NJ-Wallpaper · pets</title>
-<!-- The one source of the pet artwork. Open it to preview; tools/make-sprites.ps1 opens it with
-     #sheet=<animal> to render the sprite sheets the app embeds (assets/pets/<animal>.png). -->
+<!-- The one source of the pet artwork. Open it to preview (it plays each walk cycle); tools/make-sprites.ps1
+     opens it with #sheet=<animal> to render the sprite sheets the app embeds (assets/pets/<animal>.png).
+     LAYOUT below is the contract with src/pet/draw.rs (rows, columns, eye sockets). Eyes are drawn as empty
+     sockets: the app paints the pupils and the closed lids live, so they follow the cursor. -->
 <style>
   :root { --bg:#0b0f1c; --card:#141a2e; --line:#2b3558; --ink:#f3f5fb; --soft:#c9d0e6; --accent:#6ebe5a; }
   * { box-sizing: border-box; }
@@ -19,30 +21,15 @@
   p.lead { margin:0 0 20px; color:var(--soft); }
   .how { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:22px; }
   .how b { color:var(--accent); }
-  button { font:inherit; color:var(--ink); background:#1c2542; border:1px solid var(--line); border-radius:10px; padding:8px 16px; cursor:pointer; margin-bottom:22px; }
-  button[aria-pressed="true"] { background:var(--accent); color:#06120a; border-color:var(--accent); font-weight:700; }
-  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
   section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:20px; }
   h2 { font-size:22px; margin:0 0 4px; }
   .desc { color:var(--soft); margin:0 0 14px; }
-  .row { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
+  .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
   figure { margin:0; border-radius:12px; overflow:hidden; text-align:center; background:radial-gradient(circle at 50% 45%, transparent 50%, rgba(0,0,0,.3)), var(--scene); }
-  figure svg { width:100%; max-width:290px; aspect-ratio:1; display:block; margin:0 auto; }
-  figcaption { background:#0f1426; font-size:16px; padding:6px 4px; }
-  @media (max-width:820px) { .row { grid-template-columns:repeat(2, 1fr); } }
-  .pet { transform-box: fill-box; transform-origin: 50% 50%; animation: breathe 3.4s ease-in-out infinite; }
-  .eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 4.6s infinite; }
-  .leap .pet { animation: leap 2.4s infinite; }
-  .leap .ground { transform-box: fill-box; transform-origin: 50% 50%; animation: leapShadow 2.4s infinite; }
-  .wiggle .pet { transform-origin: 50% 100%; animation: wiggle 0.9s ease-in-out infinite; }
-  @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
-  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.12); } }
-  /* from above, height reads as: the body grows and its shadow slides away and shrinks */
-  @keyframes leap { 0%, 100% { transform: translate(0, 0) scale(1); } 12% { transform: scale(0.94); } 50% { transform: translate(-7px, -10px) scale(1.14); } 90% { transform: scale(0.95); } }
-  @keyframes leapShadow { 0%, 100% { transform: translate(0, 0) scale(1); opacity: 1; } 50% { transform: translate(12px, 16px) scale(0.8); opacity: .6; } }
-  @keyframes wiggle { 0%, 100% { transform: rotate(-8deg) translateX(-3px); } 50% { transform: rotate(8deg) translateX(3px); } }
-  body.still .pet, body.still .eyes, body.still .ground, body.sheet .pet, body.sheet .eyes { animation: none; }
-  @media (prefers-reduced-motion: reduce) { .pet, .eyes, .ground { animation: none; } }
+  figure svg { width:100%; max-width:200px; aspect-ratio:1; display:block; margin:0 auto; }
+  figcaption { background:#0f1426; font-size:15px; padding:4px; }
+  .play { display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
+  .play figure { width:210px; }
 </style>
 </head>
 <body>
@@ -54,16 +41,24 @@
 <div id="sheet"></div>
 <main>
   <h1>NJ-Wallpaper · pets</h1>
-  <p class="lead">Painted, clean, no speckle. The frog, the cricket and the lizard are seen from above and turn to where they walk. The penguin stands upright and wiggles from side to side as it walks. The light always comes from the top left.</p>
-  <div class="how">This is what the app now draws. To change something, tell me in the chat, for example <b>“frog fatter, lizard tail longer”</b>.</div>
-  <button id="motion" aria-pressed="true">Moving</button>
+  <p class="lead">Painted, clean, no speckle. The frog, the cricket and the lizard are seen from above and turn to where they go; the penguin stands upright and waddles. Each animal has its own gait: frog crouch, leap, land; lizard diagonal-limb run with a bending body and a swaying tail; cricket six-legged tripod walk and a hind-leg jump; penguin side-to-side waddle with flippers for balance and a belly slide. The light always comes from the top left.</p>
+  <div class="how">Every pose below is a frame of the sprite sheet the app draws. To change something, tell me in the chat, for example <b>“frog fatter, lizard tail longer”</b>.</div>
   <div id="pets"></div>
 </main>
 <script>
 "use strict";
-let uid = 0, DEG = 0, CLOSED = false, SHEET = false;
-// one form filter per heading, so the light stays at the top left however the animal is turned
+// ---- the contract with src/pet/draw.rs ------------------------------------------------------------------
+// Animals seen from above: 8 headings (45 degree steps, head up first) = columns, one pose per row.
+// The penguin: front, side, back = columns, one pose per row.
+const LAYOUT = {
+  frog:    { rows: ["idle", "crouch", "launch", "air", "land", "mouth"] },
+  cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp"] },
+  lizard:  { rows: ["idle", "walkA", "walkB", "walkC", "walkD", "bite"] },
+  penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"], stand: true },
+};
+let uid = 0, DEG = 0, SHEET = false, BAKED = false;
 const made = new Set();
+// one form filter per heading, so the light stays at the top left however the animal is turned
 function form() {
   const id = "form" + DEG;
   if (!made.has(id)) {
@@ -86,127 +81,230 @@ const shape = (d, fill, col, w = 2.8) => `<path d="${d}" fill="${fill}" filter="
 const tube = (d, w, fill, col) => ln(d, col, w + 6) + `<g filter="${form()}">${ln(d, fill, w)}</g>`;
 const oval = (cx, cy, rx, ry) => `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0 Z`;
 const mir = x => x + `<g transform="translate(200 0) scale(-1 1)">${x}</g>`;
-const eye = (x, y, ring, s = 1) => `<ellipse cx="${x}" cy="${y}" rx="${8.6 * s}" ry="${9.4 * s}" fill="${ring}" stroke="#2a2118" stroke-width="1.6"/>` + (CLOSED
-  ? `<path d="M${x - 5.6 * s} ${y} q${5.6 * s} ${4.6 * s} ${11.2 * s} 0" fill="none" stroke="#1c150f" stroke-width="2.2" stroke-linecap="round"/>`
-  : `<ellipse cx="${x}" cy="${y - 1}" rx="${5.2 * s}" ry="${6.4 * s}" fill="#1c150f"/><circle cx="${x - 1.8 * s}" cy="${y - 3.4 * s}" r="${2 * s}" fill="#fff"/><circle cx="${x + 2 * s}" cy="${y + 1.6 * s}" r="${0.9 * s}" fill="#fff" opacity=".8"/>`);
-const eyes = (...e) => `<g class="eyes">${e.join("")}</g>`;
+const mirOnly = x => `<g transform="translate(200 0) scale(-1 1)">${x}</g>`;
+const lerp = (a, b, t) => a + (b - a) * t;
+const lp = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// an empty eye socket: the app draws the pupil (so it follows the cursor) and the closed lid. BAKED = a fixed little eye.
+const eye = (x, y, ring, s = 1) => `<ellipse cx="${x}" cy="${y}" rx="${8.6 * s}" ry="${9.4 * s}" fill="${ring}" stroke="#2a2118" stroke-width="1.6"/>` + (BAKED
+  ? `<ellipse cx="${x}" cy="${y - 1}" rx="${4.6 * s}" ry="${5.6 * s}" fill="#1c150f"/><circle cx="${x - 1.6 * s}" cy="${y - 3 * s}" r="${1.8 * s}" fill="#fff"/>` : "");
 // a little paw with three toes, pointing along `rot`
-const paw = (x, y, rot, fill, col) => `<g transform="translate(${x} ${y}) rotate(${rot})">${shape("M-12 4 q0 -11 5 -10 q4 -1 4 3 q0 -6 3 -6 q3 0 3 6 q0 -4 4 -3 q5 -1 5 10 z", fill, col, 2.3)}</g>`;
+const paw = (x, y, rot, fill, col, s = 1) => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})">${shape("M-12 4 q0 -11 5 -10 q4 -1 4 3 q0 -6 3 -6 q3 0 3 6 q0 -4 4 -3 q5 -1 5 10 z", fill, col, 2.3)}</g>`;
 const dots = (list, fill, op = 0.55) => list.map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.9}" fill="${fill}" opacity="${op}"/>`).join("");
+const mirX = ([x, y]) => [200 - x, y];
+const P2 = p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
 
 // one animal: seen from above with its head up and then turned to DEG, or (stand) upright on the ground
 function critter(o) {
-  const id = "c" + (uid++), air = o.air || 0, sh = o.sh || 70;
-  const ground = SHEET ? "" : o.stand
-    ? `<g class="ground"><ellipse cx="100" cy="183" rx="${sh}" ry="9" fill="#000" opacity=".4" filter="url(#soft2)"/></g>`
-    : `<g class="ground"><ellipse cx="${108 + air}" cy="${112 + air * 1.3}" rx="${sh}" ry="${sh * 0.94}" fill="#000" opacity=".3" filter="url(#soft)"/></g>`;
+  const id = "c" + (uid++);
   return `<defs><clipPath id="${id}"><path d="${o.body}"/></clipPath>
     <radialGradient id="${id}s" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="92" gradientTransform="rotate(${-DEG} 100 100) translate(-14 -18)"><stop offset=".5" stop-color="${o.pal.shade}" stop-opacity="0"/><stop offset="1" stop-color="${o.pal.shade}" stop-opacity=".6"/></radialGradient>
     <radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="60" gradientTransform="rotate(${-DEG} 100 100) translate(-20 -26)"><stop offset="0" stop-color="${o.pal.glow}" stop-opacity=".85"/><stop offset="1" stop-color="${o.pal.glow}" stop-opacity="0"/></radialGradient></defs>
-    ${ground}
-    <g class="pet" filter="url(#wob)"><g transform="rotate(${DEG} 100 100)">${o.behind || ""}
+    <g class="pet" filter="url(#wob)"><g transform="rotate(${DEG} 100 100)"><g transform="translate(0 ${o.dy || 0})">${o.behind || ""}
       <g filter="${form()}"><path d="${o.body}" fill="${o.pal.base}"/>
       <g clip-path="url(#${id})"><rect x="-50" y="-50" width="300" height="300" fill="url(#${id}s)"/><rect x="-50" y="-50" width="300" height="300" fill="url(#${id}h)"/>${o.inside || ""}</g></g>
       ${ink(o.body, o.pal.line, 3.4)}
-      ${o.front || ""}</g></g>`;
+      ${o.front || ""}</g></g></g>`;
 }
 
-const EGG = "M100 32 C64 32 44 72 38 112 C32 152 54 178 100 178 C146 178 168 152 162 112 C156 72 136 32 100 32 Z";
-const PETS = {
-  frog: { name: "Frog", season: "spring", scene: "radial-gradient(circle at 50% 45%, #86c26c, #2f6a4a)",
-    note: "Fat and orange, seen from above: a wide warty back, eyes bulging at the sides of the head, hind legs folded beside the body that kick straight back in a leap.",
-    draw: move => { const pal = { base: "#f59a2c", glow: "#ffe58a", shade: "#8a3c08", line: "#4f2506", ring: "#ffe0a8", wart: "#b85f12", foot: "#ee8a1e" };
-      const hind = move
-        ? shape("M48 138 C30 150 22 178 24 198 C36 204 50 190 64 160 Z", pal.base, pal.line) + paw(22, 204, 180, pal.foot, pal.line)
-        : shape("M42 110 C18 110 6 140 20 160 C32 174 58 166 60 144 C60 130 54 116 42 110 Z", pal.base, pal.line) + paw(20, 168, 215, pal.foot, pal.line);
-      return critter({ pal, sh: 76, air: move ? 14 : 0,
-        body: "M100 32 C78 32 62 44 58 62 C40 78 30 104 32 128 C34 158 62 174 100 174 C138 174 166 158 168 128 C170 104 160 78 142 62 C138 44 122 32 100 32 Z",
-        behind: mir(hind + shape("M58 80 C42 72 28 82 32 96 C44 102 56 96 62 88 Z", pal.base, pal.line) + paw(28, 86, -60, pal.foot, pal.line)),
-        inside: dots([[84, 84, 5], [118, 78, 4], [100, 104, 6], [64, 112, 4], [138, 116, 5], [96, 126, 3.5], [124, 98, 3], [76, 132, 3], [112, 142, 3.5], [84, 152, 3]], pal.wart),
-        // the rump: only a hint of a cleft
-        front: ln("M100 173 C100 165 99 158 97 152", pal.line, 1.8, 0.45) +
-          shape(oval(72, 58, 14, 14), pal.base, pal.line) + shape(oval(128, 58, 14, 14), pal.base, pal.line) +
-          eyes(eye(71, 57, pal.ring), eye(129, 57, pal.ring)) + `<circle cx="94" cy="40" r="1.5" fill="${pal.line}"/><circle cx="106" cy="40" r="1.5" fill="${pal.line}"/>` }); } },
+// ---- FROG: fat and orange. Crouch (anticipation), launch, air, land (reaching forelegs), mouth open for the tongue ----------------
+const FROG = { base: "#f59a2c", glow: "#ffe58a", shade: "#8a3c08", line: "#4f2506", ring: "#ffe0a8", wart: "#b85f12", foot: "#ee8a1e", mouth: "#e5586f" };
+function frog(row) {
+  const pal = FROG, S = (d, f = pal.base) => shape(d, f, pal.line);
+  // hind leg (left side; the right side is its mirror) and foreleg per pose
+  const hind = {
+    idle:   S("M42 110 C18 110 6 140 20 160 C32 174 58 166 60 144 C60 130 54 116 42 110 Z") + paw(20, 168, 215, pal.foot, pal.line),
+    crouch: S("M48 120 C30 118 20 136 28 154 C38 168 62 164 62 146 C62 134 58 124 48 120 Z") + paw(30, 162, 205, pal.foot, pal.line, 0.9),
+    launch: S("M50 128 C30 136 24 164 30 186 C40 192 54 178 64 154 Z") + paw(27, 192, 190, pal.foot, pal.line),
+    air:    S("M50 138 C34 156 28 190 30 216 C40 222 54 204 66 164 Z") + paw(29, 220, 184, pal.foot, pal.line),
+    land:   S("M42 112 C14 114 4 144 18 164 C30 178 58 170 60 146 C60 132 54 118 42 112 Z") + paw(16, 172, 220, pal.foot, pal.line),
+  }[row === "mouth" ? "idle" : row];
+  const fore = {
+    idle:   S("M58 80 C42 72 28 82 32 96 C44 102 56 96 62 88 Z") + paw(28, 86, -60, pal.foot, pal.line),
+    crouch: S("M60 82 C46 78 36 86 40 98 C48 102 58 96 64 90 Z") + paw(36, 92, -50, pal.foot, pal.line, 0.9),
+    launch: S("M58 76 C42 66 32 56 34 44 C44 42 56 54 66 72 Z") + paw(34, 42, -25, pal.foot, pal.line),
+    air:    S("M58 74 C42 60 34 46 40 36 C48 34 58 50 66 70 Z") + paw(40, 34, -20, pal.foot, pal.line),
+    land:   S("M58 84 C38 74 22 72 12 80 C16 92 38 98 62 94 Z") + paw(10, 82, -75, pal.foot, pal.line),
+  }[row === "mouth" ? "idle" : row];
+  const mouth = row === "mouth"
+    ? shape("M84 38 C88 22 112 22 116 38 C112 48 88 48 84 38 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="39" rx="8" ry="4" fill="#8b2a3e"/>` : "";
+  return critter({ pal,
+    body: "M100 32 C78 32 62 44 58 62 C40 78 30 104 32 128 C34 158 62 174 100 174 C138 174 166 158 168 128 C170 104 160 78 142 62 C138 44 122 32 100 32 Z",
+    behind: mir(hind + fore),
+    inside: dots([[84, 84, 5], [118, 78, 4], [100, 104, 6], [64, 112, 4], [138, 116, 5], [96, 126, 3.5], [124, 98, 3], [76, 132, 3], [112, 142, 3.5], [84, 152, 3]], pal.wart),
+    front: ln("M100 173 C100 165 99 158 97 152", pal.line, 1.8, 0.45) +
+      shape(oval(72, 58, 14, 14), pal.base, pal.line) + shape(oval(128, 58, 14, 14), pal.base, pal.line) +
+      eye(71, 57, pal.ring) + eye(129, 57, pal.ring) + `<circle cx="94" cy="40" r="1.5" fill="${pal.line}"/><circle cx="106" cy="40" r="1.5" fill="${pal.line}"/>` + mouth });
+}
 
-  cricket: { name: "Cricket", season: "summer", scene: "radial-gradient(circle at 50% 45%, #d8d570, #5f8639)",
-    note: "A small green bug seen from above: round head with long feelers, folded wings down its back, and tall jumping legs bent at its sides that snap straight in a leap.",
-    draw: move => { const pal = { base: "#a2cc4a", glow: "#f3f7a8", shade: "#33511a", line: "#22330d", ring: "#f1f6cc", leg: "#84ad3a", wing: "#d6ea8c" };
-      const knee = move ? tube("M80 132 L54 156 L42 206", 6, pal.leg, pal.line) : tube("M80 120 L38 94 L28 168", 6, pal.leg, pal.line);
-      return critter({ pal, sh: 56, air: move ? 14 : 0,
-        body: "M100 30 C84 30 74 42 76 56 C78 66 72 72 70 84 C64 110 68 152 84 172 C92 180 108 180 116 172 C132 152 136 110 130 84 C128 72 122 66 124 56 C126 42 116 30 100 30 Z",
-        behind: mir(ln("M92 38 C84 18 66 8 50 12", pal.line, 1.9) + `<circle cx="50" cy="12" r="3" fill="${pal.line}"/>` + knee + ln("M80 86 q-22 -6 -30 -22", pal.line, 3.2) + ln("M76 104 q-24 2 -34 -8", pal.line, 3.2)),
-        inside: `<path d="${oval(100, 130, 25, 46)}" fill="${pal.wing}" opacity=".85"/>` + ln(oval(100, 130, 25, 46), pal.line, 1.6, 0.7) + ln("M100 86 L100 176", pal.line, 1.8) +
-          ln("M88 100 q-7 34 2 64", pal.line, 1.2, 0.7) + ln("M112 100 q7 34 -2 64", pal.line, 1.2, 0.7) + ln("M74 76 q26 10 52 0", pal.line, 1.6, 0.8),
-        front: eyes(eye(82, 48, pal.ring, 0.85), eye(118, 48, pal.ring, 0.85)) }); } },
-
-  lizard: { name: "Lizard", season: "autumn", scene: "radial-gradient(circle at 50% 45%, #cfa35a, #5e3f22)",
-    note: "A russet gecko seen from above: rounded head, dark freckles down its back, four splayed legs with little paws, and a tail that curls round. It runs in short bursts and freezes.",
-    draw: move => { const pal = { base: "#e5752f", glow: "#ffd9a0", shade: "#6a2410", line: "#4a1c0a", ring: "#ffe0bc", wart: "#7c3214", foot: "#d7672a" };
-      const s = move ? 1 : 0; // the other half of the step: the legs swap
-      const legs = tube(s ? "M82 86 Q62 96 52 112" : "M82 86 Q58 78 50 58", 9, pal.base, pal.line) + paw(s ? 50 : 48, s ? 116 : 54, s ? 200 : -30, pal.foot, pal.line) +
-        tube(s ? "M80 134 Q56 128 48 110" : "M80 134 Q54 140 46 160", 9, pal.base, pal.line) + paw(s ? 46 : 44, s ? 106 : 164, s ? -20 : 205, pal.foot, pal.line);
-      const legsR = tube(s ? "M118 86 Q142 78 150 58" : "M118 86 Q138 96 148 112", 9, pal.base, pal.line) + paw(s ? 152 : 150, s ? 54 : 116, s ? 30 : 160, pal.foot, pal.line) +
-        tube(s ? "M120 134 Q146 140 154 160" : "M120 134 Q144 128 152 110", 9, pal.base, pal.line) + paw(s ? 156 : 154, s ? 164 : 106, s ? 155 : 20, pal.foot, pal.line);
-      return critter({ pal, sh: 58,
-        body: "M100 18 C80 18 70 34 74 50 C76 60 82 66 80 76 C70 90 68 120 76 140 C82 154 92 160 100 160 C108 160 118 154 124 140 C132 120 130 90 120 76 C118 66 124 60 126 50 C130 34 120 18 100 18 Z",
-        behind: tube(s ? "M100 152 C100 178 76 184 64 172 C52 160 60 144 72 150" : "M100 152 C100 178 124 184 136 172 C148 160 140 144 128 150", 12, pal.base, pal.line) + legs + legsR,
-        inside: dots([[100, 64, 3.5], [92, 86, 4], [108, 96, 4.5], [96, 112, 5], [106, 128, 4], [98, 144, 3], [86, 36, 2.6], [114, 36, 2.6]], pal.wart, 0.7),
-        front: eyes(eye(83, 42, pal.ring, 0.85), eye(117, 42, pal.ring, 0.85)) + `<circle cx="95" cy="25" r="1.3" fill="${pal.line}"/><circle cx="105" cy="25" r="1.3" fill="${pal.line}"/>` }); } },
-
-  penguin: { name: "Penguin", season: "winter", stand: true, scene: "radial-gradient(circle at 50% 45%, #cfe2f0, #6f93b6)",
-    note: "Stands upright: a blue egg of a penguin with a cream belly, a tiny beak, a woolly hat and a scarf. It wiggles from side to side as it walks, and shows its front, side or back depending on where it is going.",
-    draw: view => { const pal = { base: "#5b74a8", glow: "#b9cdf0", shade: "#141b33", line: "#11162a", ring: "#eef2f8", beak: "#f2a23a", hat: "#d9584a", wool: "#fff3df", scarf: "#58a898", face: "#fff6e0" };
-      const hat = shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line) + ln("M72 44 q28 -10 56 0", "#f08a7c", 3) +
-        shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
-      const flip = mir(shape("M42 104 C24 120 22 146 34 158 C44 146 48 126 48 110 Z", pal.base, pal.line));
-      const feet = paw(74, 180, 0, pal.beak, pal.line) + paw(126, 180, 0, pal.beak, pal.line);
-      const belly = (cx, rx) => `<path d="${oval(cx, 126, rx, 49)}" fill="${pal.face}" filter="url(#soft2)"/>`;
-      const band = "M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z";
-      if (view === "side") return critter({ pal, stand: true, sh: 52,
-        body: "M104 32 C136 32 158 72 160 112 C162 152 140 178 100 178 C60 178 40 152 42 114 C44 72 70 32 104 32 Z", behind: paw(112, 180, 0, pal.beak, pal.line),
-        inside: belly(130, 30),
-        front: eyes(eye(128, 90, pal.ring, 0.95)) + `<ellipse cx="116" cy="106" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` + shape("M150 96 q16 2 20 8 q-10 6 -22 2z", pal.beak, pal.line, 2.2) +
-          shape("M48 124 C84 138 124 136 160 118 l1 13 C124 150 84 152 46 137 z", pal.scarf, pal.line) + shape("M54 132 l-24 12 l5 14 l26 -11z", pal.scarf, pal.line) +
-          shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line) +
-          shape("M68 62 C72 28 140 28 146 64 C120 52 94 52 68 62 Z", pal.hat, pal.line) + shape("M62 60 C92 48 120 48 152 62 l0 11 C120 60 92 60 62 71 z", pal.wool, pal.line) + shape(oval(104, 27, 9, 9), pal.wool, pal.line, 2.4) });
-      if (view === "back") return critter({ pal, stand: true, sh: 54, body: EGG, behind: flip + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
-        front: shape(band, pal.scarf, pal.line) + shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + hat });
-      return critter({ pal, stand: true, sh: 54, body: EGG, behind: flip + feet, inside: belly(100, 43),
-        front: eyes(eye(80, 90, pal.ring, 0.95), eye(120, 90, pal.ring, 0.95)) + shape("M92 100 q8 -5 16 0 q-8 9 -16 0z", pal.beak, pal.line, 2.2) +
-          `<ellipse cx="66" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/><ellipse cx="134" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` +
-          shape(band, pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + hat }); } },
+// ---- CRICKET: six legs; tripod gait (3 legs swing while 3 stand), hind-leg jump, wings that rise to chirp ------------------------
+const CRICKET = { base: "#a2cc4a", glow: "#f3f7a8", shade: "#33511a", line: "#22330d", ring: "#f1f6cc", leg: "#84ad3a", wing: "#d6ea8c" };
+// left-side leg points: attach, knee, foot. The right side is mirrored.
+const CLEG = {
+  f: { fwd: [[80, 66], [60, 52], [44, 40]], back: [[80, 66], [62, 68], [48, 86]], tuck: [[80, 66], [64, 56], [54, 46]], rest: [[80, 66], [62, 60], [48, 56]] },
+  m: { fwd: [[78, 90], [56, 86], [42, 74]], back: [[78, 90], [56, 98], [44, 118]], rest: [[78, 90], [54, 92], [42, 100]] },
+  h: { rest: [[78, 122], [38, 96], [28, 168]], fwd: [[78, 122], [40, 110], [30, 150]], back: [[78, 122], [44, 126], [38, 180]],
+       crouch: [[78, 124], [28, 82], [32, 160]], air: [[80, 132], [54, 166], [42, 214]] },
 };
+function cricket(row) {
+  const pal = CRICKET;
+  // [left front, left mid, left hind, right front, right mid, right hind]
+  const st = {
+    idle: ["rest", "rest", "rest", "rest", "rest", "rest"], nibble: ["tuck", "rest", "rest", "tuck", "rest", "rest"], chirp: ["rest", "rest", "rest", "rest", "rest", "rest"],
+    tripA: ["fwd", "back", "fwd", "back", "fwd", "back"], tripB: ["back", "fwd", "back", "fwd", "back", "fwd"],
+    crouch: ["rest", "rest", "crouch", "rest", "rest", "crouch"], air: ["tuck", "back", "air", "tuck", "back", "air"],
+  }[row];
+  const leg = (kind, which, right) => {
+    const pts = CLEG[kind][which] || CLEG[kind].rest;
+    const q = right ? pts.map(mirX) : pts;
+    return tube(`M${P2(q[0])} L${P2(q[1])} L${P2(q[2])}`, kind === "h" ? 8 : 5.8, pal.leg, pal.line);
+  };
+  const legs = ["f", "m", "h"].map((k, i) => leg(k, st[i], false)).join("") + ["f", "m", "h"].map((k, i) => leg(k, st[3 + i], true)).join("");
+  // feelers: they twitch a little frame to frame, and sweep forward when it nibbles
+  const sway = { idle: 0, tripA: 5, tripB: -5, crouch: -3, air: 6, nibble: 10, chirp: 0 }[row];
+  const feeler = right => { const d = right ? mirOnly : x => x;
+    return d(ln(`M92 38 C${84 + sway} 18 ${66 + sway * 1.5} 8 ${50 + sway * 2} 12`, pal.line, 1.9) + `<circle cx="${50 + sway * 2}" cy="12" r="3" fill="${pal.line}"/>`); };
+  const wings = row === "chirp"
+    ? [-1, 1].map(s => `<g transform="rotate(${s * 26} 100 96)">` + `<path d="${oval(100, 112, 22, 52)}" fill="#eef7c4" opacity=".72"/>` + ln(oval(100, 112, 22, 52), pal.line, 1.6, 0.75) + ln("M100 66 L100 164", pal.line, 1.2, 0.6) + ln("M90 84 q-6 30 0 62 M110 84 q6 30 0 62", pal.line, 1, 0.55) + "</g>").join("")
+    : `<path d="${oval(100, 130, 25, 46)}" fill="${pal.wing}" opacity=".85"/>` + ln(oval(100, 130, 25, 46), pal.line, 1.6, 0.7) + ln("M100 86 L100 176", pal.line, 1.8) +
+      ln("M88 100 q-7 34 2 64", pal.line, 1.2, 0.7) + ln("M112 100 q7 34 -2 64", pal.line, 1.2, 0.7);
+  // mandibles and a bitten leaf when it nibbles
+  const nib = row === "nibble"
+    ? ln("M93 31 q-4 -7 2 -10 M107 31 q4 -7 -2 -10", pal.line, 2.6) + shape("M90 14 C94 4 106 4 110 14 C106 22 94 22 90 14 Z", "#6fc25a", pal.line, 2) + ln("M100 6 L100 20", pal.line, 1.2, 0.6) : "";
+  return critter({ pal,
+    body: "M100 30 C84 30 74 42 76 56 C78 66 72 72 70 84 C64 110 68 152 84 172 C92 180 108 180 116 172 C132 152 136 110 130 84 C128 72 122 66 124 56 C126 42 116 30 100 30 Z",
+    behind: feeler(false) + feeler(true) + legs,
+    inside: (row === "chirp" ? "" : wings) + ln("M74 76 q26 10 52 0", pal.line, 1.6, 0.8),
+    front: (row === "chirp" ? wings : "") + eye(82, 48, pal.ring, 0.85) + eye(118, 48, pal.ring, 0.85) + nib });
+}
 
+// ---- LIZARD: sprawling gait. Diagonal limbs move together, the body bends into an S, the tail follows a beat late --------------------
+const LIZARD = { base: "#e5752f", glow: "#ffd9a0", shade: "#6a2410", line: "#4a1c0a", ring: "#ffe0bc", wart: "#7c3214", foot: "#d7672a", mouth: "#e5586f" };
+// half-width along the body (y from the snout to the tail tip); the tail goes on down to y = 226
+const LPROF = [[8, 1.5], [12, 13], [20, 26], [34, 31], [48, 30], [60, 23], [72, 22], [88, 30], [106, 38], [124, 37], [140, 30], [152, 21], [162, 14], [180, 10], [198, 6], [214, 1.8]];
+function lizard(row) {
+  const pal = LIZARD;
+  const walk = { walkA: [1, 0.3, 1, -1], walkB: [0, 1, 0, 0], walkC: [-1, -0.3, -1, 1], walkD: [0, -1, 0, 0] }[row];
+  const [bend, tail, , ] = walk || (row === "bite" ? [0, 0, 0, 0] : [0, 0.4, 0, 0]);
+  // leg swing s: +1 forward, -1 back; lift = the leg is in the air
+  const L = { walkA: { fl: 1, rr: 1, fr: -1, rl: -1 }, walkB: { fl: 0, rr: 0, fr: 0, rl: 0, lift: ["fl", "rr"] },
+              walkC: { fl: -1, rr: -1, fr: 1, rl: 1 }, walkD: { fl: 0, rr: 0, fr: 0, rl: 0, lift: ["fr", "rl"] },
+              idle: { fl: -0.25, rr: -0.25, fr: -0.25, rl: -0.25 }, bite: { fl: 0.7, fr: 0.7, rl: -0.6, rr: -0.6 } }[row];
+  // the spine: lateral offset grows from the shoulders back, the tail adds its own, later, sway
+  const sx = y => bend * 10 * Math.sin((y - 70) / 150 * Math.PI * 1.7) * smooth(60, 120, y) + tail * 14 * smooth(120, 214, y) * Math.sin((y - 120) / 94 * Math.PI * 0.8 + 0.3);
+  const left = LPROF.map(([y, w]) => [100 + sx(y) - w, y]), right = LPROF.map(([y, w]) => [100 + sx(y) + w, y]).reverse();
+  const poly = [...left, ...right];
+  const body = "M" + poly.map(P2).join(" L") + " Z";
+  const at = y => 100 + sx(y);
+  const shoulder = [at(88), 88], hip = [at(134), 134];
+  const limb = (base, k, s, lifted, front) => {
+    const elbow = [base[0] + k * 52, base[1] - s * 8 - (front ? 9 : -9)]; // never a flat line: a form filter on a zero-height box paints nothing
+    const foot = [base[0] + k * (lifted ? 50 : 64), base[1] - s * (front ? 32 : 28)];
+    const rot = Math.atan2(foot[1] - elbow[1], foot[0] - elbow[0]) * 180 / Math.PI + 90;
+    return { d: `M${P2([base[0] + k * 14, base[1]])} Q${P2(elbow)} ${P2(foot)}`, foot, rot };
+  };
+  const lift = L.lift || [];
+  const parts = [["fl", shoulder, -1, true], ["fr", shoulder, 1, true], ["rl", hip, -1, false], ["rr", hip, 1, false]].map(([n, b, k, f]) => {
+    const l = limb(b, k, L[n], lift.includes(n), f);
+    return tube(l.d, lift.includes(n) ? 10 : 12, pal.base, pal.line) + paw(l.foot[0], l.foot[1], l.rot, pal.foot, pal.line, lift.includes(n) ? 0.85 : 1);
+  }).join("");
+  const mouth = row === "bite" ? shape("M88 12 C92 -2 108 -2 112 12 C108 20 92 20 88 12 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="12" rx="6" ry="3.4" fill="#8b2a3e"/>` +
+    ln("M92 8 l2 4 M108 8 l-2 4", "#fff6e0", 1.6) : "";
+  const spots = [[100, 64, 3.5], [92, 86, 4], [108, 96, 4.5], [96, 112, 5], [106, 128, 4], [98, 144, 3], [86, 36, 2.6], [114, 36, 2.6], [100, 166, 3], [100, 188, 2.4]].map(([x, y, r]) => [x + sx(y), y, r]);
+  return critter({ pal, dy: -4, body, behind: parts, inside: dots(spots, pal.wart, 0.7),
+    front: eye(80, 34, pal.ring, 0.85) + eye(120, 34, pal.ring, 0.85) + `<circle cx="95" cy="19" r="1.3" fill="${pal.line}"/><circle cx="105" cy="19" r="1.3" fill="${pal.line}"/>` + mouth });
+}
+
+// ---- PENGUIN: a blue egg with a cream belly, a woolly hat and a scarf. Stands, waddles, flaps for balance, dips for fish, slides on its belly ----
+const PEN = { base: "#5b74a8", glow: "#b9cdf0", shade: "#141b33", line: "#11162a", ring: "#eef2f8", beak: "#f2a23a", hat: "#d9584a", wool: "#fff3df", scarf: "#58a898", face: "#fff6e0", fish: "#c5d6e6" };
+const EGG = "M100 32 C64 32 44 72 38 112 C32 152 54 178 100 178 C146 178 168 152 162 112 C156 72 136 32 100 32 Z";
+const FLIPPER = "M42 104 C24 120 22 146 34 158 C44 146 48 126 48 110 Z";
+// per pose: flipper angles (left, right: positive swings the tip outwards), lifted foot (-1 left, +1 right, 0 none), lean (deg), head height
+const POSES = {
+  idle: { fa: [7, 7], foot: 0 }, stepL: { fa: [0, 46], foot: -1 }, stepR: { fa: [46, 0], foot: 1 }, flap: { fa: [58, 58], foot: 0 },
+  dip: { fa: [24, 24], foot: 0, lean: 24 }, toss: { fa: [34, 34], foot: 0, lean: -12, open: true }, slide: { fa: [70, 70], foot: 0 }, dangle: { fa: [66, 66], foot: 0, stretch: 1 },
+};
+function penguin(view, row) {
+  const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide", "dangle"].includes(row);
+  BAKED = baked;
+  const hat = shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line) + ln("M72 44 q28 -10 56 0", "#f08a7c", 3) +
+    shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
+  const flipL = a => `<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`;
+  const flipR = a => mirOnly(`<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`);
+  const foot = (x, up) => `<g transform="translate(${up ? (x < 100 ? 8 : -8) : 0} ${up ? -17 : 0}) rotate(${up ? (x < 100 ? -22 : 22) : 0} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`;
+  const feet = foot(74, p.foot === -1) + foot(126, p.foot === 1);
+  const belly = (cx, rx) => `<path d="${oval(cx, 126, rx, 49)}" fill="${pal.face}" filter="url(#soft2)"/>`;
+  const band = "M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z";
+  const cheeks = (a, b) => `<ellipse cx="${a}" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/><ellipse cx="${b}" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/>`;
+  const wrap = (inner) => {
+    // the body is turned around its feet: lean forward to dip, back to toss; stretched when held; flattened and tilted for the slide
+    if (row === "slide") return view === "side" ? `<g transform="translate(8 14) rotate(84 100 150)">${inner}</g>` : `<g transform="translate(100 190) scale(1 .52) translate(-100 -190)">${inner}</g>`;
+    if (row === "dangle") return `<g transform="translate(100 150) scale(.97 1.08) translate(-100 -150)">${inner}</g>`;
+    if (p.lean && view === "side") return `<g transform="rotate(${p.lean} 100 183)">${inner}</g>`;
+    if (p.lean && view === "front") return `<g transform="translate(100 183) scale(1 ${p.lean > 0 ? 0.9 : 1.04}) translate(-100 -183)">${inner}</g>`;
+    return inner;
+  };
+  let body;
+  if (view === "side") {
+    const beak = p.open
+      ? shape("M150 94 q18 -6 24 -1 q-12 6 -24 6z", pal.beak, pal.line, 2.2) + shape("M150 104 q16 4 22 12 q-14 -1 -24 -6z", pal.beak, pal.line, 2.2) + `<path d="M152 100 l18 2 l-16 5z" fill="#8b2a3e"/>` +
+        shape("M166 88 C178 78 196 80 204 88 C196 94 196 98 204 104 C190 108 176 104 166 98 z", pal.fish, "#34506b", 2) + ln("M174 90 q8 4 14 -2", "#6c8aa6", 1.4)
+      : shape("M150 96 q16 2 20 8 q-10 6 -22 2z", pal.beak, pal.line, 2.2);
+    const nearFoot = `<g transform="translate(0 ${p.foot ? -9 : 0})">${paw(92, 181, 0, pal.beak, pal.line)}</g>`;
+    const farFoot = `<g transform="translate(0 ${p.foot === 0 || p.foot === 1 ? 0 : -9})">${paw(118, 180, 0, pal.beak, pal.line)}</g>`;
+    body = critter({ pal, stand: true, body: "M104 32 C136 32 158 72 160 112 C162 152 140 178 100 178 C60 178 40 152 42 114 C44 72 70 32 104 32 Z", behind: farFoot,
+      inside: belly(130, 30),
+      front: eye(128, 90, pal.ring, 0.95) + `<ellipse cx="116" cy="106" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` + beak +
+        shape("M48 124 C84 138 124 136 160 118 l1 13 C124 150 84 152 46 137 z", pal.scarf, pal.line) + shape("M54 132 l-24 12 l5 14 l26 -11z", pal.scarf, pal.line) +
+        `<g transform="rotate(${p.fa[0] * 0.9} 96 110)">${shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line)}</g>` + nearFoot +
+        shape("M68 62 C72 28 140 28 146 64 C120 52 94 52 68 62 Z", pal.hat, pal.line) + shape("M62 60 C92 48 120 48 152 62 l0 11 C120 60 92 60 62 71 z", pal.wool, pal.line) + shape(oval(104, 27, 9, 9), pal.wool, pal.line, 2.4) });
+  } else if (view === "back") {
+    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
+      front: shape(band, pal.scarf, pal.line) + shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + hat });
+  } else {
+    const dy = row === "dip" ? 14 : 0;
+    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet, inside: belly(100, 43),
+      front: eye(80, 90 + dy, pal.ring, 0.95) + eye(120, 90 + dy, pal.ring, 0.95) +
+        (p.open ? shape("M90 98 q10 -6 20 0 q-10 16 -20 0z", pal.beak, pal.line, 2.2) + `<path d="M93 102 q7 8 14 0 q-7 4 -14 0z" fill="#8b2a3e"/>` : shape(`M92 ${100 + dy} q8 -5 16 0 q-8 ${9 + dy * 0.4} -16 0z`, pal.beak, pal.line, 2.2)) +
+        cheeks(66, 134) + shape(band, pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + hat });
+  }
+  BAKED = false;
+  return wrap(body);
+}
+
+const MAKE = { frog, cricket, lizard, penguin };
 const cell = (inner, px) => `<svg ${px ? `width="${px}" height="${px}"` : ""} viewBox="-40 -40 280 280">${inner}</svg>`;
 const sheet = /sheet=(\w+)/.exec(location.hash);
 if (sheet) {
-  // sprite sheet, transparent, no ground shadow. Seen-from-above animals: 8 headings (45° steps, head up first)
-  // by 3 rows: at rest, moving, eyes closed. Penguin: front, side, back by 2 rows: eyes open, eyes closed.
+  // sprite sheet, transparent: rows = poses, columns = 8 headings (or front/side/back)
   SHEET = true; document.body.classList.add("sheet");
-  const p = PETS[sheet[1]], px = 160, host = document.getElementById("sheet");
+  const name = sheet[1], px = 160, host = document.getElementById("sheet"), lay = LAYOUT[name];
   let html = "";
-  if (p.stand) { host.style.gridTemplateColumns = `repeat(3, ${px}px)`;
-    for (const closed of [false, true]) for (const v of ["front", "side", "back"]) { CLOSED = closed; html += cell(p.draw(v), px); }
+  if (lay.stand) { host.style.gridTemplateColumns = `repeat(3, ${px}px)`;
+    for (const row of lay.rows) for (const v of ["front", "side", "back"]) html += cell(penguin(v, row), px);
   } else { host.style.gridTemplateColumns = `repeat(8, ${px}px)`;
-    for (const [move, closed] of [[false, false], [true, false], [false, true]]) for (let i = 0; i < 8; i++) { DEG = i * 45; CLOSED = closed; html += cell(p.draw(move), px); }
+    for (const row of lay.rows) for (let i = 0; i < 8; i++) { DEG = i * 45; html += cell(MAKE[name](row), px); }
   }
   host.innerHTML = html;
 } else {
+  const scenes = { frog: "radial-gradient(circle at 50% 45%, #86c26c, #2f6a4a)", cricket: "radial-gradient(circle at 50% 45%, #d8d570, #5f8639)",
+    lizard: "radial-gradient(circle at 50% 45%, #cfa35a, #5e3f22)", penguin: "radial-gradient(circle at 50% 45%, #cfe2f0, #6f93b6)" };
+  const notes = { frog: "Frog · spring. Crouch (anticipation), launch, air, land with reaching forelegs, mouth open for the tongue.",
+    cricket: "Cricket · summer. Tripod walk, hind-leg jump, nibbling a leaf, wings up to chirp.",
+    lizard: "Lizard · autumn. Diagonal-limb run, body S-curve, tail sways a beat late, open jaws to bite.",
+    penguin: "Penguin · winter. Waddle with flippers for balance, dip for fish, head-toss to swallow, belly slide, dangling when held." };
+  const cycles = { frog: ["idle", "crouch", "launch", "air", "land"], cricket: ["tripA", "idle", "tripB", "idle"], lizard: ["walkA", "walkB", "walkC", "walkD"], penguin: ["stepL", "idle", "stepR", "idle"] };
   const host = document.getElementById("pets");
-  for (const p of Object.values(PETS)) {
-    const leaper = /Frog|Cricket/.test(p.name);
-    const views = p.stand ? [["Front", "front", ""], ["Side", "side", ""], ["Back", "back", ""], ["Walking: wiggles", "front", "wiggle"]]
-      : [["Walking up", 0, ""], ["Turned right", 115, ""], ["Coming down", 200, ""], [leaper ? "Mid-leap" : "Mid-run", 315, leaper ? "leap" : ""]];
-    let html = "";
-    for (const [label, v, cls] of views) {
-      DEG = p.stand ? 0 : v;
-      html += `<figure class="${cls}">${cell(p.draw(p.stand ? v : /Mid/.test(label))).replace("<svg ", `<svg role="img" aria-label="${p.name}, ${label.toLowerCase()}" `)}<figcaption>${label}</figcaption></figure>`;
-    }
-    host.insertAdjacentHTML("beforeend", `<section style="--scene:${p.scene}"><h2>${p.name} · ${p.season}</h2><p class="desc">${p.note}</p><div class="row">${html}</div></section>`);
+  for (const [name, lay] of Object.entries(LAYOUT)) {
+    let strip = "";
+    DEG = 0;
+    for (const row of lay.rows) strip += `<figure>${cell(lay.stand ? penguin("front", row) : MAKE[name](row))}<figcaption>${row}</figcaption></figure>`;
+    const frames = cycles[name].map(r => cell(lay.stand ? penguin("side", r) : MAKE[name](r)));
+    host.insertAdjacentHTML("beforeend", `<section style="--scene:${scenes[name]}"><h2>${name[0].toUpperCase() + name.slice(1)}</h2><p class="desc">${notes[name]}</p>
+      <div class="play"><figure data-play="${name}">${frames[0]}<figcaption>walk cycle</figcaption></figure></div><div class="strip">${strip}</div></section>`);
+    let n = 0;
+    setInterval(() => { n = (n + 1) % frames.length; document.querySelector(`[data-play=${name}]`).firstElementChild.outerHTML = frames[n]; }, name === "frog" ? 420 : 180);
   }
-  const mo = document.getElementById("motion");
-  mo.onclick = () => { const still = document.body.classList.toggle("still"); mo.setAttribute("aria-pressed", !still); mo.textContent = still ? "Still" : "Moving"; };
-  if (/still/.test(location.hash)) mo.click();
 }
 </script>
 </body>
