@@ -250,8 +250,10 @@ mod tests {
     }
 
     #[test]
-    fn icon_directory_parses() {
-        let id = unsafe { LookupIconIdFromDirectoryEx(ICO.as_ptr(), true, 32, 32, LR_DEFAULTCOLOR) };
-        assert!(id > 0 && (id as usize) < ICO.len());
+    fn the_embedded_icon_loads_at_tray_sizes() {
+        for px in [16, 20, 24, 32] {
+            let module = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap() };
+            assert!(unsafe { LoadImageW(HINSTANCE(module.0), PCWSTR(1 as _), IMAGE_ICON, px, px, LR_DEFAULTCOLOR) }.is_ok(), "{px} px");
+        }
     }
 }
