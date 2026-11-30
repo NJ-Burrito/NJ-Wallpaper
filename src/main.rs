@@ -13,6 +13,7 @@ mod settings;
 mod pet_checks;
 mod surface;
 mod tray;
+mod update;
 
 use windows::core::w;
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -37,9 +38,12 @@ fn main() {
         return;
     }
     // NJW_DEV: run a build in place (no self-install, which would stop and replace the installed copy)
-    if std::env::var_os("NJW_DEV").is_none() && install::relocate_if_needed(&args) { return; }
+    if !install::dev() && install::relocate_if_needed(&args) { return; }
     unsafe {
-        let name = if settings { w!("Local\\NJ-Wallpaper-Settings") } else { w!("Local\\NJ-Wallpaper") };
+        let name = match (settings, install::dev()) {
+            (true, false) => w!("Local\\NJ-Wallpaper-Settings"), (false, false) => w!("Local\\NJ-Wallpaper"),
+            (true, true) => w!("Local\\NJ-Wallpaper-Settings-Dev"), (false, true) => w!("Local\\NJ-Wallpaper-Dev"),
+        };
         let _mutex = CreateMutexW(None, false, name);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             // double-click while running opens the settings window (like NJ-Flush's panel)

@@ -63,11 +63,24 @@
       <p class="mut" id="spannote" data-i="fit_span_note" style="margin:8px 0 0" hidden></p>
     </div>
     <div class="card">
+      <h2 data-i="au_title"></h2>
+      <label class="tog"><input type="checkbox" data-k="audio.muted"><span class="sw"></span><span><b data-i="au_mute"></b><small data-i="au_mute_d"></small></span></label>
+      <div class="tog rule"><b data-i="au_volume"></b><span class="row"><input type="range" id="vol" min="0" max="100" step="5" aria-label="Volume"><b class="ltr" id="volv"></b></span></div>
+      <div class="tog rule"><b id="scrname"></b><label class="row"><input type="checkbox" id="smute"><span data-i="au_screen_mute"></span></label></div>
+      <div class="tog rule"><b data-i="au_volume"></b><span class="row"><input type="range" id="svol" min="0" max="100" step="5" aria-label="Volume"><b class="ltr" id="svolv"></b><button type="button" class="btn" id="svolf" data-i="au_follow"></button></span></div>
+    </div>
+    <div class="card">
       <h2 data-i="ap_title"></h2>
-      <label class="tog"><input type="checkbox" data-k="auto_pause.fullscreen"><span class="sw"></span><span><b data-i="ap_fullscreen"></b><small data-i="ap_fullscreen_d"></small></span></label>
-      <label class="tog"><input type="checkbox" data-k="auto_pause.covered"><span class="sw"></span><span><b data-i="ap_covered"></b><small data-i="ap_covered_d"></small></span></label>
-      <label class="tog"><input type="checkbox" data-k="auto_pause.battery"><span class="sw"></span><span><b data-i="ap_battery"></b><small data-i="ap_battery_d"></small></span></label>
+      <p class="mut" data-i="ap_intro" style="margin:0 0 6px"></p>
+      <div class="tog rule"><span><b data-i="ap_audio"></b><small data-i="ap_audio_d"></small></span><select data-act="auto_pause.audio" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_focus"></b><small data-i="ap_focus_d"></small></span><select data-act="auto_pause.focus" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_covered"></b><small data-i="ap_covered_d"></small></span><select data-act="auto_pause.covered" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_fullscreen"></b><small data-i="ap_fullscreen_d"></small></span><select data-act="auto_pause.fullscreen" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_battery"></b><small data-i="ap_battery_d"></small></span><select data-act="auto_pause.battery" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_saver"></b><small data-i="ap_saver_d"></small></span><select data-act="auto_pause.saver" ></select></div>
+      <div class="tog rule"><span><b data-i="ap_locked"></b><small data-i="ap_locked_d"></small></span><select data-act="auto_pause.locked" ></select></div>
       <label class="tog"><input type="checkbox" data-k="start_with_windows"><span class="sw"></span><span><b data-i="autostart"></b><small data-i="autostart_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="update.check_on_start"><span class="sw"></span><span><b data-i="upd_on_start"></b><small data-i="upd_on_start_d"></small></span></label>
     </div>
   </section>
 

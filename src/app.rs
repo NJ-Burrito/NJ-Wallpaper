@@ -1,10 +1,10 @@
 //! The wallpaper process: one surface per monitor, frame pacing, auto-pause, config watch, tray.
-use crate::config::{self, Config};
+use crate::config::{self, Act, Config};
 use crate::media::{self, Content};
 use crate::monitors::{self, Monitor};
 use crate::pet::host::{Host, View};
 use crate::surface::Surface;
-use crate::{desktop, gfx::Gfx, pause, tray};
+use crate::{desktop, gfx::Gfx, pause, tray, update};
 use std::cell::RefCell;
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
@@ -14,13 +14,16 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::Threading::INFINITE;
+use windows::Win32::UI::Shell::NIN_BALLOONUSERCLICK;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Default)]
-struct Events { display: bool, locked: Option<bool>, tray_left: bool, tray_right: bool, taskbar: bool }
+struct Events { display: bool, locked: Option<bool>, tray_left: bool, tray_right: bool, taskbar: bool, update: Option<usize>, balloon: bool }
 
 thread_local! { static EV: RefCell<Events> = RefCell::new(Events::default()); }
 static mut TASKBAR_CREATED: u32 = 0;
+/// An update check on its worker thread is done; wparam = `update::Code`.
+const WM_UPDATE: u32 = WM_APP + 2;
 
 extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let set = |f: fn(&mut Events)| EV.with(|e| f(&mut e.borrow_mut()));
@@ -32,8 +35,10 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         tray::WM_TRAY => match (l.0 as u32) & 0xFFFF {
             WM_LBUTTONUP => set(|e| e.tray_left = true),
             WM_RBUTTONUP | WM_CONTEXTMENU => set(|e| e.tray_right = true),
+            NIN_BALLOONUSERCLICK => set(|e| e.balloon = true),
             _ => {}
         },
+        WM_UPDATE => EV.with(|e| e.borrow_mut().update = Some(w.0)),
         // explorer restarted: tray icon and desktop parent must be re-made
         _ if m == unsafe { TASKBAR_CREATED } && m != 0 => set(|e| e.taskbar = true),
         _ => return unsafe { DefWindowProcW(h, m, w, l) },
@@ -41,7 +46,7 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
-struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: media::fit::FitOpts, paused: bool, reason: Option<pause::Reason>,
+struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: media::fit::FitOpts, paused: bool, act: Act, reason: Option<pause::Reason>,
     /// The still under the frog (primary screen, frog on, not a video).
     cache: Option<ID3D11Texture2D> }
 
@@ -58,6 +63,9 @@ struct App {
     cfg_mtime: Option<SystemTime>,
     screens: Vec<Screen>,
     locked: bool,
+    probe: pause::Probe,
+    /// The version a silent check found, until the user acts on its balloon.
+    update_tag: String,
     pet: Option<Host>,
     next_pet: Instant,
     ar: bool,
@@ -75,9 +83,15 @@ pub fn log(msg: &str) {
 
 fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m| m.modified()).ok() }
 
-/// Changes that need surfaces rebuilt (anything except pause, auto-pause, language, autostart).
+/// Same files and fits on every screen (a screen's sound settings are not a visual change).
+fn same_looks(a: &Config, b: &Config) -> bool {
+    a.screens.len() == b.screens.len()
+        && a.screens.iter().zip(&b.screens).all(|((ka, sa), (kb, sb))| ka == kb && sa.file == sb.file && sa.fit == sb.fit)
+}
+
+/// Changes that need surfaces rebuilt (anything except pause, rules, sound, language, autostart).
 fn needs_rebuild(a: &Config, b: &Config) -> bool {
-    a.quality != b.quality || a.screens != b.screens || a.pet.enabled != b.pet.enabled
+    a.quality != b.quality || !same_looks(a, b) || a.pet.enabled != b.pet.enabled
 }
 
 impl App {
@@ -103,7 +117,7 @@ impl App {
             } else { None };
             if !video { let _ = surface.present(0); }
             let file = sc.file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
-            self.screens.push(Screen { mon, surface, content, file, fit, paused: false, reason: None, cache });
+            self.screens.push(Screen { mon, surface, content, file, fit, paused: false, act: Act::Keep, reason: None, cache });
         }
         // the frog lives in App, so its state survives a rebuild
         if !self.cfg.pet.enabled { self.pet = None; }
@@ -138,13 +152,21 @@ impl App {
 
     fn probe_pause(&mut self) {
         let mons: Vec<Monitor> = self.screens.iter().map(|s| s.mon.clone()).collect();
-        let st = pause::probe(&mons, self.locked);
+        // another app's sound matters when the rule pauses, or when a video that is audible could be muted by it
+        let rule = self.cfg.auto_pause.audio;
+        let audible = self.screens.iter().any(|s| matches!(s.content, Some(Content::Video(_))) && self.cfg.volume_for(&s.mon.id) > 0.0);
+        let st = self.probe.run(&mons, self.locked, &self.cfg, rule >= Act::Pause || (rule == Act::Mute && audible));
         for s in &mut self.screens {
-            s.reason = pause::reason(&s.mon.id, &st, &self.cfg);
-            let p = s.reason.is_some();
+            let (act, why) = pause::decide(&s.mon.id, &st, &self.cfg);
+            let p = act >= Act::Pause;
+            if let Some(Content::Video(v)) = &mut s.content {
+                v.set_volume(if act >= Act::Mute { 0.0 } else { self.cfg.volume_for(&s.mon.id) });
+                if p != s.paused || act != s.act { v.set_paused(p, act == Act::Stop); }
+            }
+            if act != s.act { log(&format!("{}: {:?} -> {:?} ({:?})", s.mon.id, s.act, act, why)); }
+            (s.act, s.reason) = (act, why);
             if p != s.paused {
                 s.paused = p;
-                if let Some(Content::Video(v)) = &mut s.content { v.set_paused(p); }
                 if let (true, Some(host)) = (s.mon.primary, &mut self.pet) {
                     host.set_awake(!p);
                     // a still stays on screen while paused: leave the frog curled up asleep on it
@@ -201,20 +223,61 @@ impl App {
     }
 
     fn on_tray_menu(&mut self) {
+        let mut shown: Vec<&Screen> = self.screens.iter().collect();
+        shown.sort_by_key(|s| (!s.mon.primary, s.mon.id.clone()));
+        let nums: Vec<usize> = shown.iter().enumerate().map(|(i, s)| screen_number(&s.mon.id, i)).collect();
+        let ids: Vec<String> = shown.iter().map(|s| s.mon.id.clone()).collect();
+        let Some(cmd) = tray::menu(self.hwnd, &tray::model(&self.cfg, self.ar, &nums), self.ar) else { return };
         let mut c = self.cfg.clone();
-        match tray::menu(self.hwnd, &self.cfg) {
-            tray::ID_PAUSE => c.paused = !c.paused,
-            tray::ID_LOW => c.quality = config::Quality::Low,
-            tray::ID_BALANCED => c.quality = config::Quality::Balanced,
-            tray::ID_HIGH => c.quality = config::Quality::High,
-            tray::ID_PET => c.pet.enabled = !c.pet.enabled,
-            id if (tray::ID_KIND..tray::ID_KIND + tray::KINDS.len()).contains(&id) => c.pet.kind = tray::KINDS[id - tray::ID_KIND].0,
-            tray::ID_SETTINGS => { open_settings(); return; }
-            tray::ID_QUIT => { unsafe { PostQuitMessage(0) }; return; }
-            _ => return,
+        if !tray::apply(&mut c, cmd) {
+            match cmd {
+                tray::Cmd::Next(i) => if !ids.get(i).is_some_and(|id| next_wallpaper(&mut c, id).is_some()) { return },
+                tray::Cmd::Settings => { open_settings(); return; }
+                tray::Cmd::Update => { self.check_update(true); return; }
+                tray::Cmd::Quit => { unsafe { PostQuitMessage(0) }; return; }
+                _ => return,
+            }
         }
         self.save_and_apply(c);
     }
+
+    /// Check on a worker thread (the network can be slow); `WM_UPDATE` brings the result back here.
+    fn check_update(&self, manual: bool) {
+        let h = self.hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let (code, tag) = update::run(manual);
+            *UPDATE_TAG.lock().unwrap_or_else(|e| e.into_inner()) = tag;
+            if manual || code == update::Code::Available { unsafe { let _ = PostMessageW(HWND(h as _), WM_UPDATE, WPARAM(code as usize), LPARAM(0)); } }
+        });
+    }
+
+    fn on_update(&mut self, code: update::Code) {
+        let tag = UPDATE_TAG.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.update_tag = if code == update::Code::Available { tag.clone() } else { String::new() };
+        tray::balloon(self.hwnd, "NJ-Wallpaper", &crate::settings::tr(code.key(), self.ar).replace("{tag}", &tag));
+    }
+}
+
+static UPDATE_TAG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// "Screen N" number from the device name (DISPLAY2 -> 2), the same one the settings window shows.
+fn screen_number(id: &str, i: usize) -> usize {
+    id.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(i + 1)
+}
+
+/// The file after `current` in the library (wrapping); an empty library gives None.
+pub fn next_in(files: &[std::path::PathBuf], current: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    let at = current.and_then(|c| files.iter().position(|f| f.to_string_lossy().eq_ignore_ascii_case(&c.to_string_lossy())));
+    files.get(at.map_or(0, |i| (i + 1) % files.len())).cloned()
+}
+
+/// Point screen `id` at the next library file.
+fn next_wallpaper(c: &mut Config, id: &str) -> Option<()> {
+    // same order as the library grid (random has no fixed order here, so seed 0)
+    let files: Vec<std::path::PathBuf> = crate::settings::library::list(&c.library, c.lib_sort, 0).into_iter().map(|e| e.path).collect();
+    let sc = c.screens.entry(id.to_string()).or_default();
+    sc.file = Some(next_in(&files, sc.file.as_deref())?);
+    Some(())
 }
 
 pub fn open_settings() {
@@ -244,18 +307,19 @@ pub fn run() -> Result<()> {
     unsafe {
         TASKBAR_CREATED = RegisterWindowMessageW(w!("TaskbarCreated"));
         let hinst = GetModuleHandleW(None)?;
-        let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: w!("NJWallpaperHost"), ..Default::default() };
+        let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: crate::install::host_class(), ..Default::default() };
         RegisterClassW(&wc);
         // hidden top-level window (message-only windows miss WM_DISPLAYCHANGE broadcasts)
-        let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, w!("NJWallpaperHost"), w!("NJ-Wallpaper"), WS_POPUP, 0, 0, 0, 0, None, None, hinst, None)?;
+        let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, crate::install::host_class(), w!("NJ-Wallpaper"), WS_POPUP, 0, 0, 0, 0, None, None, hinst, None)?;
         let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
         let cfg = config::load_or_keep(None);
         if !cfg.library.exists() { let _ = std::fs::create_dir_all(&cfg.library); }
-        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, pet: None, next_pet: Instant::now() };
+        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, probe: pause::Probe::new(), update_tag: String::new(), pet: None, next_pet: Instant::now() };
         app.rebuild();
         app.probe_pause();
         tray::add(hwnd, &app.tip());
+        if app.cfg.update.check_on_start && update::due() { app.check_update(false); }
 
         let (mut next_frame, mut next_cfg, mut next_probe, mut next_attach) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
         'main: loop {
@@ -276,6 +340,8 @@ pub fn run() -> Result<()> {
             if ev.display { app.rebuild(); }
             if ev.tray_left { open_settings(); }
             if ev.tray_right { app.on_tray_menu(); }
+            if let Some(c) = ev.update { app.on_update(update::Code::from_u8(c)); }
+            if ev.balloon && !app.update_tag.is_empty() { app.update_tag.clear(); app.check_update(true); }
 
             let now = Instant::now();
             if now >= next_cfg {
@@ -328,5 +394,33 @@ mod tests {
         assert!(!needs_rebuild(&a, &c));
         c.pet.enabled = false;
         assert!(needs_rebuild(&a, &c), "the still copy under the frog is made in rebuild");
+    }
+
+    #[test]
+    fn sound_and_rules_never_restart_a_video() {
+        let mut a = Config::default();
+        a.screens.insert("A".into(), config::ScreenCfg { file: Some("a.mp4".into()), ..Default::default() });
+        let mut b = a.clone();
+        b.audio = config::AudioCfg { volume: 80, muted: false, ..Default::default() };
+        b.auto_pause.audio = Act::Stop;
+        b.screens.get_mut("A").unwrap().muted = true;
+        b.screens.get_mut("A").unwrap().volume = Some(10);
+        assert!(!needs_rebuild(&a, &b));
+        b.screens.get_mut("A").unwrap().fit = config::Fit::Fit;
+        assert!(needs_rebuild(&a, &b), "a different fit is a visual change");
+        let mut c = a.clone();
+        c.screens.get_mut("A").unwrap().file = Some("b.mp4".into());
+        assert!(needs_rebuild(&a, &c));
+    }
+
+    #[test]
+    fn next_wallpaper_walks_the_library_and_wraps() {
+        let f: Vec<std::path::PathBuf> = ["a.jpg", "b.mp4", "c.png"].iter().map(Into::into).collect();
+        assert_eq!(next_in(&f, None), Some("a.jpg".into()));
+        assert_eq!(next_in(&f, Some(std::path::Path::new("a.jpg"))), Some("b.mp4".into()));
+        assert_eq!(next_in(&f, Some(std::path::Path::new("C.PNG"))), Some("a.jpg".into()), "wraps; Windows paths ignore case");
+        assert_eq!(next_in(&f, Some(std::path::Path::new("gone.jpg"))), Some("a.jpg".into()));
+        assert_eq!(next_in(&[], None), None);
+        assert_eq!(screen_number(r"\\.\DISPLAY2", 0), 2);
     }
 }

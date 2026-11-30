@@ -1,8 +1,8 @@
 //! `NJ-Wallpaper.exe /settings`: a short-lived WebView2 window. Every control writes `config.toml`
 //! (the wallpaper process re-reads it every 500 ms); the only other things it does are thumbnails,
 //! file copies and the online sources, all on background threads.
-mod library;
-mod online;
+pub(crate) mod library;
+pub(crate) mod online;
 mod thumbs;
 mod we;
 
@@ -39,7 +39,7 @@ type Proxy = EventLoopProxy<Ev>;
 fn push(p: &Proxy, v: Value) { let _ = p.send_event(Ev::Js(format!("njw.recv({v})"))); }
 
 /// UI string in one language from the embedded table.
-fn tr(key: &str, ar: bool) -> String {
+pub fn tr(key: &str, ar: bool) -> String {
     serde_json::from_str::<Value>(I18N).ok()
         .and_then(|t| t[key][if ar { "ar" } else { "en" }].as_str().map(String::from)).unwrap_or_default()
 }
@@ -213,7 +213,7 @@ fn screens() -> Value {
     }).collect())
 }
 
-fn running() -> bool { unsafe { FindWindowW(w!("NJWallpaperHost"), None).is_ok() } }
+fn running() -> bool { unsafe { FindWindowW(crate::install::host_class(), None).is_ok() } }
 
 fn state(cfg: &Config) -> Value {
     let (files, folders) = library::payload(cfg, seed());
@@ -262,7 +262,9 @@ fn str_of<'a>(m: &'a Value, k: &str) -> &'a str { m[k].as_str().unwrap_or("") }
 
 fn handle(ctx: &Ctx, m: Value) {
     let p = &ctx.proxy;
-    match str_of(&m, "cmd") {
+    // the page sends {"cmd": ...}; {"type": "check_update"} is accepted too
+    let cmd = if str_of(&m, "cmd").is_empty() { str_of(&m, "type") } else { str_of(&m, "cmd") };
+    match cmd {
         "get" => if let Some(c) = load_strict() { let _ = std::fs::create_dir_all(&c.library); push(p, state(&c)); },
         "set" => {
             let path: Vec<String> = m["path"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
@@ -320,6 +322,16 @@ fn handle(ctx: &Ctx, m: Value) {
         }
         "move" | "rename" | "remove" | "mkdir" | "rmdir" | "mvdir" => lib_cmd(p, m),
         "reveal" => if let Some(c) = load_strict() { reveal(&c, str_of(&m, "path")); },
+        "check_update" => {
+            let (p, dev) = (p.clone(), ctx.dev);
+            std::thread::spawn(move || {
+                let (code, tag) = crate::update::run(true);
+                let ar = load_strict().is_some_and(|c| c.lang.is_arabic());
+                push(&p, json!({"type": "update", "code": code as u8, "text": tr(code.key(), ar).replace("{tag}", &tag)}));
+                // the new copy replaces this one: leave the window to it
+                if code == crate::update::Code::Installing && !dev { let _ = p.send_event(Ev::Exit); }
+            });
+        }
         "open" => open_url(str_of(&m, "url")),
         "quit" => { crate::install::stop_running(); let _ = p.send_event(Ev::Exit); }
         "close" => { let _ = p.send_event(Ev::Exit); }
@@ -436,7 +448,7 @@ mod tests {
     fn i18n_keys_used_exist() {
         let t: Value = serde_json::from_str(I18N).unwrap();
         let mut used: Vec<String> = Vec::new();
-        for src in [HTML, JS, include_str!("mod.rs")] {
+        for src in [HTML, JS, include_str!("mod.rs"), include_str!("../tray.rs"), include_str!("../update.rs")] {
             for pat in ["data-i=\"", "L(\"", "data-ip=\"", "tr(\""] {
                 for part in src.split(pat).skip(1) { // sabotage-ok: skips the text before the first match, not a test
                     let k: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();

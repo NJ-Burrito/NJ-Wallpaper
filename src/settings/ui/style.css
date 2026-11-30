@@ -120,3 +120,5 @@ dialog input{width:100%;margin-bottom:12px}
 input[type=range]{accent-color:var(--acc);width:140px}
 input[type=color]{width:38px;height:30px;padding:2px;background:var(--card2);border:1px solid var(--line);border-radius:8px}
 
+.tog.rule{cursor:default;align-items:center;justify-content:space-between}
+.tog.rule input{position:static;opacity:1;pointer-events:auto}

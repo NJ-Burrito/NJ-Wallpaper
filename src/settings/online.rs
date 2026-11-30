@@ -79,7 +79,7 @@ fn get_text(url: &str, secs: u64) -> Result<String, String> {
     r
 }
 
-fn get_json(url: &str) -> Result<Value, String> {
+pub fn get_json(url: &str) -> Result<Value, String> {
     get_text(url, JSON_SECS).and_then(|s| serde_json::from_str(&s).map_err(|e| format!("bad data: {e}")))
 }
 
