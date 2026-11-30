@@ -73,6 +73,14 @@ const CHEEK_AT: ([f32; 2], f32) = ([71.0, 129.0], 158.0);
 
 /// Eye socket of the penguin seen from the side.
 const SIDE_EYE: (f32, f32) = (128.0, 90.0);
+/// Where the penguin's beak sits in the art (units, standing pose): from the front, and from the side (its middle), where a startled mouth opens.
+const BEAK_FRONT: (f32, f32) = (100.0, 102.0);
+const BEAK_SIDE: (f32, f32) = (157.0, 101.0);
+/// Where the penguin's two feet stand left and right of the sprite's middle (art units): front and back view, and side view (near, far).
+const FOOT_X_FRONT: [f32; 2] = [-26.0, 26.0];
+const FOOT_X_SIDE: [f32; 2] = [-8.0, 18.0];
+/// When the dip turns into the toss (seconds into the meal): the fish leaves the ice and is in the beak.
+const TOSS_AT: f32 = 0.32;
 
 /// Per-species row of the sprite sheet for a pose (the order is `LAYOUT` in pets.html).
 pub fn row_of(p: &Pose) -> u32 {
@@ -108,7 +116,7 @@ pub fn row_of(p: &Pose) -> u32 {
             Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
             Anim::Launch | Anim::Air => 3,
             Anim::Slide => 6, Anim::Held => if alt(9.0) { 7 } else { 3 }, // the flippers and legs kick: two real frames
-            Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < 0.32 => 4, Some(t) if t < 0.62 => 5, _ => 0 },
+            Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < TOSS_AT => 4, Some(t) if t < 0.62 => 5, _ => 0 },
             _ => 0,
         },
     }
@@ -158,6 +166,13 @@ pub fn cheek_local(ang: f32, u: f32, i: usize, j: f32) -> (M2, (f32, f32)) {
     (r, (c.0 + off.0 - (c.0 * r[0] + c.1 * r[2]), c.1 + off.1 - (c.0 * r[1] + c.1 * r[3])))
 }
 
+/// How far the pet's head reaches above its pose point, in logical units: the body's `top`, but a penguin on its belly is much lower
+/// (a lying penguin seen from the side is about as thick as it is wide), so its marks and bubble come down with it.
+fn top_of(p: &Pose) -> f32 {
+    let top = p.species.body().top;
+    if p.species == Species::Penguin && p.anim == Anim::Slide { if p.heading.sin().abs() <= 0.5 { 58.0 } else { 38.0 } } else { top }
+}
+
 /// Which sprite to show for a heading (radians, 0 = right, π/2 = towards the viewer): the column
 /// of the nearest 45° step and the turn left over, in radians.
 pub fn heading_cell(heading: f32) -> (u32, f32) {
@@ -200,13 +215,18 @@ fn layout(p: &Pose, k: f32) -> Lay {
         let (along, across) = (1.0 + stretch * 0.5, 1.0 - stretch * 0.25);
         m = mul([flip * across, 0.0, 0.0, along], rot(roll));
         let sway = if p.anim == Anim::Walk { 3.0 * kp * p.cycle.sin() } else { 0.0 };
-        at = (p.x + sway, p.y - p.lift);
+        // the roll turns the body about the middle of its feet; lift it so the foot that stays planted stays on the ground line
+        let planted = if p.anim == Anim::Walk { (if col == 1 { FOOT_X_SIDE } else { FOOT_X_FRONT }).iter().map(|x| x * u * m[1]).fold(0.0, f32::max) } else { 0.0 };
+        at = (p.x + sway, p.y - p.lift - planted);
         let feet = FEET / UNITS * 2.0 * half;
         dest = rf(-half, -half - feet, half, half - feet);
-        mouth = (p.x + cs * 10.0 * kp, p.y - p.lift - 36.0 * kp);
-        // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets sit a little higher
+        // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets and beak sit a little higher
         live = (row <= 3 || row == 7) && col != 2;
         let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e };
+        // the beak, through the sprite's own transform (the roll, the flip to the left, the stretch)
+        let bk = at_row(if col == 1 { BEAK_SIDE } else { BEAK_FRONT });
+        let bv = apply(m, ((bk.0 - 100.0) * u, (bk.1 - 100.0) * u - feet));
+        mouth = (at.0 + bv.0, at.1 + bv.1);
         eyes = if col == 1 { vec![{ let e = at_row(SIDE_EYE); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }] }
             else { a.eyes.iter().map(|&e| { let e = at_row(e); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }).collect() };
     } else {
@@ -360,13 +380,17 @@ impl Painter {
         let kp = lay.kp;
         let (sn, cs) = p.heading.sin_cos();
         dc.SetTransform(&id);
-        if let Some((fx, fy)) = p.fly { self.food(p.species, fx, fy, kp); }
+        // the penguin's fish is in its beak from the toss on (the side-view toss paints it there)
+        let in_beak = p.species == Species::Penguin && p.eat.is_some_and(|e| e.t >= TOSS_AT);
+        if let (Some((fx, fy)), false) = (p.fly, in_beak) { self.food(p.species, fx, fy, kp); }
 
         // ground shadow
         if a.stand {
             // upright: the shadow lies at the feet, the body rocks around them
+            // it follows the body's sway; a belly slide lies along the ground, so its shadow is longer and flatter
             let up = p.lift / kp;
-            dc.FillEllipse(&el(p.x, p.y, body.r * kp * 0.9 * (1.0 - up / 160.0).max(0.6), body.r * kp * 0.24), self.c(0, 0.3));
+            let (rx, ry) = if p.anim == Anim::Slide { (if lay.col == 1 { 36.0 } else { 33.0 }, 9.0) } else { (body.r * 0.9, body.r * 0.24) };
+            dc.FillEllipse(&el(lay.at.0, p.y, rx * kp * (1.0 - up / 160.0).max(0.6), ry * kp), self.c(0, 0.3));
         } else {
             // shaped to the body and turned with it; height shows as a shadow that slides away and shrinks
             let up = p.lift / kp;
@@ -429,8 +453,8 @@ impl Painter {
             }
             dc.SetTransform(&m);
         }
-        // an open mouth when surprised
-        if p.face == Face::Surprised {
+        // an open mouth when surprised (the penguin's back, and its baked poses, have no live face)
+        if p.face == Face::Surprised && (!a.stand || lay.live_eyes) {
             dc.SetTransform(&id);
             let mp = if a.stand { lay.mouth } else { (lay.at.0 + (lay.mouth.0 - lay.at.0) * 0.93, lay.at.1 + (lay.mouth.1 - lay.at.1) * 0.93) };
             dc.FillEllipse(&el(mp.0, mp.1, 3.4 * kp, 4.4 * kp), self.c(0x8B2A3E, 1.0));
@@ -535,7 +559,7 @@ impl Painter {
         let dc = &self.dc;
         let kp = k * p.scale;
         let body = p.species.body();
-        let (hx, hy) = (p.x + body.r * 0.45 * kp, p.y - p.lift - body.top * kp);
+        let (hx, hy) = (p.x + body.r * 0.45 * kp, p.y - p.lift - top_of(p) * kp);
         let f = p.fx;
         match p.face {
             Face::Happy => {
@@ -604,7 +628,7 @@ impl Painter {
         let kp = k * p.scale;
         let body = p.species.body();
         dc.SetTransform(&Matrix3x2::identity());
-        let top = p.y - p.lift - body.top * kp;
+        let top = p.y - p.lift - top_of(p) * kp;
         if p.zz {
             let f = self.format(13.0 * k, DWRITE_FONT_WEIGHT_BOLD, false)?;
             let x = p.x + body.r * 0.5 * kp;
@@ -863,3 +887,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "penguin_checks.rs"]
+mod penguin_checks;

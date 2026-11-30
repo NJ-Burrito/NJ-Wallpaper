@@ -244,16 +244,19 @@ function penguin(view, row) {
     shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
   const flipL = a => `<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`;
   const flipR = a => mirOnly(`<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`);
-  const foot = (x, up) => `<g transform="translate(${up ? (x < 100 ? 8 : -8) : 0} ${up ? -17 : 0}) rotate(${up ? (x < 100 ? -22 : 22) : 0} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`;
-  const feet = foot(74, p.foot === -1) + foot(126, p.foot === 1);
+  // front and back views: the planted foot is painted behind the body, the lifted one in front of it (raised a little, toes out), so it never disappears behind the egg
+  const lifts = x => (p.foot === -1 && x < 100) || (p.foot === 1 && x > 100);
+  const feet = [74, 126].filter(x => !lifts(x)).map(x => paw(x, 180, 0, pal.beak, pal.line)).join("");
+  const raised = [74, 126].filter(lifts).map(x => `<g transform="translate(${x < 100 ? 6 : -6} -10) rotate(${x < 100 ? -22 : 22} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`).join("");
   const belly = (cx, rx) => `<path d="${oval(cx, 126, rx, 49)}" fill="${pal.face}" filter="url(#soft2)"/>`;
   const band = "M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z";
-  const cheeks = (a, b) => `<ellipse cx="${a}" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/><ellipse cx="${b}" cy="104" rx="7" ry="4" fill="#f2603c" opacity=".4"/>`;
+  const cheeks = (a, b, y = 104) => `<ellipse cx="${a}" cy="${y}" rx="7" ry="4" fill="#f2603c" opacity=".4"/><ellipse cx="${b}" cy="${y}" rx="7" ry="4" fill="#f2603c" opacity=".4"/>`;
   const wrap = (inner) => {
     // the body is turned around its feet: lean forward to dip, back to toss; stretched when held; flattened and tilted for the slide
-    if (row === "slide") return view === "side" ? `<g transform="translate(8 14) rotate(84 100 150)">${inner}</g>` : `<g transform="translate(100 190) scale(1 .52) translate(-100 -190)">${inner}</g>`;
+    if (row === "slide") return view === "side" ? `<g transform="translate(5 15) rotate(84 100 100)">${inner}</g>` : `<g transform="translate(100 190) scale(1 .52) translate(-100 -190)">${inner}</g>`;
     if (row === "dangle") return `<g transform="translate(100 150) scale(.97 1.08) translate(-100 -150)">${inner}</g>`;
-    if (p.lean && view === "side") return `<g transform="rotate(${p.lean} 100 183)">${inner}</g>`;
+    // leaning forward (dip) pivots on the front foot, leaning back (toss) on the back one, so the planted foot stays on the ground line
+    if (p.lean && view === "side") return `<g transform="translate(0 -3) rotate(${p.lean} ${p.lean > 0 ? 118 : 92} 183)">${inner}</g>`;
     if (p.lean && view === "front") return `<g transform="translate(100 183) scale(1 ${p.lean > 0 ? 0.9 : 1.04}) translate(-100 -183)">${inner}</g>`;
     return inner;
   };
@@ -263,8 +266,9 @@ function penguin(view, row) {
       ? shape("M150 94 q18 -6 24 -1 q-12 6 -24 6z", pal.beak, pal.line, 2.2) + shape("M150 104 q16 4 22 12 q-14 -1 -24 -6z", pal.beak, pal.line, 2.2) + `<path d="M152 100 l18 2 l-16 5z" fill="#8b2a3e"/>` +
         shape("M166 88 C178 78 196 80 204 88 C196 94 196 98 204 104 C190 108 176 104 166 98 z", pal.fish, "#34506b", 2) + ln("M174 90 q8 4 14 -2", "#6c8aa6", 1.4)
       : shape("M150 96 q16 2 20 8 q-10 6 -22 2z", pal.beak, pal.line, 2.2);
-    const nearFoot = `<g transform="translate(0 ${p.foot ? -9 : 0})">${paw(92, 181, 0, pal.beak, pal.line)}</g>`;
-    const farFoot = `<g transform="translate(0 ${p.foot === 0 || p.foot === 1 ? 0 : -9})">${paw(118, 180, 0, pal.beak, pal.line)}</g>`;
+    // one foot lifts per step, the other stays on the ground line (stepL lifts the near foot, stepR the far one)
+    const nearFoot = `<g transform="translate(0 ${p.foot === -1 ? -9 : 0})">${paw(92, 181, 0, pal.beak, pal.line)}</g>`;
+    const farFoot = `<g transform="translate(0 ${p.foot === 1 ? -9 : 0})">${paw(118, 180, 0, pal.beak, pal.line)}</g>`;
     body = critter({ pal, stand: true, body: "M104 32 C136 32 158 72 160 112 C162 152 140 178 100 178 C60 178 40 152 42 114 C44 72 70 32 104 32 Z", behind: farFoot,
       inside: belly(130, 30),
       front: eye(128, 90, pal.ring, 0.95) + `<ellipse cx="116" cy="106" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` + beak +
@@ -273,13 +277,13 @@ function penguin(view, row) {
         shape("M68 62 C72 28 140 28 146 64 C120 52 94 52 68 62 Z", pal.hat, pal.line) + shape("M62 60 C92 48 120 48 152 62 l0 11 C120 60 92 60 62 71 z", pal.wool, pal.line) + shape(oval(104, 27, 9, 9), pal.wool, pal.line, 2.4) });
   } else if (view === "back") {
     body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
-      front: shape(band, pal.scarf, pal.line) + shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + hat });
+      front: shape(band, pal.scarf, pal.line) + shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + raised + hat });
   } else {
     const dy = row === "dip" ? 14 : 0;
     body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet, inside: belly(100, 43),
       front: eye(80, 90 + dy, pal.ring, 0.95) + eye(120, 90 + dy, pal.ring, 0.95) +
         (p.open ? shape("M90 98 q10 -6 20 0 q-10 16 -20 0z", pal.beak, pal.line, 2.2) + `<path d="M93 102 q7 8 14 0 q-7 4 -14 0z" fill="#8b2a3e"/>` : shape(`M92 ${100 + dy} q8 -5 16 0 q-8 ${9 + dy * 0.4} -16 0z`, pal.beak, pal.line, 2.2)) +
-        cheeks(66, 134) + shape(band, pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + hat });
+        cheeks(66, 134, 104 + dy) + shape(band, pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + raised + hat });
   }
   BAKED = false;
   return wrap(body);

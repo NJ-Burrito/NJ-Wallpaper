@@ -619,7 +619,11 @@ impl Pet {
             Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
             Goal::Avoid => w.cursor.map(|(cx, cy)| { let (dx, dy) = (self.x - cx, self.y - cy); let d = dx.hypot(dy).max(1.0);
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
-            Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * 60.0 * w.kp(), fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
+            Goal::Fly => self.fly.map(|(fx, fy)| {
+                // where the feet stand so the mouth reaches the food: the penguin's beak, bent down in the dip, reaches ~40 px out and ~27 px up
+                let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (60.0 * w.kp(), 20.0 * w.k) };
+                (fx - (fx - self.x).signum() * dx, fy + dy)
+            }).unwrap_or((self.x, self.y)),
         };
         if let Some(fy) = w.floor { p.1 = fy; }
         clamp(p, w.w, w.h, w.kp(), self.species)
@@ -1007,6 +1011,23 @@ mod tests {
     use super::*;
     fn item(name: &str, kind: Kind, x: f32) -> Item { Item { name: name.into(), kind, l: x, t: 10.0, r: x + 95.0, b: 132.0 } }
     fn world<'a>(items: &'a [Item], hour: u32) -> World<'a> { World::plain(1920.0, 1200.0, 1.25, hour, items) }
+
+    /// The penguin stands where its dipped beak reaches the fish (48 px out, 27 up, in logical units); the others keep their distance.
+    #[test]
+    fn penguin_stands_a_beak_from_the_fish() {
+        let items = [item("a.pdf", Kind::File("pdf".into()), 300.0)];
+        let w = world(&items, 12);
+        for (sp, dx, dy) in [(Species::Penguin, 48.0, 27.0), (Species::Frog, 60.0, 20.0), (Species::Lizard, 60.0, 20.0), (Species::Cricket, 60.0, 20.0)] {
+            for side in [-1.0f32, 1.0] {
+                let mut p = Pet::new(9, 1920.0, 1200.0);
+                p.species = sp; p.x = 900.0 + side * 300.0; p.y = 600.0;
+                p.fly = Some((900.0, 600.0));
+                let to = p.spot(Goal::Fly, &w);
+                let (gx, gy) = if sp == Species::Penguin { (dx * w.kp(), dy * w.kp()) } else { (dx * w.kp(), dy * w.k) };
+                assert!((to.0 - (900.0 + side * gx)).abs() < 1e-3 && (to.1 - (600.0 + gy)).abs() < 1e-3, "{sp:?} from the {side}: stands at {to:?}");
+            }
+        }
+    }
 
     #[test]
     fn mood_by_hour() {
