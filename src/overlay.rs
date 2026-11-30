@@ -316,6 +316,13 @@ mod tests {
         ov.restack();
         pump(200);
         assert!(ov.placed_ok(), "back under the apps");
+        // a click the layer takes activates the desktop (its message handler): the layer must still be under the apps afterwards
+        let before = unsafe { GetForegroundWindow() };
+        unsafe { SendMessageW(ov.hwnd, WM_LBUTTONDOWN, WPARAM(1), LPARAM(0)); }
+        pump(400);
+        println!("after a click on the layer: foreground is {}, placement ok = {}", name(unsafe { GetForegroundWindow() }), ov.placed_ok());
+        assert!(ov.placed_ok(), "activating the desktop must not lift the layer over the apps");
+        if !before.0.is_null() { unsafe { let _ = SetForegroundWindow(before); } } // the focus goes back where it was
         assert!(crate::pause::is_own(ov.hwnd), "the playback rules never count our own overlay as another app");
         // a plain top-level window of our own stands in for an app: it must cover the overlay
         let app = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("NJ-Wallpaper test window"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 400, 300, 700, 400, None, None, None, None) }.expect("test window");

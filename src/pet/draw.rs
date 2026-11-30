@@ -149,7 +149,9 @@ pub fn lunge(t: f32) -> f32 {
 }
 
 mod props;
-pub use props::{dynamic_bbox, union, NestDraw, Rect4, Scene};
+pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
+#[cfg(test)]
+pub use props::dynamic_bbox;
 
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
     /// Round 3 shapes (leaf, star, crown ...), made on first use.

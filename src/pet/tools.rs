@@ -114,16 +114,20 @@ impl Tools {
     }
 }
 
+/// How far a nest centred at `p` is from the nearest icon, as a margin: below 0 the nest's circle touches an icon or is within 14 units of one.
+pub fn clearance(items: &[Item], p: (f32, f32), k: f32) -> f32 {
+    items.iter().map(|i| {
+        let (dx, dy) = ((p.0 - p.0.clamp(i.l, i.r)).abs(), (p.1 - p.1.clamp(i.t, i.b)).abs());
+        dx.hypot(dy) - 52.0 * k - 14.0 * k
+    }).fold(f32::MAX, f32::min)
+}
+
 /// Where the nest may go: inside the screen with a margin, above the taskbar line, clear of every icon and of the `avoid` points
 /// (where it is now). `roll` gives fresh random numbers. Falls back to the best of the candidates when the desktop is crowded.
 pub fn free_spot(items: &[Item], w: f32, _h: f32, k: f32, bottom: f32, avoid: &[(f32, f32)], roll: &mut dyn FnMut() -> u32) -> (f32, f32) {
     let r = 52.0 * k; // the nest's half size
-    let pad = 14.0 * k;
     let (x0, x1, y0, y1) = (r + 20.0 * k, (w - r - 20.0 * k).max(r + 21.0 * k), r + 20.0 * k, (bottom - r - 10.0 * k).max(r + 21.0 * k));
-    let clear = |p: (f32, f32)| items.iter().map(|i| {
-        let (dx, dy) = ((p.0 - p.0.clamp(i.l, i.r)).abs(), (p.1 - p.1.clamp(i.t, i.b)).abs());
-        dx.hypot(dy) - r - pad // > 0: the nest's circle is clear of the icon with a margin
-    }).fold(f32::MAX, f32::min);
+    let clear = |p: (f32, f32)| clearance(items, p, k);
     let far = |p: (f32, f32)| avoid.iter().map(|a| (a.0 - p.0).hypot(a.1 - p.1)).fold(f32::MAX, f32::min);
     let mut best = ((w * 0.5, y1), f32::MIN);
     for _ in 0..80 {
@@ -226,6 +230,9 @@ mod tests {
             assert!(p.0 > 60.0 && p.0 < 1860.0 && p.1 > 60.0 && p.1 < 1160.0, "seed {seed}: {p:?} is off the screen or on the taskbar");
             assert!((p.0 - 900.0).hypot(p.1 - 600.0) >= 220.0 * k, "seed {seed}: it moved too little");
         }
+        // a nest on an icon is found, whether it was put there or an icon was dropped on it later
+        assert!(clearance(&items, (60.0, 80.0), k) < 0.0 && clearance(&items, (1000.0, 600.0), k) > 0.0);
+        assert!(clearance(&[], (60.0, 80.0), k) > 1.0e30, "no icons: nothing in the way");
         // a desktop full of icons still gives a spot on the screen
         let full: Vec<Item> = (0..14).flat_map(|c| (0..9).map(move |r| it(&format!("i{c}{r}"), 10.0 + c as f32 * 135.0, 10.0 + r as f32 * 128.0))).collect();
         let mut s = 5u32;

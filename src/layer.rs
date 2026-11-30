@@ -2,7 +2,7 @@
 //! changed to the overlay window (dirty rect). Nothing moves, nothing is sent: a still desktop costs no update at all.
 use crate::gfx::Gfx;
 use crate::overlay::Overlay;
-use crate::pet::draw::{dynamic_bbox, union, Painter, Rect4, Scene};
+use crate::pet::draw::{dynamic_boxes, merge_boxes, Painter, Rect4, Scene};
 use std::hash::{Hash, Hasher};
 use windows::core::*;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -23,7 +23,7 @@ pub struct Layer {
     flip: usize,
     pub size: (i32, i32),
     /// The box of the moving things as last drawn, and a fingerprint of the still ones.
-    last: Option<Rect4>,
+    last: Vec<Rect4>,
     sig: u64,
     full: bool,
     pub frames: u64,
@@ -56,7 +56,7 @@ impl Layer {
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
         unsafe { gfx.device.CreateTexture2D(&desc, None, Some(&mut tex))?; }
-        Ok(Layer { ov, tex: tex.unwrap(), stage: [None, None], pending: None, flip: 0, size, last: None, sig: 0, full: true, frames: 0, sent_px: 0, fulls: 0, ms_total: 0.0, ms_max: 0.0, ms_parts: [0.0; 3] })
+        Ok(Layer { ov, tex: tex.unwrap(), stage: [None, None], pending: None, flip: 0, size, last: Vec::new(), sig: 0, full: true, frames: 0, sent_px: 0, fulls: 0, ms_total: 0.0, ms_max: 0.0, ms_parts: [0.0; 3] })
     }
 
     /// Paint everything again on the next frame (the layer was covered, the pets woke, "back to normal").
@@ -66,17 +66,33 @@ impl Layer {
     /// alternate, so the CPU never waits for the GPU); a frame that has nothing after it is sent at the next call.
     pub fn render(&mut self, gfx: &Gfx, painter: &Painter, scene: &Scene, k: f32, ar: bool, moved: bool) -> Result<bool> {
         let size = (self.size.0 as f32, self.size.1 as f32);
-        let now = dynamic_bbox(scene, k, size);
+        let now = dynamic_boxes(scene, k, size);
         let sig = still_sig(scene);
         let whole = (0, 0, self.size.0, self.size.1);
-        let dirty = if self.full || sig != self.sig { Some(whole) } else if moved { union(now, self.last) } else { None };
-        if dirty.is_some() { self.last = now; }
+        // what must be painted again: the whole layer, or the boxes of the moving things now and as last drawn (apart when far apart)
+        let rects: Vec<Rect4> = if self.full || sig != self.sig { vec![whole] }
+            else if moved { merge_boxes(now.iter().chain(self.last.iter()).copied().collect()) } else { Vec::new() };
+        if !rects.is_empty() { self.last = now; }
         self.sig = sig;
         // nothing new: show the frame still waiting in a staging texture
-        let Some(d) = dirty.filter(|d| d.2 > d.0 && d.3 > d.1) else { self.flush(gfx)?; return Ok(false) };
+        if rects.is_empty() { self.flush(gfx)?; return Ok(false); }
         let t0 = std::time::Instant::now();
-        if d == whole { self.fulls += 1; }
         self.full = false;
+        if rects.len() > 1 {
+            // several separate areas: each is painted and read back on its own (small, so the wait is short)
+            self.flush(gfx)?;
+            for &d in &rects {
+                painter.draw_scene(&self.tex, scene, k, size, ar, Some(d))?;
+                unsafe { self.read_bands(gfx, d)?; }
+                self.sent_px += ((d.2 - d.0) as u64) * ((d.3 - d.1) as u64);
+            }
+            self.frames += 1;
+            let ms = t0.elapsed().as_secs_f32() * 1000.0;
+            self.ms_total += ms; self.ms_max = self.ms_max.max(ms);
+            return Ok(true);
+        }
+        let d = rects[0];
+        if d == whole { self.fulls += 1; }
         painter.draw_scene(&self.tex, scene, k, size, ar, Some(d))?;
         let t1 = std::time::Instant::now();
         let (w, h) = ((d.2 - d.0) as u32, (d.3 - d.1) as u32);
@@ -97,8 +113,9 @@ impl Layer {
             self.pending = Some((self.flip, d));
             self.flip ^= 1;
         } else {
-            // a big area (the first paint, the layer woken, a nest moved across the screen): read back in bands now, through a temporary texture
-            self.pending = None;
+            // a big area (the first paint, the layer woken, a nest moved across the screen): read back in bands now, through a temporary texture.
+            // The frame still waiting was painted before this one and may hold the clear of something this paint does not cover: send it first.
+            if d == whole { self.pending = None; } else { self.flush(gfx)?; }
             unsafe { self.read_bands(gfx, d)?; }
         }
         self.ms_parts[0] += (t1 - t0).as_secs_f32() * 1000.0;

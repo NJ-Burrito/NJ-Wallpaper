@@ -360,6 +360,9 @@ impl Pet {
         }
     }
 
+    /// The nest has an icon on it (or next to it): this pet moves house at its next rest.
+    pub fn move_house_soon(&mut self) { if self.nest_due < f32::MAX / 2.0 { self.nest_due = 0.0; } }
+
     /// Only one of several pets keeps house: the others never move the nest (two pets pushing it at once would fight over it).
     pub fn leave_nest_alone(&mut self) { self.nest_due = f32::MAX; }
 

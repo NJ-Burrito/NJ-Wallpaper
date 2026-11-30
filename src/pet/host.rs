@@ -24,7 +24,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleCli
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SystemParametersInfoW, SM_SWAPBUTTON, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
 
 #[derive(Default)]
-struct Shared { items: Mutex<(Vec<DesktopItem>, bool)>, awake: AtomicBool, stop: AtomicBool }
+struct Shared { items: Mutex<(Vec<DesktopItem>, bool)>, awake: AtomicBool, stop: AtomicBool,
+    /// The first icon map has arrived (before that the desktop looks empty, and a nest placed then could land on an icon).
+    ready: AtomicBool }
 
 /// Where the pet screen sits: monitor rect (screen px), backbuffer size and pixels per logical unit.
 /// `over`: the pets are drawn on the overlay above the icons (then `scale` is 1 and `size` is the monitor's size).
@@ -109,7 +111,7 @@ fn refresh_loop(s: Arc<Shared>) {
     while !s.stop.load(Ordering::Relaxed) {
         if s.awake.load(Ordering::Relaxed) {
             match icons::desktop_items() {
-                Ok(v) => { *s.items.lock().unwrap() = (v, icons::bin_full()); logged = false; }
+                Ok(v) => { *s.items.lock().unwrap() = (v, icons::bin_full()); s.ready.store(true, Ordering::Relaxed); logged = false; }
                 // explorer restarting: keep the last map, retry next round
                 Err(e) => if !logged { crate::app::log(&format!("pet: no icon map yet: {e}")); logged = true; },
             }
@@ -246,7 +248,10 @@ impl Host {
             .map(|line| (line - if super::draw::art(species).stand { 2.0 * kp } else { body.r * 0.55 * kp }).min(v.size.1 as f32 - (body.r + 4.0) * kp));
         let over = v.over;
         let tools_on = over && cfg.tools;
-        let home = if over { self.nest_for(v, &items) } else { None };
+        let ready = self.shared.ready.load(Ordering::Relaxed);
+        let home = if over && ready { self.nest_for(v, &items) } else { None };
+        // an icon dropped on the nest (or a stored nest over today's icons): the pet that keeps house moves it at its next rest
+        if let (Some(h), false) = (home, self.nest_moving) { if tools::clearance(&items, h, v.k) < 0.0 { if let Some(b) = self.brains.first_mut() { b.move_house_soon(); } } }
         let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(v.size.1 as f32);
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,

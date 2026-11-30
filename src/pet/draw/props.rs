@@ -24,12 +24,19 @@ pub fn union(a: Option<Rect4>, b: Option<Rect4>) -> Option<Rect4> {
 pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
     let kp = k * p.scale;
     let talk = p.bubble.is_some() || p.eat.is_some() || p.face != crate::pet::brain::Face::Plain;
-    // a bubble is as wide as its text (up to 240 units, then it wraps), about 17 units per line, and sits 12 units above the head
-    let bub = p.bubble.as_ref().map(|t| { let n = t.chars().count() as f32; let w = (n * 9.0 + 20.0).min(258.0); (w, ((n * 9.0 / 240.0).ceil().max(1.0)) * 19.0 + 24.0) });
-    let (hw, up, down) = if let Some((bw, bh)) = bub { ((bw / 2.0 + 10.0).max(90.0 * p.scale) * k, (p.species.body().top + p.species.max_lift()) * kp + (bh + 22.0) * k, 70.0 * kp) }
-        else if talk { (160.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 50.0 * k, 70.0 * kp) }
-        else { (90.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 24.0 * k, 50.0 * kp) };
-    clip_to(((p.x - hw).floor() as i32, (p.y - up).floor() as i32, (p.x + hw).ceil() as i32, (p.y + down).ceil() as i32), size)
+    let reach = (p.species.body().top + p.species.max_lift()) * kp;
+    let (hw, up, down) = if talk { (160.0 * kp, reach + 50.0 * k, 70.0 * kp) } else { (90.0 * kp, reach + 24.0 * k, 50.0 * kp) };
+    let body = clip_to(((p.x - hw).floor() as i32, (p.y - up).floor() as i32, (p.x + hw).ceil() as i32, (p.y + down).ceil() as i32), size);
+    let Some(t) = &p.bubble else { return body };
+    // The bubble is as wide as its text (up to 240 units, then it wraps), about 17 units per line (rounded up here), and sits 12 units above
+    // the head. The painter keeps it inside the screen, so a pet at the edge has its bubble shifted: the box is placed the same way.
+    let n = t.chars().count() as f32;
+    let (bw, bh) = ((n * 9.0 + 20.0).min(258.0) * k, ((n * 9.0 / 240.0).ceil().max(1.0) * 19.0 + 24.0) * k);
+    let left = (p.x - bw / 2.0).clamp(4.0 * k, (size.0 - bw - 4.0 * k).max(0.0));
+    let head = p.y - p.lift - p.species.body().top * kp;
+    let top = (head - 12.0 * k - bh).max(4.0 * k);
+    let bubble = clip_to(((left - 6.0 * k).floor() as i32, (top - 6.0 * k).floor() as i32, (left + bw + 6.0 * k).ceil() as i32, (head + 14.0 * k).ceil() as i32), size);
+    union(Some(body), Some(bubble)).unwrap_or(body)
 }
 
 pub fn clip_to(r: Rect4, size: (f32, f32)) -> Rect4 { (r.0.max(0), r.1.max(0), r.2.min(size.0 as i32), r.3.min(size.1 as i32)) }
@@ -39,30 +46,58 @@ pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 { clip_to(((n.
 
 pub fn disc_bbox(x: f32, y: f32, r: f32, size: (f32, f32)) -> Rect4 { clip_to(((x - r) as i32, (y - r) as i32, (x + r) as i32 + 1, (y + r) as i32 + 1), size) }
 
-/// The box of everything that moves in `s` by itself (pets, a pushed nest, toys, prey, gear), plus the strokes and costumes still animating.
-pub fn dynamic_bbox(s: &Scene, k: f32, size: (f32, f32)) -> Option<Rect4> {
-    let mut r = None;
-    for p in s.poses {
-        r = union(r, Some(pose_bbox(p, k, size)));
-        if let Some(t) = p.prop { r = union(r, Some(disc_bbox(t.x, t.y, 30.0 * k, size))); }
-        if let Some(l) = p.lure { r = union(r, Some(disc_bbox(l.x, l.y - 20.0 * k, 70.0 * k, size))); }
-        match p.gear {
-            Some(Gear::Marker { tip, .. }) => r = union(r, Some(disc_bbox(tip.0, tip.1, 60.0 * k, size))),
-            Some(Gear::Net { at, .. }) => r = union(r, Some(disc_bbox(at.0, at.1, 80.0 * k, size))),
-            None => {}
-        }
+/// One pose with what it holds or plays with: its own box (food dropped by a double click is drawn where it landed, however far away).
+pub fn pose_extent(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
+    let mut r = Some(pose_bbox(p, k, size));
+    if let Some(t) = p.prop { r = union(r, Some(disc_bbox(t.x, t.y, 30.0 * k, size))); }
+    if let Some((fx, fy)) = p.fly { r = union(r, Some(disc_bbox(fx, fy, 26.0 * k * p.scale, size))); }
+    if let Some(l) = p.lure { r = union(r, Some(disc_bbox(l.x, l.y - 20.0 * k, 70.0 * k, size))); }
+    match p.gear {
+        Some(Gear::Marker { tip, .. }) => r = union(r, Some(disc_bbox(tip.0, tip.1, 60.0 * k, size))),
+        Some(Gear::Net { at, .. }) => r = union(r, Some(disc_bbox(at.0, at.1, 80.0 * k, size))),
+        None => {}
     }
-    if let Some(n) = s.nest.filter(|n| n.moving) { r = union(r, Some(nest_bbox(&n, k, size))); }
+    r.unwrap()
+}
+
+/// The boxes of everything that moves in `s` by itself: each pet with its things, a pushed nest, and the strokes and costumes still animating.
+pub fn dynamic_boxes(s: &Scene, k: f32, size: (f32, f32)) -> Vec<Rect4> {
+    let mut v: Vec<Rect4> = s.poses.iter().map(|p| pose_extent(p, k, size)).collect();
+    if let Some(n) = s.nest.filter(|n| n.moving) { v.push(nest_bbox(&n, k, size)); }
     for st in &s.tools.strokes {
         if s.tools.clock - st.born < st.spec.dur + 0.1 {
-            if let Some(pts) = s.tools.stroke_now(st, s.items) { for q in pts.iter().step_by(4).chain(pts.last()) { r = union(r, Some(disc_bbox(q.0, q.1, 14.0 * k, size))); } }
+            if let Some(pts) = s.tools.stroke_now(st, s.items) {
+                let mut r = None;
+                for q in pts.iter().step_by(4).chain(pts.last()) { r = union(r, Some(disc_bbox(q.0, q.1, 14.0 * k, size))); }
+                v.extend(r);
+            }
         }
     }
     for c in &s.tools.costumes {
-        if s.tools.clock - c.born < 0.5 { if let Some(it) = s.items.iter().find(|i| i.name == c.spec.anchor) { r = union(r, Some(clip_to(((it.l - 20.0 * k) as i32, (it.t - 60.0 * k) as i32, (it.r + 20.0 * k) as i32, (it.b + 20.0 * k) as i32), size))); } }
+        if s.tools.clock - c.born < 0.5 { if let Some(it) = s.items.iter().find(|i| i.name == c.spec.anchor) { v.push(clip_to(((it.l - 20.0 * k) as i32, (it.t - 60.0 * k) as i32, (it.r + 20.0 * k) as i32, (it.b + 20.0 * k) as i32), size)); } }
     }
-    if s.tools.wipe.is_some() { r = Some((0, 0, size.0 as i32, size.1 as i32)); }
-    r
+    if s.tools.wipe.is_some() { v.push((0, 0, size.0 as i32, size.1 as i32)); }
+    v.retain(|r| r.2 > r.0 && r.3 > r.1);
+    v
+}
+
+/// The union of `dynamic_boxes` (None when nothing moves).
+pub fn dynamic_bbox(s: &Scene, k: f32, size: (f32, f32)) -> Option<Rect4> { dynamic_boxes(s, k, size).into_iter().fold(None, |a, b| union(a, Some(b))) }
+
+/// Boxes that overlap, or that are cheaper painted as one, become one; the rest stay apart (three pets far from each other are three small
+/// areas, not one box across the screen).
+pub fn merge_boxes(mut v: Vec<Rect4>) -> Vec<Rect4> {
+    let area = |r: Rect4| ((r.2 - r.0).max(0) as i64) * ((r.3 - r.1).max(0) as i64);
+    loop {
+        let mut hit = None;
+        'find: for i in 0..v.len() { for j in i + 1..v.len() {
+            let (a, b) = (v[i], v[j]);
+            let apart = a.2 + 8 < b.0 || b.2 + 8 < a.0 || a.3 + 8 < b.1 || b.3 + 8 < a.1;
+            let u = union(Some(a), Some(b)).unwrap();
+            if !apart || area(u) * 4 <= (area(a) + area(b)) * 5 { hit = Some((i, j, u)); break 'find; }
+        } }
+        match hit { Some((i, j, u)) => { v[i] = u; v.remove(j); } None => return v }
+    }
 }
 
 /// The nest picture's pivot is its middle; these are unit shapes made once.
@@ -458,6 +493,21 @@ mod tests {
         let tight = pose_bbox(&p, 1.25, SIZE);
         assert!(wide.0 < tight.0 && wide.2 > tight.2 && wide.1 < tight.1, "a bubble needs more room: {wide:?} vs {tight:?}");
         assert!(tight.0 < 900 && tight.2 > 900 && tight.1 < 700 && tight.3 > 700);
+    }
+
+    /// Boxes that touch are one; far-apart ones stay apart; a pet and its nearby toy become one box.
+    #[test]
+    fn far_apart_boxes_stay_apart() {
+        let far = vec![(0, 0, 300, 300), (900, 100, 1200, 400), (1500, 800, 1800, 1100)];
+        assert_eq!(merge_boxes(far.clone()), far, "three pets far apart: three areas");
+        assert_eq!(merge_boxes(vec![(0, 0, 300, 300), (250, 250, 500, 500)]), vec![(0, 0, 500, 500)], "overlapping: one");
+        assert_eq!(merge_boxes(vec![(0, 0, 300, 300), (305, 0, 600, 300)]), vec![(0, 0, 600, 300)], "side by side: one");
+        assert_eq!(merge_boxes(vec![(0, 0, 100, 100), (400, 400, 500, 500)]).len(), 2, "a union eight times the area stays two");
+        assert_eq!(merge_boxes(vec![]), vec![]);
+        // the total area painted for three far-apart pets is far less than the box across them
+        let u = far.iter().fold(None, |a, &b| union(a, Some(b))).unwrap();
+        let (sum, whole): (i64, i64) = (far.iter().map(|r| ((r.2 - r.0) * (r.3 - r.1)) as i64).sum(), ((u.2 - u.0) * (u.3 - u.1)) as i64);
+        assert!(sum * 5 < whole, "{sum} against {whole}");
     }
 
     #[test]

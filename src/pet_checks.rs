@@ -41,8 +41,7 @@ fn overlay_files_have_no_writes() {
         "CopyFile", "SetItemPosition", "LVM_SETITEMPOSITION", "SendMessage", "PostMessage", "SetParent", "SetWindowLong"];
     for (name, src) in sources {
         // the test module at the bottom may use what it needs; only the shipped code is held to the list
-        let shipped = src.split("#[cfg(test)]
-mod tests").next().unwrap_or(src);
+        let shipped = src.split("mod tests {").next().unwrap_or(src); // (the files may have CRLF line ends, so the split is on the module header alone)
         for b in banned {
             // `SetWindowLongW` is allowed once, on our own window (the click-through style); every other window call on the list stays banned
             let n = shipped.matches(b).count();
@@ -513,5 +512,85 @@ fn render_round_three_sheets() {
         frame.Commit().unwrap();
         enc.Commit().unwrap();
         println!("round 3 sheet: {}", out.display());
+    }
+}
+
+/// The dirty-rect path paints exactly what a whole-layer paint would. A frame is painted over the previous one inside the union of both
+/// frames' boxes (what `Layer::render` does); the result must equal a fresh paint of the same frame, pixel for pixel. The frames put a pet
+/// with a long bubble at each side edge of the screen (the painter shifts such a bubble to keep it on screen), food dropped far from the pet,
+/// a toy, prey, a net, a cut-out pet, and still things (a nest, a stroke and a costume on an icon) that the pet walks over.
+#[test]
+fn a_dirty_rect_paint_equals_a_whole_paint() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::{Anim, Gear, Item, Lure, PropKind, PropPose, Species};
+    use crate::pet::draw::{dynamic_boxes, merge_boxes, NestDraw, Scene};
+    use crate::pet::icons::Kind;
+    use crate::pet::tools::{Cost, CostumeSpec, Ink, StrokeSpec, Tools};
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (1920u32, 1200u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mk = || { let mut t = None; gfx.device.CreateTexture2D(&desc, None, Some(&mut t)).unwrap(); t.unwrap() };
+        let (partial, whole) = (mk(), mk());
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let (k, size) = (1.25f32, (w as f32, h as f32));
+        let icons: Vec<Item> = (0..4).map(|i| Item { name: format!("icon{i}"), kind: Kind::Folder, l: 30.0, t: 40.0 + i as f32 * 140.0, r: 125.0, b: 160.0 + i as f32 * 140.0 }).collect();
+        let mut tools = Tools::default();
+        tools.add_costume(CostumeSpec { anchor: "icon1".into(), kind: Cost::Crown, color: 0xF2B632 });
+        tools.add_stroke(StrokeSpec { kind: Ink::Heart, anchor: Some("icon2".into()), at: (130.0, 10.0), size: 50.0, color: 0xE8506E, seed: 5, dur: 1.0 });
+        tools.tick(5.0);
+        let nest = Some(NestDraw { species: Species::Frog, x: 200.0, y: 300.0, moving: false });
+        let long = "Comfy, this Holiday folder!".to_string();
+        let at = |x: f32, y: f32, sp: Species, f: &dyn Fn(Pose) -> Pose| f(Pose { x, y, heading: 0.4, ..Pose::at_rest(sp) });
+        let frames: Vec<Vec<Pose>> = vec![
+            vec![at(55.0, 300.0, Species::Frog, &|p| Pose { bubble: Some(long.clone()), ..p })],
+            vec![at(70.0, 320.0, Species::Frog, &|p| Pose { bubble: Some(long.clone()), ..p })],
+            vec![at(1880.0, 700.0, Species::Cricket, &|p| Pose { bubble: Some(long.clone()), ..p })],
+            vec![at(1890.0, 60.0, Species::Penguin, &|p| Pose { bubble: Some("A bubble at the top corner".into()), heading: 1.57, ..p })],
+            vec![at(900.0, 600.0, Species::Lizard, &|p| Pose { fly: Some((1500.0, 900.0)), ..p })],
+            vec![at(900.0, 600.0, Species::Lizard, &|p| p), at(300.0, 900.0, Species::Frog, &|p| Pose { gear: Some(Gear::Marker { tip: (420.0, 960.0), color: 0x3FA34D }), ..p })],
+            vec![at(1000.0, 880.0, Species::Cricket, &|p| Pose { gear: Some(Gear::Net { at: (1130.0, 900.0), swing: 0.5 }), lure: Some(Lure { x: 1130.0, y: 900.0 }), prop: Some(PropPose { kind: PropKind::Leaf, x: 1200.0, y: 850.0, spin: 1.0 }), ..p })],
+            vec![at(90.0, 170.0, Species::Lizard, &|p| Pose { cut: Some([30.0, 40.0, 125.0, 160.0]), heading: 0.0, ..p }), at(200.0, 300.0, Species::Penguin, &|p| Pose { anim: Anim::Slide, ..p })],
+            // three pets far apart (three separate boxes), then all three moved
+            vec![at(300.0, 900.0, Species::Frog, &|p| Pose { bubble: Some("Left".into()), ..p }), at(1000.0, 200.0, Species::Lizard, &|p| p), at(1700.0, 950.0, Species::Cricket, &|p| Pose { bubble: Some(long.clone()), ..p })],
+            vec![at(320.0, 880.0, Species::Frog, &|p| p), at(1040.0, 230.0, Species::Lizard, &|p| Pose { bubble: Some("Hi".into()), ..p }), at(1650.0, 930.0, Species::Cricket, &|p| p)],
+            vec![],
+        ];
+        let read = |t: &ID3D11Texture2D| -> Vec<u8> {
+            let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+            let mut st = None;
+            gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+            let st = st.unwrap();
+            gfx.ctx.CopyResource(&st, t);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+            let rows: Vec<u8> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4).to_vec()).collect();
+            gfx.ctx.Unmap(&st, 0);
+            rows
+        };
+        let scene = |p: &'static [Pose]| Scene { poses: p, nest, tools: &tools, items: &icons };
+        let mut last: Vec<crate::pet::draw::Rect4> = Vec::new();
+        let mut most_boxes = 0;
+        for (n, f) in frames.iter().enumerate() {
+            let leaked: &'static [Pose] = Box::leak(f.clone().into_boxed_slice());
+            let sc = scene(leaked);
+            let now = dynamic_boxes(&sc, k, size);
+            // the first frame is the whole layer; later ones paint over the last inside the merged boxes of both frames (what `Layer::render` does)
+            let rects = if n == 0 { vec![(0, 0, w as i32, h as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
+            most_boxes = most_boxes.max(rects.len());
+            for r in &rects { painter.draw_scene(&partial, &sc, k, size, false, Some(*r)).unwrap(); }
+            painter.draw_scene(&whole, &sc, k, size, false, None).unwrap();
+            last = now;
+            let clip = rects.clone();
+            let (a, b) = (read(&partial), read(&whole));
+            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x != y).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
+            assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {clip:?}", bad.len(), bad.first());
+        }
+        assert!(most_boxes >= 3, "three far-apart pets must stay three boxes, not one across the screen (most boxes in a frame: {most_boxes})");
     }
 }
