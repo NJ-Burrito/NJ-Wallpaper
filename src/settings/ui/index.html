@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="en" dir="{{DIR}}">
+<html lang="en" dir="{{DIR}}" data-theme="{{THEME}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>NJ-Wallpaper</title>
 <style>/*STYLE*/</style>
+<script>
+/* the intro stage is set before the first paint; this timer clears it even if app.js never runs */
+(function(){var d=document.documentElement;d.classList.add("intro-on");if(matchMedia("(prefers-reduced-motion: reduce)").matches)d.classList.add("rm");setTimeout(function(){d.classList.remove("intro-on")},4000)})();
+</script>
 </head>
 <body>
 <!-- icon sprite: Lucide-style strokes on a 24 grid, hand-placed; no emoji, no icon font -->
@@ -45,6 +50,26 @@
   </symbol>
 </svg>
 
+<!-- logo intro: own copy of the logo so its parts can move; app.js plays it once per window open -->
+<div id="intro" aria-hidden="true"><div id="intro-bg"></div>
+  <svg id="intro-logo" viewBox="0 0 1024 1024">
+    <defs><radialGradient id="il-glowg" cx="664" cy="640" r="330" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF7A5C" stop-opacity=".6"/><stop offset=".55" stop-color="#FF7A5C" stop-opacity=".14"/><stop offset="1" stop-color="#FF7A5C" stop-opacity="0"/></radialGradient></defs>
+    <g id="il-body"><rect x="40" y="40" width="944" height="944" rx="214" fill="url(#lg-sky)"/>
+      <g clip-path="url(#lg-c)" stroke="none">
+        <circle id="il-glow" style="transform-origin:664px 640px" cx="664" cy="640" r="330" fill="url(#il-glowg)" opacity="0"/>
+        <circle id="il-rip1" style="transform-origin:664px 640px" cx="664" cy="640" r="212" fill="none" stroke="#FF9A80" stroke-opacity=".5" stroke-width="7" opacity="0"/>
+        <circle id="il-rip2" style="transform-origin:664px 640px" cx="664" cy="640" r="212" fill="none" stroke="#FF9A80" stroke-opacity=".5" stroke-width="7" opacity="0"/>
+        <circle id="il-ring" style="transform-origin:664px 640px" cx="664" cy="640" r="212" fill="none" stroke="#FF9A80" stroke-opacity=".3" stroke-width="7"/>
+        <g id="il-sun"><circle cx="664" cy="640" r="150" fill="url(#lg-sun)"/></g>
+        <path d="M40 700C170 612 270 590 380 640C470 682 560 744 690 704C790 672 880 600 984 636V984H40Z" fill="url(#lg-far)"/>
+        <path d="M40 824C200 748 330 756 476 820C620 884 780 888 984 796V984H40Z" fill="#0A2D38"/>
+      </g></g>
+    <rect id="il-t1" x="132" y="132" width="150" height="150" rx="38" fill="url(#lg-ice)"/>
+    <rect id="il-t2" x="132" y="332" width="150" height="150" rx="38" fill="url(#lg-ice)"/>
+    <rect id="il-t3" x="132" y="532" width="150" height="150" rx="38" fill="url(#lg-ice)"/>
+  </svg>
+</div>
+
 <div class="app">
   <!-- ============ rail: brand, five destinations, language ============ -->
   <aside class="rail">
@@ -60,11 +85,18 @@
       <button type="button" role="tab" data-sec="about"><svg class="i"><use href="#i-info"/></svg><span data-i="sec_about"></span></button>
     </nav>
     <div class="rail-foot">
-      <div class="seg" id="lang" role="group" data-ial="lang_label">
-        <button type="button" data-v="Auto" data-i="lang_auto"></button>
-        <button type="button" data-v="En">English</button>
-        <button type="button" data-v="Ar" lang="ar">العربية</button>
-      </div>
+      <div><span class="lbl" data-i="lang_label"></span>
+        <div class="seg" id="lang" role="group" data-ial="lang_label">
+          <button type="button" data-v="Auto" data-i="lang_auto"></button>
+          <button type="button" data-v="En">English</button>
+          <button type="button" data-v="Ar" lang="ar">العربية</button>
+        </div></div>
+      <div><span class="lbl" data-i="theme_label"></span>
+        <div class="seg" id="theme" role="group" data-ial="theme_label">
+          <button type="button" data-v="Auto" data-i="theme_auto"></button>
+          <button type="button" data-v="Light" data-i="theme_light"></button>
+          <button type="button" data-v="Dark" data-i="theme_dark"></button>
+        </div></div>
       <div class="ver mono ltr" id="ver"></div>
     </div>
   </aside>
@@ -85,7 +117,7 @@
 
       <!-- ---------- Library ---------- -->
       <section id="s-library" data-pane>
-        <div class="card hero">
+        <div class="card pad hero">
           <div class="th" id="herothumb"></div>
           <div>
             <div class="sub" id="nowon"></div>
@@ -173,31 +205,27 @@
 
       <!-- ---------- Playback ---------- -->
       <section id="s-playback" data-pane hidden>
-        <div class="card">
-          <div class="row sp">
-            <div><h2 id="t-fit" data-i="fit"></h2><p class="sub" data-i="fit_d"></p></div>
-            <select id="fit" aria-labelledby="t-fit"></select>
-          </div>
-          <div class="opt" id="f-anchor"><span data-i="fit_anchor"></span><div class="anc" id="anchor" role="group"></div></div>
-          <label class="opt" id="f-zoom"><span data-i="fit_zoom"></span><span class="row tight"><input type="range" id="zoom" min="100" max="300" step="5"><span id="zoomv" class="ltr mono val"></span></span></label>
-          <div class="opt" id="f-bg"><span data-i="fit_bg"></span><span class="row"><input type="color" id="bgc" aria-label="Colour"><label class="mini"><input type="checkbox" id="blur"><span class="sw"></span><span data-i="fit_blur"></span></label></span></div>
-          <p class="sub" id="spannote" data-i="fit_span_note" style="margin:var(--s-3) 0 0" hidden></p>
-          <div class="hr"></div>
-          <div class="row sp">
-            <div><h2 data-i="quality"></h2><p class="sub" data-i="q_d"></p></div>
-            <div class="seg" id="quality" role="group"></div>
-          </div>
+        <div class="card" style="margin-top:var(--s-2)">
+          <div class="tog rule"><span><b id="t-fit" data-i="fit"></b><small data-i="fit_d"></small></span><select id="fit" aria-labelledby="t-fit"></select></div>
+          <div class="tog rule" id="f-anchor"><span><b data-i="fit_anchor"></b></span><div class="anc" id="anchor" role="group"></div></div>
+          <label class="tog rule" id="f-zoom"><span><b data-i="fit_zoom"></b></span><span class="row tight"><input type="range" id="zoom" min="100" max="300" step="5"><span id="zoomv" class="ltr mono val"></span></span></label>
+          <div class="tog rule" id="f-bg"><span><b data-i="fit_bg"></b></span><span class="row"><input type="color" id="bgc" aria-label="Colour"><label class="mini"><input type="checkbox" id="blur"><span class="sw"></span><span data-i="fit_blur"></span></label></span></div>
         </div>
+        <p class="foot-note" id="spannote" data-i="fit_span_note" hidden></p>
+        <div class="card" style="margin-top:var(--s-4)">
+          <div class="tog rule"><span><b data-i="quality"></b><small data-i="q_d"></small></span><div class="seg" id="quality" role="group"></div></div>
+        </div>
+
+        <h3 class="gh" data-i="au_title"></h3>
         <div class="card">
-          <h2 data-i="au_title"></h2>
           <label class="tog"><input type="checkbox" data-k="audio.muted"><span class="sw"></span><span><b data-i="au_mute"></b><small data-i="au_mute_d"></small></span></label>
           <div class="tog rule"><b data-i="au_volume"></b><span class="row tight"><input type="range" id="vol" min="0" max="100" step="5" aria-label="Volume"><b class="ltr mono val" id="volv"></b></span></div>
           <div class="tog rule"><b id="scrname"></b><label class="mini"><input type="checkbox" id="smute"><span class="sw"></span><span data-i="au_screen_mute"></span></label></div>
           <div class="tog rule"><b data-i="au_volume"></b><span class="row tight"><input type="range" id="svol" min="0" max="100" step="5" aria-label="Volume"><b class="ltr mono val" id="svolv"></b><button type="button" class="btn sm" id="svolf" data-i="au_follow"></button></span></div>
         </div>
+
+        <h3 class="gh" data-i="ap_title"></h3>
         <div class="card">
-          <h2 data-i="ap_title"></h2>
-          <p class="sub" data-i="ap_intro" style="margin:var(--s-1) 0 var(--s-1)"></p>
           <div class="tog rule"><span><b data-i="ap_audio"></b><small data-i="ap_audio_d"></small></span><select data-act="auto_pause.audio" aria-label="Playback rule"></select></div>
           <div class="tog rule"><span><b data-i="ap_focus"></b><small data-i="ap_focus_d"></small></span><select data-act="auto_pause.focus" aria-label="Playback rule"></select></div>
           <div class="tog rule"><span><b data-i="ap_covered"></b><small data-i="ap_covered_d"></small></span><select data-act="auto_pause.covered" aria-label="Playback rule"></select></div>
@@ -206,8 +234,10 @@
           <div class="tog rule"><span><b data-i="ap_saver"></b><small data-i="ap_saver_d"></small></span><select data-act="auto_pause.saver" aria-label="Playback rule"></select></div>
           <div class="tog rule"><span><b data-i="ap_locked"></b><small data-i="ap_locked_d"></small></span><select data-act="auto_pause.locked" aria-label="Playback rule"></select></div>
         </div>
+        <p class="foot-note" data-i="ap_intro"></p>
+
+        <h3 class="gh" data-i="startup"></h3>
         <div class="card">
-          <h2 data-i="startup"></h2>
           <label class="tog"><input type="checkbox" data-k="start_with_windows"><span class="sw"></span><span><b data-i="autostart"></b><small data-i="autostart_d"></small></span></label>
         </div>
       </section>
@@ -234,16 +264,13 @@
 
       <!-- ---------- About and updates ---------- -->
       <section id="s-about" data-pane hidden>
-        <div class="card about">
+        <div class="card pad about">
           <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#i-logo"/></svg>
           <div><h2>NJ-Wallpaper</h2><p class="sub" data-i="subtitle"></p><p class="sub mono ltr" id="aboutver" style="margin-top:var(--s-2)"></p></div>
         </div>
+        <h3 class="gh" data-i="upd_title"></h3>
         <div class="card">
-          <div class="row sp">
-            <div><h2 data-i="upd_title"></h2><p class="sub upd" id="updmsg" role="status"><i></i><span id="updtxt"></span></p></div>
-            <button class="btn" id="b-upd" type="button"><svg class="i sm"><use href="#i-refresh"/></svg><span data-i="upd_check"></span></button>
-          </div>
-          <div class="hr"></div>
+          <div class="tog rule"><span><p class="sub upd" id="updmsg" role="status" style="margin:0"><i></i><span id="updtxt"></span></p></span><button class="btn" id="b-upd" type="button"><svg class="i sm"><use href="#i-refresh"/></svg><span data-i="upd_check"></span></button></div>
           <label class="tog flush"><input type="checkbox" data-k="update.check_on_start"><span class="sw"></span><span><b data-i="upd_on_start"></b><small data-i="upd_on_start_d"></small></span></label>
         </div>
         <p class="fine" data-i="credit"></p>

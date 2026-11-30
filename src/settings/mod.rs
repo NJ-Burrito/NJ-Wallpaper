@@ -6,7 +6,7 @@ pub(crate) mod online;
 mod thumbs;
 mod we;
 
-use crate::config::{self, Config};
+use crate::config::{self, Config, Theme};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,7 +32,7 @@ const JS: &str = include_str!("ui/app.js");
 /// Same lists as `media::kind` (a test keeps them in step).
 const EXTS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "tif", "tiff", "mp4", "webm", "mkv", "mov", "m4v", "wmv"];
 
-enum Ev { Js(String), Exit }
+enum Ev { Js(String), Exit, Theme(Option<bool>) }
 
 type Proxy = EventLoopProxy<Ev>;
 
@@ -273,7 +273,11 @@ fn handle(ctx: &Ctx, m: Value) {
             if path.len() == 2 && path[0] == "lib_sort" && path[1] == "key" && m["value"] == "Random" { reshuffle(); }
             let mut ok = false;
             let c = update(|c| if let Some(n) = set_path(c, &path, m["value"].clone()) { *c = n; ok = true; });
-            if let (Some(c), true) = (c, ok) { push_cfg(p, &c); }
+            if let (Some(c), true) = (c, ok) {
+                // the native title bar follows the page's theme (None = follow Windows)
+                if path[0] == "theme" { let _ = p.send_event(Ev::Theme(match c.theme { Theme::Auto => None, t => Some(t.is_light()) })); }
+                push_cfg(p, &c);
+            }
         }
         "thumb" => { let _ = ctx.thumbs.lock().map(|t| t.send(PathBuf::from(str_of(&m, "path")))); }
         "pickFolder" => {
@@ -365,9 +369,22 @@ fn use_online(p: &Proxy, source: &str, id: &str, url: &str, screen: &str, note: 
     Ok(())
 }
 
-fn page(ar: bool) -> String {
-    HTML.replace("/*STYLE*/", CSS).replace("/*I18N*/", I18N).replace("/*APP*/", JS).replace("{{DIR}}", if ar { "rtl" } else { "ltr" })
+/// A page part: the embedded text, or (debug builds only) the same file from `NJW_UI_DIR` so a dev run needs no rebuild.
+fn part(name: &str, built: &'static str) -> String {
+    #[cfg(debug_assertions)]
+    if let Some(s) = std::env::var_os("NJW_UI_DIR").and_then(|d| std::fs::read_to_string(Path::new(&d).join(name)).ok()) { return s; }
+    let _ = name;
+    built.to_string()
 }
+
+/// `light` is the theme already resolved (Auto read from Windows), so the first paint has the right colours.
+fn page(ar: bool, light: bool) -> String {
+    part("index.html", HTML).replace("/*STYLE*/", &part("style.css", CSS)).replace("/*I18N*/", &part("i18n.json", I18N)).replace("/*APP*/", &part("app.js", JS))
+        .replace("{{DIR}}", if ar { "rtl" } else { "ltr" }).replace("{{THEME}}", if light { "light" } else { "dark" })
+}
+
+/// Webview background before the page paints: the page's `--bg` in each theme (no dark flash in light mode).
+fn bg_color(light: bool) -> (u8, u8, u8, u8) { if light { (233, 240, 238, 255) } else { (8, 22, 28, 255) } }
 
 pub fn run() {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
@@ -376,7 +393,9 @@ pub fn run() {
     let ev = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = ev.create_proxy();
     use tao::platform::windows::IconExtWindows;
+    let light = cfg.theme.is_light();
     let window = match WindowBuilder::new().with_title("NJ-Wallpaper")
+        .with_theme(match cfg.theme { Theme::Auto => None, t => Some(if t.is_light() { tao::window::Theme::Light } else { tao::window::Theme::Dark }) })
         .with_window_icon(tao::window::Icon::from_resource(1, None).ok())
         .with_inner_size(LogicalSize::new(cfg.window.w.max(720) as f64, cfg.window.h.max(520) as f64))
         .with_min_inner_size(LogicalSize::new(720.0, 520.0)).build(&ev) {
@@ -400,8 +419,8 @@ pub fn run() {
     let dp = proxy.clone();
     let mut web = WebContext::new(Some(crate::install::dir().join("webview")));
     let webview = WebViewBuilder::new_with_web_context(&mut web)
-        .with_html(page(cfg.lang.is_arabic()))
-        .with_background_color((8, 22, 28, 255))
+        .with_html(page(cfg.lang.is_arabic(), light))
+        .with_background_color(bg_color(light))
         .with_ipc_handler(move |req| { if let Ok(m) = serde_json::from_str::<Value>(req.body()) { handle(&ctx, m); } })
         .with_drag_drop_handler(move |e| { if let DragDropEvent::Drop { paths, .. } = e { add_files(&dp, paths); } true })
         .with_navigation_handler(|u| u.starts_with("data:") || u.starts_with("about:"))
@@ -414,6 +433,7 @@ pub fn run() {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(Ev::Js(s)) => { let _ = webview.evaluate_script(&s); }
+            Event::UserEvent(Ev::Theme(t)) => window.set_theme(t.map(|l| if l { tao::window::Theme::Light } else { tao::window::Theme::Dark })),
             // the webview keeps its first size after maximize / DPI change unless told: the footer then floats mid-window
             Event::WindowEvent { event: WindowEvent::Resized(s), .. } => {
                 let _ = webview.set_bounds(wry::Rect { position: wry::dpi::PhysicalPosition::new(0, 0).into(), size: wry::dpi::PhysicalSize::new(s.width, s.height).into() });
@@ -460,6 +480,21 @@ mod tests {
         }
         assert!(used.len() > 30, "found only {} keys", used.len());
         for k in used { assert!(!t[&k].is_null(), "i18n key {k} is used but not defined"); }
+    }
+
+    /// The page carries its resolved theme, and the webview background is the page's own `--bg`.
+    #[test]
+    fn page_has_theme_and_matching_background() {
+        assert!(page(false, true).contains("data-theme=\"light\"") && page(true, false).contains("data-theme=\"dark\""));
+        assert!(!page(false, true).contains("{{"), "a placeholder was left in the page");
+        for (light, hex) in [(true, "#E9F0EE"), (false, "#08161C")] {
+            let (r, g, b, a) = bg_color(light);
+            assert_eq!(format!("#{r:02X}{g:02X}{b:02X}"), hex);
+            assert_eq!(a, 255);
+            let css = CSS.split(if light { ":root[data-theme=\"light\"]" } else { "[data-theme=\"dark\"]" }).nth(1).unwrap();
+            let head: String = css.chars().take(400).collect(); // the block's own first lines
+            assert!(head.contains(&format!("--bg:        {hex};")), "--bg of the {} theme is not {hex}", if light { "light" } else { "dark" });
+        }
     }
 
     /// The Wallpaper Engine import only lists and reads: its source must hold no write, move, delete or copy call.

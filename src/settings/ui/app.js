@@ -37,6 +37,51 @@ const extOf = n => (n.split(".").pop() || "").toUpperCase();
 // the filled part of a slider is drawn from --p
 function fillRange(i) { i.style.setProperty("--p", ((i.value - i.min) / (i.max - i.min || 1) * 100) + "%"); }
 
+// ---- motion helpers: transform + opacity only; reduced motion keeps a short fade and drops the movement ----
+const RMQ = matchMedia("(prefers-reduced-motion: reduce)");
+const EASE = "cubic-bezier(.22,1,.36,1)", POP = "cubic-bezier(.34,1.36,.64,1)";
+const frame = (o, y) => ({ opacity: o, transform: `translateY(${RMQ.matches ? 0 : y}px)` });
+function fx(el, from, to, dur, easing, o) {
+  return el.animate([frame(from.o, from.y), frame(to.o, to.y)], Object.assign({ duration: RMQ.matches ? Math.min(dur, 150) : dur, easing: easing || EASE }, o));
+}
+
+// ---- segmented controls: one chip slides under the pressed button (the chip is the container's ::before, driven by CSS variables) ----
+function place(seg) {
+  const b = seg.querySelector("[aria-pressed=true],[aria-selected=true]");
+  if (!b || !seg.offsetWidth) { seg.style.setProperty("--to", "0"); seg._p = false; return; }
+  const first = !seg._p; seg._p = true;
+  if (first) seg.classList.add("nt");
+  seg.style.setProperty("--tx", b.offsetLeft + "px"); seg.style.setProperty("--ty", b.offsetTop + "px");
+  seg.style.setProperty("--tw", b.offsetWidth + "px"); seg.style.setProperty("--th", b.offsetHeight + "px"); seg.style.setProperty("--to", "1");
+  if (first) { void seg.offsetWidth; seg.classList.remove("nt"); }
+}
+const segRO = new ResizeObserver(es => es.forEach(e => place(e.target)));
+let placeQ = 0;
+function queuePlace() { if (!placeQ) placeQ = requestAnimationFrame(() => { placeQ = 0; $$(".seg").forEach(place); }); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(queuePlace);
+
+// ---- thumbnails: the picture fades in over the skeleton; a picture that fails to load leaves the skeleton ----
+function thumbImg(src, extra) {
+  const i = h("img", Object.assign({ src, alt: "" }, extra || {}));
+  i.addEventListener("load", () => i.classList.add("ld"));
+  i.addEventListener("error", () => i.remove());
+  return i;
+}
+
+// ---- theme: Auto follows Windows (prefers-color-scheme), Light / Dark are fixed; the page applies it at once, Rust keeps it ----
+const MQL = matchMedia("(prefers-color-scheme: light)");
+function applyTheme() {
+  const t = (S.cfg && S.cfg.theme) || "Auto", light = t === "Light" || (t === "Auto" && MQL.matches);
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+  $$("#theme button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === t)));
+}
+MQL.addEventListener("change", () => { if (S.cfg) applyTheme(); });
+function setTheme(v) {
+  const go = () => { S.cfg.theme = v; applyTheme(); queuePlace(); };
+  if (document.startViewTransition && !RMQ.matches) document.startViewTransition(go); else go();
+  setCfg(["theme"], v);
+}
+
 // ---- static text ----
 function applyStatic() {
   const ar = isAr();
@@ -46,6 +91,7 @@ function applyStatic() {
   $$("[data-ph]").forEach(e => { e.placeholder = L(e.dataset.ph); });
   $$("[data-ial]").forEach(e => { e.setAttribute("aria-label", L(e.dataset.ial)); });
   $$("#lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S.cfg.lang));
+  applyTheme();
   $("#pilltxt").textContent = L(S.running ? "pill_run" : "pill_off");
   $("#pill").classList.toggle("off", !S.running);
   $("#ver").textContent = "v" + S.version;
@@ -123,7 +169,7 @@ function renderGrid() {
   if (sig === gridSig) return;
   gridSig = sig;
   const cards = list.map(f => {
-    const th = h("div", { class: "th" }, S.thumbs[f.path] ? h("img", { src: S.thumbs[f.path], alt: "" }) : ic(f.kind === "video" ? "play" : "img", ""),
+    const th = h("div", { class: "th" }, S.thumbs[f.path] ? thumbImg(S.thumbs[f.path]) : ic(f.kind === "video" ? "play" : "img", ""),
       h("span", { class: "badge-ok" }, ic("check", "")), S.picked.has(f.path) ? h("span", { class: "badge-sel" }, ic("check", "")) : null,
       f.kind === "video" ? h("span", { class: "badge-v" }, ic("play-fill", ""), extOf(f.name)) : null);
     return h("button", { type: "button", class: "item" + (S.picked.has(f.path) ? " sel" : ""), "data-path": f.path, "aria-pressed": String(same(f.path, cur)), title: f.name, onclick: e => clickItem(e, f, list) },
@@ -276,7 +322,7 @@ function renderHero() {
   $("#nowname").textContent = f ? f.split(/[\\/]/).pop() : L("now_none");
   $("#nowname").classList.toggle("ltr", !!f);
   const thumb = f && S.thumbs[f];
-  $("#herothumb").replaceChildren(thumb ? h("img", { src: thumb, alt: "" }) : ic(file && file.kind === "video" ? "play" : "img", ""));
+  $("#herothumb").replaceChildren(thumb ? thumbImg(thumb) : ic(file && file.kind === "video" ? "play" : "img", ""));
   if (f && !thumb && !S.asked.has(f)) { S.asked.add(f); send({ cmd: "thumb", path: f }); }
   $("#nowchips").replaceChildren(...(f ? [
     h("span", { class: "chip" + (cfg.paused ? "" : " live") }, cfg.paused ? L("paused") : L("playing")),
@@ -290,7 +336,7 @@ function onlineCard(source, it) {
   const key = source + ":" + it.id, st = S.used[key] || {};
   const credit = [it.small ? L("small_pic") : "", licText(it.licence), it.credit].filter(Boolean).join(" · ");
   const card = h("div", { class: "item biz", "data-key": key },
-    h("div", { class: "th" }, h("img", { src: it.thumb, alt: it.title || "", loading: "lazy", referrerpolicy: "no-referrer" })),
+    h("div", { class: "th" }, thumbImg(it.thumb, { alt: it.title || "", loading: "lazy", referrerpolicy: "no-referrer" })),
     h("div", { class: "cap" }, h("span", { dir: "auto" }, it.title || it.id), h("span", { class: "ltr mono" }, it.res || "")),
     credit ? h("div", { class: "credit", dir: "auto", title: credit }, credit) : null,
     h("div", { class: "acts" },
@@ -322,7 +368,7 @@ function renderOnline() {
   $("#nasanote").textContent = [hidden ? L("nasa_hidden", { n: hidden }) : "", na.state === "ok" && !na.items.some(i => i.pd) ? L("nasa_try_lib") : ""].filter(Boolean).join(" ");
   $("#nasagrid").replaceChildren(...shown.map(i => onlineCard("nasa", i)));
   stateBox($("#nasastate"), shown.length || (hidden && na.state === "ok") ? "" : na.state === "ok" ? "empty" : na.state === "idle" ? "" : na.state, () => loadNasa(), na.err);
-  renderOpen();
+  renderOpen(); queuePlace();
 }
 // ---- Wikimedia Commons, NASA Image Library, Cleveland Museum of Art: one search box, one source switch ----
 const OPEN = ["wikimedia", "nasalib", "cleveland"];
@@ -350,7 +396,7 @@ function loadWh() {
 // ---- Wallpaper Engine: the owner's own subscribed videos, listed read-only and used in place ----
 function weCard(it) {
   const src = it.preview || it.path, cur = currentFile() || "", on = same(it.path, cur);
-  const th = h("div", { class: "th" }, S.thumbs[src] ? h("img", { src: S.thumbs[src], alt: "" }) : ic("play", ""), h("span", { class: "badge-ok" }, ic("check", "")));
+  const th = h("div", { class: "th" }, S.thumbs[src] ? thumbImg(S.thumbs[src]) : ic("play", ""), h("span", { class: "badge-ok" }, ic("check", "")));
   const card = h("div", { class: "item biz", "data-path": src, "aria-pressed": String(on) }, th,
     h("div", { class: "cap", title: it.title }, h("span", {}, it.title)),
     h("div", { class: "acts" },
@@ -386,7 +432,7 @@ function renderLinks() {
 function render() {
   if (!S.cfg) return;
   if (!S.screens.some(s => s.id === S.sel)) S.sel = (S.screens[0] || {}).id;
-  applyStatic(); renderSections(); renderScreens(); renderLibBar(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks();
+  applyStatic(); renderSections(); renderScreens(); renderLibBar(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks(); queuePlace();
 }
 
 // ---- messages from Rust ----
@@ -400,7 +446,7 @@ window.njw = {
         $("#libmsg").textContent = S.libmsg; $("#libmsg").classList.toggle("err", !m.ok);
         clearTimeout(S.libmsgT); S.libmsgT = setTimeout(() => { S.libmsg = ""; $("#libmsg").textContent = ""; }, 8000); break;
       }
-      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => { const t = c.querySelector(".th"); t.querySelectorAll("svg.i:not(.sm)").forEach(x => { if (x.parentNode === t) x.remove(); }); t.prepend(h("img", { src: m.url, alt: "" })); }); renderHero(); } break;
+      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => { const t = c.querySelector(".th"); t.querySelectorAll("svg.i:not(.sm)").forEach(x => { if (x.parentNode === t) x.remove(); }); t.prepend(thumbImg(m.url)); }); renderHero(); } break;
       case "update": S.upd = { code: m.code, text: m.text }; renderUpdate(); break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else Object.assign(S.wh, { state: "err", err: m.error }); renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else Object.assign(S.nasa, { state: "err", err: m.error }); renderOnline(); break;
@@ -421,7 +467,28 @@ $("#lang").addEventListener("click", e => {
   const order = ["Auto", "En", "Ar"];
   setCfg(["lang"], compact() ? order[(order.indexOf(S.cfg.lang) + 1) % order.length] : b.dataset.v);
 });
-function openSection(sec) { S.sec = sec; render(); if (sec === "online") onlineOpened(); $("#main").scrollTop = 0; }
+let navTok = 0, navAnims = [], navPending = false;
+$("#theme").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const order = ["Auto", "Light", "Dark"];
+  setTheme(compact() ? order[(order.indexOf(S.cfg.theme || "Auto") + 1) % order.length] : b.dataset.v);
+});
+function openSection(sec) {
+  if (sec === S.sec && !navPending) return;
+  navAnims.forEach(a => a.cancel()); navAnims = [];
+  const tok = ++navTok, dir = Math.sign(SECS.indexOf(sec) - SECS.indexOf(S.sec)) || 1, old = $("#s-" + S.sec), head = $("#head .head-row > div");
+  $$("#sections button").forEach(b => { b.setAttribute("aria-selected", String(b.dataset.sec === sec)); b.tabIndex = b.dataset.sec === sec ? 0 : -1; });
+  const out = [old, head].map(e => fx(e, { o: 1, y: 0 }, { o: 0, y: -6 * dir }, 90, "ease-in", { fill: "forwards" }));
+  navAnims = out; navPending = true;
+  Promise.all(out.map(a => a.finished)).then(() => {
+    if (tok !== navTok) return;
+    navPending = false;
+    out.forEach(a => a.cancel());
+    S.sec = sec; render(); if (sec === "online") onlineOpened();
+    $("#main").scrollTo({ top: 0, behavior: "instant" });
+    navAnims = [fx($("#s-" + sec), { o: 0, y: 10 * dir }, { o: 1, y: 0 }, 260, EASE), fx(head, { o: 0, y: 6 * dir }, { o: 1, y: 0 }, 260, EASE)];
+  }, () => {});
+}
 $("#sections").addEventListener("click", e => { const b = e.target.closest("[data-sec]"); if (b) openSection(b.dataset.sec); });
 // rail keys: Up / Down move and select, Home / End jump
 $("#sections").addEventListener("keydown", e => {
@@ -500,4 +567,49 @@ document.addEventListener("keydown", e => {
 ["dragenter", "dragover"].forEach(t => document.addEventListener(t, () => document.body.classList.add("dragover")));
 ["dragleave", "drop"].forEach(t => document.addEventListener(t, () => document.body.classList.remove("dragover")));
 
+// ---- logo intro: once per window open, skippable; state loading (below) never waits for it ----
+let intro = null;
+function endIntro(fast) {
+  if (!intro) return;
+  const root = document.documentElement, { anims } = intro; intro = null;
+  anims.forEach(a => a.cancel());
+  root.classList.remove("intro-on", "rm");
+  if (fast) $(".app").animate({ opacity: [0, 1] }, { duration: 150, easing: "ease-out" });
+}
+function startIntro(paused) {
+  const root = document.documentElement, app = $(".app");
+  if (intro) endIntro(false);
+  if (RMQ.matches) { root.classList.add("rm"); root.classList.add("intro-on"); app.animate({ opacity: [0, 1] }, { duration: 150, easing: "ease-out" }).finished.finally(() => root.classList.remove("intro-on", "rm")); return; }
+  root.classList.remove("rm"); root.classList.add("intro-on");
+  const g = id => document.getElementById(id), anims = [];
+  const add = (el, kf, o) => { const a = el.animate(kf, Object.assign({ fill: "both", easing: EASE }, o)); anims.push(a); return a; };
+  const drop = (id, delay) => add(g(id), [{ opacity: 0, transform: "translateY(-70px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 300, delay, easing: POP });
+  add(g("il-body"), [{ opacity: 0, transform: "scale(.88)" }, { opacity: 1, transform: "scale(1)" }], { duration: 280 });
+  drop("il-t1", 120); drop("il-t2", 210); drop("il-t3", 300);
+  add(g("il-sun"), [{ opacity: 0, transform: "translateY(230px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 300, delay: 200 });
+  add(g("il-ring"), [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)" }], { duration: 300, delay: 260 });
+  add(g("il-glow"), [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "scale(1)" }], { duration: 300, delay: 300 });
+  add(g("il-glow"), [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 640, fill: "forwards" });
+  for (const [id, delay] of [["il-rip1", 420], ["il-rip2", 520]]) add(g(id), [{ opacity: .9, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.75)" }], { duration: 300, delay, fill: "forwards" });
+  // the logo glides onto the rail's logo (shared element), the backdrop clears and the UI rises in
+  const logo = g("intro-logo"), a = logo.getBoundingClientRect(), t = $(".brand svg").getBoundingClientRect();
+  const dx = t.left + t.width / 2 - (a.left + a.width / 2), dy = t.top + t.height / 2 - (a.top + a.height / 2), sc = t.width / a.width;
+  const glide = add(logo, [{ transform: "translate(0,0) scale(1)" }, { transform: `translate(${dx}px,${dy}px) scale(${sc})` }], { duration: 300, delay: 700, fill: "forwards" });
+  add(g("intro-bg"), [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 700, fill: "forwards" });
+  add(app, [frame(0, 8), frame(1, 0)], { duration: 280, delay: 760 });
+  intro = { anims };
+  if (paused) anims.forEach(x => x.pause()); else glide.finished.then(() => { if (intro && intro.anims === anims) endIntro(false); }, () => {});
+}
+// any click or key skips it; Esc / keys must not reach the window while it plays
+const skipIntro = e => {
+  if (!intro) return;
+  if (e.type === "keydown" && ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); endIntro(true);
+};
+addEventListener("pointerdown", skipIntro, true); addEventListener("keydown", skipIntro, true);
+// dev / test: replay paused, then seek to a time (ms) to take a deterministic frame
+window.njw.introPlay = startIntro;
+window.njw.introSeek = ms => { if (intro) intro.anims.forEach(x => { x.pause(); x.currentTime = ms; }); };
+$$(".seg").forEach(x => segRO.observe(x));
+startIntro();
 send({ cmd: "get" });
