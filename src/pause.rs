@@ -62,13 +62,14 @@ impl Probe {
 
     /// shortcut: "covered" only looks at the foreground window (maximised); a stack of
     /// smaller windows that together cover the screen is not detected. Upgrade if it matters.
-    pub fn run(&mut self, mons: &[Monitor], locked: bool, cfg: &Config) -> SysState {
+    /// `listen`: read other apps' sound (only worth it when the answer can change what anything does).
+    pub fn run(&mut self, mons: &[Monitor], locked: bool, cfg: &Config, listen: bool) -> SysState {
         let mut s = SysState { locked, ..Default::default() };
         unsafe {
             let mut ps = SYSTEM_POWER_STATUS::default();
             if GetSystemPowerStatus(&mut ps).is_ok() { s.on_battery = ps.ACLineStatus == 0; s.saver = ps.SystemStatusFlag == 1; }
             s.remote = GetSystemMetrics(SM_REMOTESESSION) != 0;
-            if cfg.auto_pause.audio != Act::Keep { s.audio = self.audio_elsewhere(&cfg.audio.ignore); }
+            if listen { s.audio = self.audio_elsewhere(&cfg.audio.ignore); }
             let fg = GetForegroundWindow();
             if !(fg.0.is_null() || is_desktop(fg) || is_own(fg)) {
                 if let Some(mon) = mons.iter().find(|m| monitor_id(MonitorFromWindow(fg, MONITOR_DEFAULTTONULL)).as_deref() == Some(m.id.as_str())) {

@@ -150,7 +150,10 @@ impl App {
 
     fn probe_pause(&mut self) {
         let mons: Vec<Monitor> = self.screens.iter().map(|s| s.mon.clone()).collect();
-        let st = self.probe.run(&mons, self.locked, &self.cfg);
+        // another app's sound matters when the rule pauses, or when a video that is audible could be muted by it
+        let rule = self.cfg.auto_pause.audio;
+        let audible = self.screens.iter().any(|s| matches!(s.content, Some(Content::Video(_))) && self.cfg.volume_for(&s.mon.id) > 0.0);
+        let st = self.probe.run(&mons, self.locked, &self.cfg, rule >= Act::Pause || (rule == Act::Mute && audible));
         for s in &mut self.screens {
             let (act, why) = pause::decide(&s.mon.id, &st, &self.cfg);
             let p = act >= Act::Pause;
