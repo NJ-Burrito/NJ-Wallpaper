@@ -83,6 +83,24 @@ pub fn log(msg: &str) {
 
 fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m| m.modified()).ok() }
 
+/// Dev measurement (`NJW_FRAMESTATS=1`): logs the spread of the moving pet's frame intervals every 300 frames.
+fn frame_stats() {
+    use std::cell::RefCell;
+    thread_local!(static T: RefCell<(Option<Instant>, Vec<f32>)> = RefCell::new((None, Vec::new())));
+    if std::env::var_os("NJW_FRAMESTATS").is_none() { return; }
+    T.with(|t| {
+        let (last, v) = &mut *t.borrow_mut();
+        let now = Instant::now();
+        if let Some(l) = last.replace(now) { v.push((now - l).as_secs_f32() * 1000.0); }
+        if v.len() >= 300 {
+            v.sort_by(f32::total_cmp);
+            let q = |p: f32| v[((v.len() - 1) as f32 * p) as usize];
+            log(&format!("pet frames ms: p5 {:.1} p50 {:.1} p95 {:.1} max {:.1}", q(0.05), q(0.5), q(0.95), v[v.len() - 1]));
+            v.clear();
+        }
+    });
+}
+
 /// Same files and fits on every screen (a screen's sound settings are not a visual change).
 fn same_looks(a: &Config, b: &Config) -> bool {
     a.screens.len() == b.screens.len()
@@ -204,17 +222,35 @@ impl App {
         self.screens.iter().any(|s| !s.paused && matches!(s.content, Some(Content::Video(_))))
     }
 
-    fn draw_frame(&mut self) {
-        let scale = self.cfg.quality.scale();
+    /// Present interval in refreshes: animation is paced by the display, never by a coarse timer
+    /// (a 15.6 ms timer gave 31/47 ms frames at 30 fps: the pet juddered and looked doubled).
+    fn sync(&self) -> u32 { if self.cfg.quality.fps() >= 60 { 1 } else { 2 } }
+
+    /// The primary screen plays a video: the pet is stepped and drawn on the video's frames (one clock).
+    fn pet_on_video(&self) -> bool {
+        self.pet_screen().is_some_and(|i| !self.screens[i].paused && matches!(self.screens[i].content, Some(Content::Video(_))))
+    }
+
+    /// True when at least one frame was presented (and so waited for the display).
+    fn draw_frame(&mut self) -> bool {
+        let (scale, sync, ar) = (self.cfg.quality.scale(), self.sync(), self.ar);
+        let mut shown = false;
         for s in &mut self.screens {
             if s.paused { continue; }
             if let Some(Content::Video(v)) = &mut s.content {
                 if v.tick(&self.gfx, &s.surface, &s.fit) {
-                    if let (true, Some(host), Ok(bb)) = (s.mon.primary, &self.pet, s.surface.backbuffer()) { host.draw(&bb, &view(s, scale), self.ar); }
-                    let _ = s.surface.present(0);
+                    if let (true, Some(host), Ok(bb)) = (s.mon.primary, &mut self.pet, s.surface.backbuffer()) {
+                        let vw = view(s, scale);
+                        host.step(&vw, &self.cfg.pet, ar, pause::desktop_in_front());
+                        host.draw(&bb, &vw, ar);
+                    }
+                    // only the first screen waits for the refresh; the others present in the same interval
+                    let _ = s.surface.present(if shown { 0 } else { sync });
+                    shown = true;
                 }
             }
         }
+        shown
     }
 
     fn pet_screen(&self) -> Option<usize> { self.screens.iter().position(|s| s.mon.primary) }
@@ -223,8 +259,10 @@ impl App {
         self.pet.is_some() && self.pet_screen().is_some_and(|i| !self.screens[i].paused)
     }
 
-    /// Step the frog; on a still, repaint the still and the frog (a video draws it on its own frames).
+    /// On a still: step the pet, repaint the still and the pet. A moving pet presents on the display's
+    /// refresh (Duration::ZERO: the present itself waits); a calm one repaints at 10 fps to save power.
     fn pet_tick(&mut self) -> Duration {
+        let sync = self.sync();
         let (Some(i), Some(host)) = (self.pet_screen(), &mut self.pet) else { return Duration::from_secs(1) };
         let s = &self.screens[i];
         let v = view(s, self.cfg.quality.scale());
@@ -232,12 +270,10 @@ impl App {
         if let Some(c) = &s.cache {
             if s.surface.restore(&self.gfx, c).is_ok() {
                 if let Ok(bb) = s.surface.backbuffer() { host.draw(&bb, &v, self.ar); }
-                let _ = s.surface.present(0);
+                if s.surface.present(if calm { 0 } else { sync }).is_ok() && !calm { frame_stats(); return Duration::ZERO; }
             }
         }
-        let video = matches!(s.content, Some(Content::Video(_)));
-        let fps = if calm && !video { 10 } else { self.cfg.quality.fps() };
-        Duration::from_micros(1_000_000 / fps as u64)
+        Duration::from_millis(100)
     }
 
     fn on_tray_menu(&mut self) {
@@ -377,12 +413,11 @@ pub fn run() -> Result<()> {
                 if desktop::needs_reattach(app.parent) { log("desktop parent gone: re-attaching"); app.rebuild(); }
             }
             if app.animating() && now >= next_frame {
-                app.draw_frame();
-                let step = Duration::from_micros(1_000_000 / app.cfg.quality.fps() as u64);
-                next_frame += step;
-                if next_frame < now { next_frame = now + step; }
+                // a presented frame already waited for the display; without one (no new video frame yet)
+                // wait a short while on the timer instead of spinning
+                next_frame = if app.draw_frame() { Instant::now() } else { now + Duration::from_millis(4) };
             }
-            if app.pet_active() && now >= app.next_pet {
+            if app.pet_active() && !app.pet_on_video() && now >= app.next_pet {
                 let step = app.pet_tick();
                 app.next_pet = now + step;
             }

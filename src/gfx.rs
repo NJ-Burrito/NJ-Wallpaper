@@ -28,6 +28,8 @@ impl Gfx {
         unsafe {
             let mt: ID3D11Multithread = device.cast()?;
             let _ = mt.SetMultithreadProtected(true);
+            // one queued frame: Present(n) then waits for the screen's refresh, which paces animation evenly
+            let _ = device.cast::<IDXGIDevice1>()?.SetMaximumFrameLatency(1);
             let factory: IDXGIFactory2 = device.cast::<IDXGIDevice>()?.GetAdapter()?.GetParent()?;
             let dxgi_manager = if is_hw {
                 let mut token = 0u32;
