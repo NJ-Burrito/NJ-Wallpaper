@@ -1,0 +1,121 @@
+/* NJ-Wallpaper settings window: design tokens ("Dusk Horizon").
+   Drop-in for src/settings/ui/style.css :root. Dark is the default; light follows the system or [data-theme].
+   Fonts are NEVER bundled: Thmanyah Sans is read from the user's installed fonts, Segoe UI is the fallback.
+   Contrast (WCAG, measured): --text on --surface 13.7:1 dark / 16.9:1 light, --mute 7.2 / 6.5, --faint 5.7 / 5.3, --on-acc on --acc 7.4:1. */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces: teal-ink, three steps, never pure black */
+  --bg:        #08161C;   /* window canvas, behind the rail */
+  --rail:      #0B1D24;   /* side rail */
+  --surface:   #0F2630;   /* cards */
+  --raise:     #143340;   /* hover, inputs, thumbnails */
+  --sunk:      #07131A;   /* wells: thumbnail frame, tracks */
+  --line:      rgba(190, 225, 230, .10);
+  --line2:     rgba(190, 225, 230, .22);
+
+  /* text */
+  --text:      #E8F2F3;
+  --mute:      #9CB4B8;
+  --faint:     #86A0A5;   /* captions only, never a control label */
+
+  /* accent: one coral sun carries the whole system */
+  --acc:       #FF7A5C;
+  --acc-hover: #FF8E74;
+  --acc-press: #E86446;
+  --acc-text:  #FF8E74;   /* accent as text or icon on a surface */
+  --acc-wash:  rgba(255, 122, 92, .14);
+  --on-acc:    #1D0C08;
+
+  /* status */
+  --live:      #5ED6B8;   /* running / ok: mint */
+  --warn:      #F2B84B;
+  --danger:    #F0627A;   /* rose-red, kept away from the coral accent */
+  --danger-wash: rgba(240, 98, 122, .14);
+
+  --shadow-1:  0 1px 0 rgba(255,255,255,.04) inset, 0 1px 2px rgba(0,0,0,.35);
+  --shadow-2:  0 8px 24px rgba(0,0,0,.35);
+  --focus:     0 0 0 2px var(--bg), 0 0 0 4px var(--acc);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:        #E9F0EE;
+  --rail:      #F4F8F6;
+  --surface:   #FBFDFC;
+  --raise:     #EEF4F2;
+  --sunk:      #DDE8E5;
+  --line:      rgba(8, 22, 28, .11);
+  --line2:     rgba(8, 22, 28, .24);
+  --text:      #0B1D24;
+  --mute:      #46606A;
+  --faint:     #566E77;
+  --acc:       #FF7A5C;
+  --acc-hover: #FF6A48;
+  --acc-press: #E85A3C;
+  --acc-text:  #B63A22;
+  --acc-wash:  rgba(255, 122, 92, .16);
+  --on-acc:    #1D0C08;
+  --live:      #0B7A60;
+  --warn:      #946200;
+  --danger:    #B8243F;
+  --danger-wash: rgba(184, 36, 63, .10);
+  --shadow-1:  0 1px 2px rgba(8,22,28,.08);
+  --shadow-2:  0 8px 24px rgba(8,22,28,.14);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg:#E9F0EE; --rail:#F4F8F6; --surface:#FBFDFC; --raise:#EEF4F2; --sunk:#DDE8E5;
+    --line:rgba(8,22,28,.11); --line2:rgba(8,22,28,.24);
+    --text:#0B1D24; --mute:#46606A; --faint:#566E77;
+    --acc-hover:#FF6A48; --acc-press:#E85A3C; --acc-text:#B63A22; --acc-wash:rgba(255,122,92,.16);
+    --live:#0B7A60; --warn:#946200; --danger:#B8243F; --danger-wash:rgba(184,36,63,.10);
+    --shadow-1:0 1px 2px rgba(8,22,28,.08); --shadow-2:0 8px 24px rgba(8,22,28,.14);
+  }
+}
+
+:root {
+  /* type: Thmanyah Sans for the UI (installed per user, never bundled); Segoe UI is the Windows fallback.
+     Arabic needs no second face: Thmanyah Sans carries both scripts. */
+  --font: "Thmanyah Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;   /* paths, sizes, version only */
+
+  /* type scale (px), 1.2 ratio, -2 rule already applied to the old 15/14/12 steps */
+  --fs-xs: 11px;   /* captions, version */
+  --fs-sm: 12.5px; /* helper lines, chips */
+  --fs-md: 14px;   /* body, buttons, labels */
+  --fs-lg: 16px;   /* card titles */
+  --fs-xl: 20px;   /* page title */
+  --fs-2xl: 26px;  /* About hero only */
+  --lh: 1.5;
+  --lh-ar: 1.7;    /* Arabic needs more air for its marks */
+
+  /* spacing: 4 px base */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px;
+  --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
+
+  /* shape: one family radius, 10 px; family tiles use 22.7 % */
+  --r-sm: 8px;    /* chips, inputs, small buttons */
+  --r-md: 12px;   /* buttons, thumbnails */
+  --r-lg: 16px;   /* cards */
+  --r-pill: 999px;
+
+  /* layout */
+  --rail-w: 208px;
+  --rail-w-compact: 64px;
+  --pane-pad: 24px;
+  --hit: 44px;    /* L14: every target at least 44 x 44 CSS px, by padding, not by looking big */
+
+  /* motion (nj-ui-motion-laws): fast, eased, never linear; nothing over 300 ms */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --t-quick: 120ms;   /* hover, press */
+  --t-fast:  180ms;   /* selection, toggle */
+  --t-pane:  240ms;   /* content pane change: fade + 8 px rise */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-quick: 0ms; --t-fast: 0ms; --t-pane: 0ms; }
+}

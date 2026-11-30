@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NJ-Wallpaper settings: design mock (static)</title>
+<!-- Static mock of the redesigned settings window. Not shipped code: it fixes the look, the tokens and the layout.
+     URL switches: ?lang=en|ar  &theme=dark|light  &tab=library|online|playback|pet|about|states  &bare=1 (no mock chrome)
+     Fonts: Thmanyah Sans if installed on the PC, else Segoe UI. No font file is bundled or linked. -->
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:var(--fs-md)/var(--lh) var(--font);-webkit-font-smoothing:antialiased}
+[dir=rtl] body{line-height:var(--lh-ar)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+bdi,.ltr{unicode-bidi:isolate;direction:ltr}
+.mono{font-family:var(--font-mono);font-size:var(--fs-sm)}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+svg.i.sm{width:16px;height:16px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+
+/* ---------- window frame: the layout that keeps the footer pinned ----------
+   .app is fixed to the viewport (not "height:100%" of a body that may measure 0 before first layout).
+   .stage is a 3-row grid: header (auto) / pane (1fr, the ONLY scroller) / footer (auto). */
+.app{position:fixed;inset:0;display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr)}
+.rail{display:flex;flex-direction:column;gap:var(--s-1);min-height:0;background:var(--rail);border-inline-end:1px solid var(--line);padding:var(--s-4) var(--s-3)}
+.stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+.pane{min-height:0;overflow-y:auto;padding:var(--s-5) var(--pane-pad) var(--s-6);scrollbar-color:var(--line2) transparent;scrollbar-width:thin}
+
+/* ---------- rail ---------- */
+.brand{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-1) var(--s-2) var(--s-4)}
+.brand svg{width:36px;height:36px;flex:none}
+.brand b{display:block;font-size:var(--fs-lg);font-weight:700;line-height:1.2}
+.brand small{display:block;color:var(--faint);font-size:var(--fs-xs);margin-top:2px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{position:relative;display:flex;align-items:center;gap:var(--s-3);min-height:var(--hit);padding:0 var(--s-3);border:0;border-radius:var(--r-md);background:none;color:var(--mute);text-align:start;transition:background var(--t-quick) var(--ease),color var(--t-quick) var(--ease)}
+.nav button:hover,.nav button.is-hover{background:var(--raise);color:var(--text)}
+.nav button:active{background:var(--sunk)}
+.nav button[aria-selected=true]{background:var(--acc-wash);color:var(--text);font-weight:600}
+.nav button[aria-selected=true] svg{color:var(--acc-text)}
+.nav button[aria-selected=true]::before{content:"";position:absolute;inset-inline-start:-12px;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--acc)}
+[dir=rtl] .nav button[aria-selected=true]::before{border-radius:3px 0 0 3px}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:var(--s-3);padding-top:var(--s-4)}
+.rail-foot .seg{display:flex}
+.rail-foot .seg button{flex:1 1 0;padding:0 var(--s-1);min-width:0}
+.rail-foot .ver{color:var(--faint);font-size:var(--fs-xs);padding:0 var(--s-2)}
+
+/* ---------- header ---------- */
+.head{padding:var(--s-5) var(--pane-pad) 0;border-bottom:1px solid transparent}
+.head.has-tools{border-bottom-color:var(--line)}
+.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s-4)}
+h1{margin:0;font-size:var(--fs-xl);font-weight:700;line-height:1.25}
+.head p{margin:2px 0 0;color:var(--mute);font-size:var(--fs-sm)}
+.status{display:inline-flex;align-items:center;gap:var(--s-2);color:var(--mute);font-size:var(--fs-sm);white-space:nowrap;padding-top:4px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px color-mix(in srgb,var(--live) 22%,transparent)}
+.tools[hidden]{display:none}
+.tools{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-4) 0 var(--s-3);flex-wrap:wrap}
+
+/* ---------- controls ---------- */
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:var(--s-2);min-height:36px;padding:0 var(--s-4);border:1px solid var(--line2);border-radius:var(--r-md);background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);transition:background var(--t-quick) var(--ease),border-color var(--t-quick) var(--ease),transform var(--t-quick) var(--ease)}
+.btn::after{content:"";position:absolute;inset:-4px}               /* 44 px hit area, L14 */
+.btn:hover,.btn.is-hover{background:var(--raise);border-color:var(--mute)}
+.btn:active,.btn.is-press{background:var(--sunk);transform:scale(.97)}
+.btn.pri{background:var(--acc);border-color:transparent;color:var(--on-acc);font-weight:700}
+.btn.pri:hover,.btn.pri.is-hover{background:var(--acc-hover)}
+.btn.pri:active,.btn.pri.is-press{background:var(--acc-press)}
+.btn.ghost{background:none;border-color:transparent;box-shadow:none;color:var(--mute)}
+.btn.ghost:hover,.btn.ghost.is-hover{background:var(--raise);color:var(--text)}
+.btn.danger{background:none;border-color:transparent;box-shadow:none;color:var(--danger)}
+.btn.danger:hover,.btn.danger.is-hover{background:var(--danger-wash)}
+.btn:disabled,.btn.is-disabled{opacity:.45;cursor:default;transform:none;pointer-events:none}
+:focus-visible,.is-focus{outline:none;box-shadow:var(--focus)!important}
+
+.seg{display:inline-flex;padding:3px;gap:2px;border-radius:var(--r-md);background:var(--sunk);border:1px solid var(--line)}
+.seg button{position:relative;border:0;background:none;min-height:30px;padding:0 var(--s-3);border-radius:var(--r-sm);color:var(--mute);white-space:nowrap;transition:background var(--t-quick) var(--ease),color var(--t-quick) var(--ease)}
+.seg button::after{content:"";position:absolute;inset:-7px -1px}
+.seg button:hover,.seg button.is-hover{color:var(--text)}
+.seg button[aria-checked=true],.seg button[aria-selected=true]{background:var(--raise);color:var(--text);font-weight:600;box-shadow:var(--shadow-1),inset 0 -2px 0 var(--acc)}
+.seg small{color:var(--faint);font-size:var(--fs-xs);margin-inline-start:var(--s-2)}
+
+select,.field{min-height:36px;border:1px solid var(--line2);border-radius:var(--r-md);background:var(--raise);padding:0 var(--s-3);color:var(--text)}
+.field{display:flex;align-items:center;gap:var(--s-2);flex:1 1 220px;min-width:0}
+.field input{flex:1;min-width:0;border:0;background:none;outline:none;height:34px}
+.field:focus-within{border-color:var(--acc);box-shadow:var(--focus)}
+.field svg{color:var(--faint)}
+
+/* toggle */
+.tog{display:flex;align-items:flex-start;gap:var(--s-4);padding:var(--s-3) 0;cursor:pointer}
+.tog+.tog{border-top:1px solid var(--line)}
+.tog>span:last-child{flex:1}
+.tog input{position:absolute;opacity:0;pointer-events:none}
+.tog b{display:block;font-weight:600}
+.tog small{display:block;color:var(--mute);font-size:var(--fs-sm)}
+.sw{order:2;flex:none;width:42px;height:24px;margin-top:1px;border-radius:var(--r-pill);background:var(--sunk);border:1px solid var(--line2);position:relative;transition:background var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
+.sw::after{content:"";position:absolute;top:2px;inset-inline-start:2px;width:18px;height:18px;border-radius:50%;background:var(--mute);transition:inset-inline-start var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.tog:hover .sw{border-color:var(--mute)}
+.tog input:checked+.sw{background:var(--acc);border-color:transparent}
+.tog input:checked+.sw::after{inset-inline-start:20px;background:#fff}
+.tog input:focus-visible+.sw,.tog.is-focus .sw{box-shadow:var(--focus)}
+.tog.is-disabled{opacity:.45;pointer-events:none}
+
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s-4) var(--s-5);box-shadow:var(--shadow-1)}
+.card+.card,.card+.sec,.sec+.card{margin-top:var(--s-4)}
+.card h2,.sec-h h2{margin:0;font-size:var(--fs-lg);font-weight:700;line-height:1.3}
+.sub{color:var(--mute);font-size:var(--fs-sm);margin:2px 0 0}
+.row{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}
+.row.sp{justify-content:space-between}
+.sec-h{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s-4);margin:var(--s-6) 0 var(--s-3);flex-wrap:wrap}
+.sec-h:first-child{margin-top:0}
+.path{color:var(--mute);margin-top:2px}
+
+/* now-on hero */
+.hero{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--s-5);align-items:center}
+.hero .th{border-radius:var(--r-md)}
+.hero h2{font-size:var(--fs-lg)}
+.meta{display:flex;gap:var(--s-2);flex-wrap:wrap;margin:var(--s-2) 0 var(--s-4)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:var(--r-pill);background:var(--raise);border:1px solid var(--line);color:var(--mute);font-size:var(--fs-sm)}
+.chip.live{color:var(--live);border-color:color-mix(in srgb,var(--live) 40%,transparent);background:color-mix(in srgb,var(--live) 10%,transparent)}
+
+/* thumbnails */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:var(--s-4)}
+.item{position:relative;padding:0;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:hidden;text-align:start;display:flex;flex-direction:column;box-shadow:var(--shadow-1);transition:transform var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.item:hover,.item.is-hover{transform:translateY(-2px);border-color:var(--mute);background:var(--raise)}
+.item:active{transform:scale(.985)}
+.item[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),var(--shadow-1)}
+.item[aria-pressed=true] .badge-ok{display:grid}
+.th{position:relative;aspect-ratio:16/9;overflow:hidden;background:var(--sunk)}
+.item .th{border-radius:0}
+.scene{position:absolute;inset:0}
+.badge-ok{display:none;position:absolute;top:8px;inset-inline-end:8px;width:24px;height:24px;border-radius:50%;background:var(--acc);color:var(--on-acc);place-items:center}
+.badge-ok svg{width:14px;height:14px;stroke-width:2.5}
+.badge-v{position:absolute;bottom:8px;inset-inline-start:8px;display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 6px;border-radius:var(--r-pill);background:rgba(7,19,26,.72);color:#E8F2F3;font-size:var(--fs-xs);backdrop-filter:blur(6px)}
+.badge-v svg{width:12px;height:12px;fill:currentColor;stroke:none}
+.cap{display:flex;justify-content:space-between;gap:var(--s-2);padding:var(--s-2) var(--s-3);font-size:var(--fs-sm)}
+.cap span:last-child{color:var(--faint)}
+.item.bad .th::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(240,98,122,.14) 8px 16px)}
+.item.bad .cap span:last-child{color:var(--danger)}
+.drop{display:grid;place-items:center;gap:var(--s-1);min-height:100%;padding:var(--s-4);border:1.5px dashed var(--line2);border-radius:var(--r-lg);color:var(--mute);text-align:center;font-size:var(--fs-sm);background:none;transition:border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.drop:hover{border-color:var(--acc);color:var(--text)}
+
+/* scenes: CSS only, no generated imagery */
+.s1{background:radial-gradient(circle at 70% 56%,#FF8F72 0 9%,transparent 9.6%),radial-gradient(ellipse 70% 26% at 25% 100%,#0B3340 0 98%,transparent 100%),radial-gradient(ellipse 80% 22% at 85% 100%,#1B6572 0 98%,transparent 100%),linear-gradient(#1B5C6B,#0A222B 70%,#071820)}
+.s2{background:radial-gradient(ellipse at 30% 110%,#2F6B3A,transparent 60%),linear-gradient(#5E8FB3,#A9C9DA 70%,#E7D9B5)}
+.s3{background:linear-gradient(120deg,#0E0B2E,#3B1B6B 45%,#E0457B 90%)}
+.s4{background:radial-gradient(circle at 20% 30%,#27E0B8,transparent 40%),radial-gradient(circle at 80% 70%,#3F6BFF,transparent 45%),#0B1030}
+.s5{background:linear-gradient(#0B2A22,#1F5B3E 55%,#0A1F18)}
+.s6{background:linear-gradient(#27415E,#4F7BA2 48%,#16293C 52%,#0C1824)}
+
+/* callouts + misc */
+.note{display:flex;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-radius:var(--r-md);background:color-mix(in srgb,var(--warn) 10%,transparent);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);color:var(--text);font-size:var(--fs-sm)}
+.note svg{color:var(--warn);margin-top:1px}
+.links{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--s-3)}
+.link{display:flex;flex-direction:column;gap:2px;padding:var(--s-3) var(--s-4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);text-align:start;transition:border-color var(--t-fast) var(--ease)}
+.link:hover{border-color:var(--acc)}
+.link span{color:var(--mute);font-size:var(--fs-sm)}
+.link em{font-style:normal;color:var(--acc-text);font-size:var(--fs-sm);display:inline-flex;gap:4px;align-items:center;margin-top:4px}
+.fine{color:var(--faint);font-size:var(--fs-xs);margin:var(--s-4) 0 0}
+.hr{height:1px;background:var(--line);margin:var(--s-4) 0}
+
+/* footer: always the last grid row of .stage */
+.foot{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3) var(--pane-pad);border-top:1px solid var(--line);background:var(--rail)}
+
+/* panes: one visible at a time, 240 ms fade + 8 px rise (not on keyboard-driven tab moves) */
+[data-pane][hidden]{display:none}
+[data-pane]{animation:in var(--t-pane) var(--ease)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* about */
+.about{display:flex;align-items:center;gap:var(--s-5)}
+.about svg.logo{width:88px;height:88px;flex:none}
+.about h2{font-size:var(--fs-2xl);line-height:1.15}
+
+/* states sheet */
+.states .cell{display:flex;flex-direction:column;gap:var(--s-2);align-items:flex-start}
+.states .cell>small{color:var(--faint);font-size:var(--fs-xs)}
+.states .grid4{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s-4);align-items:start}
+
+/* compact rail below 820 px: icons only, labels in the tooltip */
+@media (max-width:820px){
+  :root{--rail-w:var(--rail-w-compact)}
+  .nav button span,.brand div,.rail-foot .ver,.rail-foot .seg button:not([aria-checked=true]){display:none}
+  .nav button{justify-content:center;padding:0}
+  .nav button[aria-selected=true]::before{inset-inline-start:-12px}
+  .brand{justify-content:center;padding-inline:0}
+  .rail{padding-inline:var(--s-2)}
+  .hero{grid-template-columns:1fr}
+}
+
+/* mock-only chrome (hidden with ?bare=1) */
+.mockbar{position:fixed;z-index:20;inset-block-end:10px;inset-inline-end:14px;display:flex;gap:6px}
+.bare .mockbar{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!-- icon sprite: Lucide-style, 24 grid, 1.75 stroke, hand-placed. No emoji anywhere. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-lib" viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.7"/><path d="M21 15.5l-4.6-4.6L6 20.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.4 9.5h17.2M3.4 14.5h17.2M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.8v14.4a.8.8 0 0 0 1.2.7l11.4-7.2a.8.8 0 0 0 0-1.4L8.7 4.1a.8.8 0 0 0-1.2.7z"/></symbol>
+  <symbol id="i-paw" viewBox="0 0 24 24"><circle cx="5.6" cy="11" r="1.8"/><circle cx="9.4" cy="6" r="1.8"/><circle cx="14.6" cy="6" r="1.8"/><circle cx="18.4" cy="11" r="1.8"/><path d="M12 12.4c-3 0-5.6 2.8-5.6 5 0 1.7 1.4 2.4 3 2.4 1 0 1.7-.4 2.6-.4s1.6.4 2.6.4c1.6 0 3-.7 3-2.4 0-2.2-2.6-5-5.6-5z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2"/><path d="M12 7.7h.01"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.6 0 1.2.3 1.6.8l.9 1.2h7.3A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M6.7 6.6a8 8 0 1 0 10.6 0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v3.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 4 17.5v-9A2.5 2.5 0 0 1 6.5 6H10"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.6L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14 4.6l2-2.1"/><path d="M20 20v-4.5h-4.5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.4 4.3L2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.6 4.3a2 2 0 0 0-3.2 0z"/><path d="M12 9.5v4.2"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15.5l4.5-4.2 4 3.6 3-2.4L21 16"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-play-fill" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 1024 1024">
+    <defs>
+      <linearGradient id="lg-sky" x1="0" y1="0" x2=".55" y2="1"><stop offset="0" stop-color="#1E6A78"/><stop offset=".45" stop-color="#0F3441"/><stop offset="1" stop-color="#071720"/></linearGradient>
+      <linearGradient id="lg-sun" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#FFC4AA"/><stop offset=".45" stop-color="#FF7A5C"/><stop offset="1" stop-color="#E24B36"/></linearGradient>
+      <linearGradient id="lg-far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A8793"/><stop offset="1" stop-color="#0E3E49"/></linearGradient>
+      <linearGradient id="lg-ice" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9CC6CB"/></linearGradient>
+      <clipPath id="lg-c"><rect x="40" y="40" width="944" height="944" rx="214"/></clipPath>
+    </defs>
+    <rect x="40" y="40" width="944" height="944" rx="214" fill="url(#lg-sky)"/>
+    <g clip-path="url(#lg-c)" stroke="none">
+      <circle cx="664" cy="640" r="212" fill="none" stroke="#FF9A80" stroke-opacity=".3" stroke-width="7"/>
+      <circle cx="664" cy="640" r="150" fill="url(#lg-sun)"/>
+      <path d="M40 700C170 612 270 590 380 640C470 682 560 744 690 704C790 672 880 600 984 636V984H40Z" fill="url(#lg-far)"/>
+      <path d="M40 824C200 748 330 756 476 820C620 884 780 888 984 796V984H40Z" fill="#0A2D38"/>
+    </g>
+    <g stroke="none" fill="url(#lg-ice)"><rect x="132" y="132" width="150" height="150" rx="38"/><rect x="132" y="332" width="150" height="150" rx="38"/><rect x="132" y="532" width="150" height="150" rx="38"/></g>
+  </symbol>
+</svg>
+
+<div class="app" id="app">
+  <!-- ============ rail ============ -->
+  <aside class="rail">
+    <div class="brand">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true"><use href="#i-logo"/></svg>
+      <div><b>NJ-Wallpaper</b><small data-t="rail_sub"></small></div>
+    </div>
+    <nav class="nav" role="tablist" aria-orientation="vertical" id="nav">
+      <button role="tab" data-tab="library" data-tip><svg class="i"><use href="#i-lib"/></svg><span data-t="t_library"></span></button>
+      <button role="tab" data-tab="online"><svg class="i"><use href="#i-globe"/></svg><span data-t="t_online"></span></button>
+      <button role="tab" data-tab="playback"><svg class="i"><use href="#i-play"/></svg><span data-t="t_playback"></span></button>
+      <button role="tab" data-tab="pet"><svg class="i"><use href="#i-paw"/></svg><span data-t="t_pet"></span></button>
+      <button role="tab" data-tab="about"><svg class="i"><use href="#i-info"/></svg><span data-t="t_about"></span></button>
+    </nav>
+    <div class="rail-foot">
+      <div class="seg" role="radiogroup" id="lang" aria-label="Language">
+        <button role="radio" data-lang="auto" aria-checked="false" data-t="lang_auto"></button>
+        <button role="radio" data-lang="en" aria-checked="true">English</button>
+        <button role="radio" data-lang="ar" aria-checked="false">العربية</button>
+      </div>
+      <div class="ver mono ltr">v0.1.0</div>
+    </div>
+  </aside>
+
+  <!-- ============ stage: header / scroller / footer ============ -->
+  <div class="stage">
+    <header class="head" id="head">
+      <div class="head-row">
+        <div><h1 id="h-title"></h1><p id="h-sub"></p></div>
+        <span class="status"><i></i><span data-t="running"></span></span>
+      </div>
+      <div class="tools" id="tools" hidden>
+        <div class="seg" role="tablist" id="screens">
+          <button role="tab" aria-selected="true"><span data-t="screen1"></span><small class="mono ltr">1920×1200</small></button>
+          <button role="tab" aria-selected="false"><span data-t="screen2"></span><small class="mono ltr">1920×1080</small></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="pane" id="pane">
+
+      <!-- ---- Library ---- -->
+      <section data-pane="library">
+        <div class="card hero">
+          <div class="th"><div class="scene s1"></div><span class="badge-v"><svg viewBox="0 0 24 24"><use href="#i-play-fill"/></svg>MP4</span></div>
+          <div>
+            <div class="sub" data-t="now_on_s1"></div>
+            <h2 class="ltr" style="margin-top:2px">Rain.mp4</h2>
+            <div class="meta"><span class="chip live">● <span data-t="playing"></span></span><span class="chip ltr mono">1920×1080</span><span class="chip ltr mono">12.4 MB</span></div>
+            <div class="row"><button class="btn"><svg class="i sm"><use href="#i-pause"/></svg><span data-t="pause"></span></button></div>
+          </div>
+        </div>
+
+        <div class="sec-h">
+          <div><h2 data-t="lib_title"></h2><div class="path mono ltr">C:\Users\Nader\Pictures\NJ-Wallpaper</div></div>
+          <div class="row">
+            <button class="btn"><svg class="i sm"><use href="#i-folder"/></svg><span data-t="lib_change"></span></button>
+            <button class="btn pri"><svg class="i sm"><use href="#i-plus"/></svg><span data-t="lib_add"></span></button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <button class="item" aria-pressed="true"><div class="th"><div class="scene s1"></div><span class="badge-ok"><svg class="i"><use href="#i-check"/></svg></span><span class="badge-v"><svg viewBox="0 0 24 24"><use href="#i-play-fill"/></svg>MP4</span></div><div class="cap"><span class="ltr">Rain.mp4</span><span class="ltr">12 MB</span></div></button>
+          <button class="item" aria-pressed="false"><div class="th"><div class="scene s2"></div></div><div class="cap"><span class="ltr">Meadow.jpg</span><span class="ltr">3.1 MB</span></div></button>
+          <button class="item" aria-pressed="false"><div class="th"><div class="scene s3"></div><span class="badge-v"><svg viewBox="0 0 24 24"><use href="#i-play-fill"/></svg>WEBM</span></div><div class="cap"><span class="ltr">Neon.webm</span><span class="ltr">8 MB</span></div></button>
+          <button class="item" aria-pressed="false"><div class="th"><div class="scene s4"></div><span class="badge-v"><svg viewBox="0 0 24 24"><use href="#i-play-fill"/></svg>MP4</span></div><div class="cap"><span class="ltr">Fractal.mp4</span><span class="ltr">21 MB</span></div></button>
+          <button class="item" aria-pressed="false"><div class="th"><div class="scene s5"></div></div><div class="cap"><span class="ltr">Forest.png</span><span class="ltr">5.6 MB</span></div></button>
+          <button class="item bad" aria-pressed="false"><div class="th"><div class="scene s6"></div></div><div class="cap"><span class="ltr">Lake.mkv</span><span data-t="cant_play"></span></div></button>
+          <button class="drop" type="button"><svg class="i"><use href="#i-img"/></svg><span data-t="drop"></span></button>
+        </div>
+      </section>
+
+      <!-- ---- Online ---- -->
+      <section data-pane="online" hidden>
+        <div class="row" style="margin-bottom:var(--s-4)">
+          <div class="seg" role="tablist">
+            <button role="tab" aria-selected="true">Wallhaven</button>
+            <button role="tab" aria-selected="false" data-t="on_nasa"></button>
+            <button role="tab" aria-selected="false" data-t="on_anim"></button>
+            <button role="tab" aria-selected="false">Wallpaper Engine</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:var(--s-2)">
+          <label class="field"><svg class="i sm"><use href="#i-search"/></svg><input type="search" data-ph="wh_search"></label>
+          <button class="btn pri"><span data-t="wh_go"></span></button>
+        </div>
+        <p class="sub" data-t="wh_note" style="margin:var(--s-2) 0 var(--s-4)"></p>
+        <div class="sec-h" style="margin-top:0"><h2 data-t="wh_top"></h2></div>
+        <div class="grid">
+          <button class="item"><div class="th"><div class="scene s3"></div></div><div class="cap"><span class="ltr mono">3840×2160</span><span class="acc" style="color:var(--acc-text)" data-t="use"></span></div></button>
+          <button class="item"><div class="th"><div class="scene s2"></div></div><div class="cap"><span class="ltr mono">2560×1440</span><span style="color:var(--acc-text)" data-t="use"></span></div></button>
+          <button class="item"><div class="th"><div class="scene s6"></div></div><div class="cap"><span class="ltr mono">3840×1600</span><span style="color:var(--acc-text)" data-t="use"></span></div></button>
+          <button class="item"><div class="th"><div class="scene s5"></div></div><div class="cap"><span class="ltr mono">1920×1200</span><span style="color:var(--acc-text)" data-t="use"></span></div></button>
+        </div>
+        <div class="row sp" style="margin-top:var(--s-5)"><button class="btn"><svg class="i sm flip"><use href="#i-play"/></svg><span data-t="prev"></span></button><span class="sub ltr mono">1 / 24</span><button class="btn"><span data-t="next"></span><svg class="i sm"><use href="#i-play"/></svg></button></div>
+        <p class="fine" data-t="wh_legal"></p>
+      </section>
+
+      <!-- ---- Playback ---- -->
+      <section data-pane="playback" hidden>
+        <div class="card">
+          <div class="row sp">
+            <div><h2 data-t="fit"></h2><p class="sub" data-t="fit_d"></p></div>
+            <select aria-label="Fit"><option data-t="fit_Fill"></option><option data-t="fit_Fit"></option><option data-t="fit_Stretch"></option><option data-t="fit_Center"></option></select>
+          </div>
+          <div class="hr"></div>
+          <div class="row sp">
+            <div><h2 data-t="quality"></h2><p class="sub" data-t="q_d"></p></div>
+            <div class="seg" role="radiogroup"><button role="radio" aria-checked="false" data-t="q_Low"></button><button role="radio" aria-checked="true" data-t="q_Balanced"></button><button role="radio" aria-checked="false" data-t="q_High"></button></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2 data-t="ap_title"></h2>
+          <label class="tog"><input type="checkbox" checked><span class="sw"></span><span><b data-t="ap_fullscreen"></b><small data-t="ap_fullscreen_d"></small></span></label>
+          <label class="tog"><input type="checkbox" checked><span class="sw"></span><span><b data-t="ap_covered"></b><small data-t="ap_covered_d"></small></span></label>
+          <label class="tog"><input type="checkbox"><span class="sw"></span><span><b data-t="ap_battery"></b><small data-t="ap_battery_d"></small></span></label>
+        </div>
+        <div class="card">
+          <h2 data-t="startup"></h2>
+          <label class="tog"><input type="checkbox" checked><span class="sw"></span><span><b data-t="autostart"></b><small data-t="autostart_d"></small></span></label>
+        </div>
+        <div class="note" style="margin-top:var(--s-4)"><svg class="i sm"><use href="#i-warn"/></svg><span data-t="soft"></span></div>
+      </section>
+
+      <!-- ---- Desktop pet ---- -->
+      <section data-pane="pet" hidden>
+        <div class="card">
+          <label class="tog"><input type="checkbox" checked><span class="sw"></span><span><b data-t="pet_on"></b><small data-t="pet_on_d"></small></span></label>
+          <div class="tog" style="cursor:default;flex-direction:column;gap:var(--s-3)">
+            <span><b data-t="pet_kind"></b><small data-t="pet_kind_d"></small></span>
+            <div class="seg" role="radiogroup" style="flex-wrap:wrap"><button role="radio" aria-checked="true" data-t="pet_Auto"></button><button role="radio" aria-checked="false" data-t="pet_Frog"></button><button role="radio" aria-checked="false" data-t="pet_Penguin"></button><button role="radio" aria-checked="false" data-t="pet_Lizard"></button><button role="radio" aria-checked="false" data-t="pet_Cricket"></button></div>
+          </div>
+          <label class="tog"><input type="checkbox" checked><span class="sw"></span><span><b data-t="pet_bubbles"></b><small data-t="pet_bubbles_d"></small></span></label>
+          <label class="tog"><input type="checkbox"><span class="sw"></span><span><b data-t="pet_hunt"></b><small data-t="pet_hunt_d"></small></span></label>
+        </div>
+      </section>
+
+      <!-- ---- About + updates ---- -->
+      <section data-pane="about" hidden>
+        <div class="card about">
+          <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true"><use href="#i-logo"/></svg>
+          <div><h2>NJ-Wallpaper</h2><p class="sub" data-t="subtitle"></p><p class="sub mono ltr" style="margin-top:var(--s-2)">v0.1.0 · 2026-11-30</p></div>
+        </div>
+        <div class="card">
+          <div class="row sp">
+            <div><h2 data-t="upd_title"></h2><p class="sub"><span style="color:var(--live)">●</span> <span data-t="upd_ok"></span></p></div>
+            <button class="btn"><svg class="i sm"><use href="#i-refresh"/></svg><span data-t="upd_check"></span></button>
+          </div>
+          <div class="hr"></div>
+          <label class="tog" style="padding-block:0"><input type="checkbox" checked><span class="sw"></span><span><b data-t="upd_auto"></b><small data-t="upd_auto_d"></small></span></label>
+        </div>
+        <div class="sec-h"><h2 data-t="family"></h2></div>
+        <div class="links">
+          <button class="link"><b>NJ-Sort</b><span data-t="f_sort"></span><em><svg class="i sm"><use href="#i-ext"/></svg><span data-t="open"></span></em></button>
+          <button class="link"><b>NJ-Flush</b><span data-t="f_flush"></span><em><svg class="i sm"><use href="#i-ext"/></svg><span data-t="open"></span></em></button>
+          <button class="link"><b>NJ-Kit</b><span data-t="f_kit"></span><em><svg class="i sm"><use href="#i-ext"/></svg><span data-t="open"></span></em></button>
+        </div>
+        <p class="fine" data-t="credit"></p>
+      </section>
+
+      <!-- ---- component states (mock only, #states) ---- -->
+      <section data-pane="states" hidden class="states">
+        <div class="sec-h"><h2>Buttons</h2></div>
+        <div class="grid4">
+          <div class="cell"><button class="btn pri">Primary</button><small>rest</small><button class="btn pri is-hover">Primary</button><small>hover</small><button class="btn pri is-press">Primary</button><small>press</small><button class="btn pri is-focus">Primary</button><small>focus</small><button class="btn pri is-disabled">Primary</button><small>disabled</small></div>
+          <div class="cell"><button class="btn">Secondary</button><small>rest</small><button class="btn is-hover">Secondary</button><small>hover</small><button class="btn is-press">Secondary</button><small>press</small><button class="btn is-focus">Secondary</button><small>focus</small><button class="btn is-disabled">Secondary</button><small>disabled</small></div>
+          <div class="cell"><button class="btn ghost">Ghost</button><small>rest</small><button class="btn ghost is-hover">Ghost</button><small>hover</small><button class="btn ghost is-press">Ghost</button><small>press</small><button class="btn ghost is-focus">Ghost</button><small>focus</small><button class="btn ghost is-disabled">Ghost</button><small>disabled</small></div>
+          <div class="cell"><button class="btn danger">Quit</button><small>rest</small><button class="btn danger is-hover">Quit</button><small>hover</small><button class="btn danger is-press">Quit</button><small>press</small><button class="btn danger is-focus">Quit</button><small>focus</small><button class="btn danger is-disabled">Quit</button><small>disabled</small></div>
+          <div class="cell">
+            <label class="tog" style="padding:0"><input type="checkbox"><span class="sw"></span></label><small>toggle off</small>
+            <label class="tog" style="padding:0"><input type="checkbox" checked><span class="sw"></span></label><small>toggle on</small>
+            <label class="tog is-focus" style="padding:0"><input type="checkbox" checked><span class="sw"></span></label><small>focus</small>
+            <label class="tog is-disabled" style="padding:0"><input type="checkbox"><span class="sw"></span></label><small>disabled</small>
+            <div class="seg"><button aria-checked="true" role="radio">A</button><button role="radio" aria-checked="false" class="is-hover">B</button><button role="radio" aria-checked="false">C</button></div><small>segmented: selected, hover</small>
+          </div>
+        </div>
+        <div class="sec-h"><h2>Thumbnail card</h2></div>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="cell"><button class="item" style="width:100%"><div class="th"><div class="scene s2"></div></div><div class="cap"><span>Rest</span></div></button></div>
+          <div class="cell"><button class="item is-hover" style="width:100%"><div class="th"><div class="scene s2"></div></div><div class="cap"><span>Hover</span></div></button></div>
+          <div class="cell"><button class="item" aria-pressed="true" style="width:100%"><div class="th"><div class="scene s2"></div><span class="badge-ok"><svg class="i"><use href="#i-check"/></svg></span></div><div class="cap"><span>Current</span></div></button></div>
+          <div class="cell"><button class="item bad" style="width:100%"><div class="th"><div class="scene s6"></div></div><div class="cap"><span>Error</span><span>Can't play</span></div></button></div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="foot">
+      <button class="btn danger"><svg class="i sm"><use href="#i-power"/></svg><span data-t="footer_quit"></span></button>
+      <button class="btn"><span data-t="footer_close"></span></button>
+    </footer>
+  </div>
+</div>
+
+<div class="mockbar" role="group" aria-label="Mock controls (not part of the app)">
+  <button class="btn ghost" id="m-theme"><svg class="i sm"><use href="#i-moon"/></svg> theme</button>
+</div>
+
+<script>
+const T = {
+ en:{rail_sub:"Live wallpaper",subtitle:"Light live wallpaper for your desktop",running:"Running in the hidden icons",lang_auto:"Auto",
+  t_library:"Library",t_online:"Online",t_playback:"Playback",t_pet:"Desktop pet",t_about:"About & updates",
+  screen1:"Screen 1",screen2:"Screen 2",now_on_s1:"Now on Screen 1",playing:"Playing",pause:"Pause",
+  lib_title:"Library",lib_change:"Change folder",lib_add:"Add files",drop:"Drop pictures and videos here",cant_play:"Can't play this file",
+  on_nasa:"NASA picture of the day",on_anim:"Animated",wh_search:"Search wallpapers",wh_go:"Search",wh_note:"Pictures at least 1920×1200, safe for work only.",wh_top:"Top wallpapers this month",use:"Use",prev:"Previous",next:"Next",
+  wh_legal:"Pictures come from wallhaven.cc and belong to their owners. For personal use only.",
+  fit:"Fit",fit_d:"How a picture or video fills the screen.",fit_Fill:"Fill",fit_Fit:"Fit inside",fit_Stretch:"Stretch",fit_Center:"Center",
+  quality:"Quality",q_d:"Balanced: smooth video at a low battery cost.",q_Low:"Low",q_Balanced:"Balanced",q_High:"High",
+  ap_title:"Pause automatically",ap_fullscreen:"A full-screen app is open",ap_fullscreen_d:"Pauses while a game or video fills the screen.",
+  ap_covered:"The desktop is covered",ap_covered_d:"Pauses when windows hide the whole desktop.",ap_battery:"On battery",ap_battery_d:"Pauses when the laptop runs on battery.",
+  startup:"Startup",autostart:"Start with Windows",autostart_d:"Starts quietly in the hidden icons when you sign in.",soft:"Software mode: video is limited to Low on this computer.",
+  pet_on:"Show the pet",pet_on_d:"A small animal that walks around your desktop.",pet_kind:"Which animal",pet_kind_d:"Auto picks the animal that fits the season.",
+  pet_Auto:"Auto (by season)",pet_Frog:"Frog",pet_Penguin:"Penguin",pet_Lizard:"Lizard",pet_Cricket:"Cricket",
+  pet_bubbles:"Speech bubbles",pet_bubbles_d:"The pet says something short now and then.",pet_hunt:"Hunts the cursor",pet_hunt_d:"It chases the mouse pointer for fun; nothing on your screen is changed.",
+  upd_title:"Updates",upd_ok:"You are up to date. Checked a minute ago.",upd_check:"Check now",upd_auto:"Check for updates automatically",upd_auto_d:"Once a day, on start. Nothing installs without you.",
+  family:"The NJ family",open:"Open",f_sort:"Keeps desktop icons where you put them.",f_flush:"A tiny memory flusher for the tray.",f_kit:"Skills and tools behind these apps.",credit:"Made by Nader Alzghoul (NJ-Burrito). Wallpapers belong to their authors.",
+  footer_quit:"Quit NJ-Wallpaper",footer_close:"Close (keeps running)",
+  title:{library:"Library",online:"Online",playback:"Playback",pet:"Desktop pet",about:"About & updates",states:"Component states"},
+  sub:{library:"Pick what is behind your icons.",online:"Find a wallpaper on the web, then use it in one click.",playback:"How it plays, and when it stops.",pet:"A small friend on your desktop.",about:"Version, updates and the family.",states:"Mock only: rest, hover, press, focus, disabled."}},
+ ar:{rail_sub:"خلفية حيّة",subtitle:"خلفية حيّة خفيفة لسطح المكتب",running:"تعمل في الأيقونات المخفية",lang_auto:"تلقائي",
+  t_library:"المكتبة",t_online:"من الإنترنت",t_playback:"التشغيل",t_pet:"حيوان سطح المكتب",t_about:"حول والتحديثات",
+  screen1:"الشاشة 1",screen2:"الشاشة 2",now_on_s1:"الآن على الشاشة 1",playing:"قيد التشغيل",pause:"إيقاف مؤقت",
+  lib_title:"مكتبة الخلفيات",lib_change:"تغيير المجلد",lib_add:"إضافة ملفات",drop:"أفلت الصور والفيديوهات هنا",cant_play:"لا يمكن تشغيل هذا الملف",
+  on_nasa:"صورة اليوم من ناسا",on_anim:"خلفيات متحركة",wh_search:"ابحث عن خلفيات",wh_go:"بحث",wh_note:"صور بدقة 1920×1200 فأكثر، ومناسبة للجميع فقط.",wh_top:"الأفضل هذا الشهر",use:"استخدام",prev:"السابق",next:"التالي",
+  wh_legal:"الصور من wallhaven.cc وهي ملك لأصحابها. للاستخدام الشخصي فقط.",
+  fit:"الملاءمة",fit_d:"كيف تملأ الصورة أو الفيديو الشاشة.",fit_Fill:"ملء",fit_Fit:"احتواء",fit_Stretch:"تمديد",fit_Center:"توسيط",
+  quality:"الجودة",q_d:"المتوازنة: فيديو سلس بأقل استهلاك للبطارية.",q_Low:"منخفضة",q_Balanced:"متوازنة",q_High:"عالية",
+  ap_title:"إيقاف تلقائي",ap_fullscreen:"تطبيق بملء الشاشة",ap_fullscreen_d:"تتوقف الخلفية عندما تملأ لعبة أو فيديو الشاشة.",
+  ap_covered:"سطح المكتب مغطّى",ap_covered_d:"تتوقف عندما تحجب النوافذ سطح المكتب بالكامل.",ap_battery:"على البطارية",ap_battery_d:"تتوقف عندما يعمل الحاسوب على البطارية.",
+  startup:"بدء التشغيل",autostart:"التشغيل مع ويندوز",autostart_d:"تبدأ بهدوء في الأيقونات المخفية عند تسجيل الدخول.",soft:"وضع البرمجيات: الفيديو محدود بالجودة المنخفضة على هذا الحاسوب.",
+  pet_on:"إظهار الحيوان",pet_on_d:"حيوان صغير يتجوّل على سطح المكتب.",pet_kind:"أيّ حيوان",pet_kind_d:"الاختيار التلقائي يناسب الفصل الحالي.",
+  pet_Auto:"تلقائي (حسب الفصل)",pet_Frog:"ضفدع",pet_Penguin:"بطريق",pet_Lizard:"سحلية",pet_Cricket:"جدجد",
+  pet_bubbles:"فقاعات الكلام",pet_bubbles_d:"يقول الحيوان جملة قصيرة من حين لآخر.",pet_hunt:"يطارد المؤشر",pet_hunt_d:"يلاحق مؤشر الفأرة للتسلية، ولا يتغيّر شيء على شاشتك.",
+  upd_title:"التحديثات",upd_ok:"أنت على أحدث إصدار. آخر فحص قبل دقيقة.",upd_check:"افحص الآن",upd_auto:"فحص التحديثات تلقائيًا",upd_auto_d:"مرة في اليوم عند التشغيل. لا يُثبَّت شيء دون موافقتك.",
+  family:"عائلة NJ",open:"فتح",f_sort:"يُبقي أيقونات سطح المكتب حيث وضعتها.",f_flush:"منظّف ذاكرة صغير في الأيقونات المخفية.",f_kit:"المهارات والأدوات خلف هذه التطبيقات.",credit:"من تطوير نادر الزغول (NJ-Burrito). الخلفيات ملك لأصحابها.",
+  footer_quit:"إنهاء NJ-Wallpaper",footer_close:"إغلاق (تبقى تعمل)",
+  title:{library:"المكتبة",online:"من الإنترنت",playback:"التشغيل",pet:"حيوان سطح المكتب",about:"حول والتحديثات",states:"حالات المكوّنات"},
+  sub:{library:"اختر ما يظهر خلف أيقوناتك.",online:"ابحث عن خلفية على الإنترنت ثم استخدمها بنقرة واحدة.",playback:"كيف تعمل الخلفية ومتى تتوقف.",pet:"رفيق صغير على سطح المكتب.",about:"الإصدار والتحديثات وعائلة التطبيقات.",states:"للمعاينة فقط."}}
+};
+const q = new URLSearchParams(location.search);
+const root = document.documentElement;
+let lang = q.get('lang') === 'ar' ? 'ar' : 'en';
+let tab = q.get('tab') || location.hash.slice(1) || 'library';
+root.dataset.theme = q.get('theme') === 'light' ? 'light' : 'dark';
+if (q.has('bare')) document.body.classList.add('bare');
+
+function paint(){
+  root.lang = lang; root.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const d = T[lang];
+  document.querySelectorAll('[data-t]').forEach(e => { if (d[e.dataset.t] != null) e.textContent = d[e.dataset.t]; });
+  document.querySelectorAll('[data-ph]').forEach(e => e.placeholder = d[e.dataset.ph]);
+  document.querySelectorAll('#lang button').forEach(b => b.setAttribute('aria-checked', b.dataset.lang === lang));
+  document.querySelectorAll('#nav button').forEach(b => { b.setAttribute('aria-selected', b.dataset.tab === tab); b.title = d['t_' + b.dataset.tab]; });
+  document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== tab);
+  document.getElementById('h-title').textContent = d.title[tab];
+  document.getElementById('h-sub').textContent = d.sub[tab];
+  const tools = tab === 'library' || tab === 'playback';
+  document.getElementById('tools').hidden = !tools;
+  document.getElementById('head').classList.toggle('has-tools', tools);
+  document.title = 'NJ-Wallpaper · ' + d.title[tab];
+}
+document.getElementById('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; paint(); } });
+document.getElementById('lang').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lang = b.dataset.lang === 'ar' ? 'ar' : 'en'; paint(); } });
+document.getElementById('m-theme').addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; });
+// roving arrow keys inside any segmented control, and Enter/Space on radios
+document.addEventListener('click', e => {
+  const b = e.target.closest('.seg [role=radio]'); if (!b || b.closest('#lang')) return;
+  b.parentElement.querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked', x === b));
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('#screens [role=tab], .seg[role=tablist]:not(#screens) [role=tab]'); if (!b) return;
+  b.parentElement.querySelectorAll('[role=tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+});
+document.addEventListener('click', e => {
+  const it = e.target.closest('.grid .item[aria-pressed]'); if (!it) return;
+  it.closest('.grid').querySelectorAll('.item[aria-pressed]').forEach(x => x.setAttribute('aria-pressed', x === it));
+});
+paint();
+</script>
+</body>
+</html>

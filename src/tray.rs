@@ -18,7 +18,7 @@ pub const ID_KIND: usize = 10;
 pub const KINDS: [(PetKind, PCWSTR); 5] = [(PetKind::Auto, w!("By season")), (PetKind::Frog, w!("Frog (spring)")),
     (PetKind::Cricket, w!("Cricket (summer)")), (PetKind::Lizard, w!("Lizard (autumn)")), (PetKind::Penguin, w!("Penguin (winter)"))];
 
-static ICO: &[u8] = include_bytes!("../assets/frog.ico");
+static ICO: &[u8] = include_bytes!("../assets/app.ico");
 
 fn icon(px: i32) -> HICON {
     unsafe {
