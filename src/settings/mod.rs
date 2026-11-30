@@ -375,7 +375,9 @@ pub fn run() {
     let cfg = load_strict().unwrap_or_default();
     let ev = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = ev.create_proxy();
+    use tao::platform::windows::IconExtWindows;
     let window = match WindowBuilder::new().with_title("NJ-Wallpaper")
+        .with_window_icon(tao::window::Icon::from_resource(1, None).ok())
         .with_inner_size(LogicalSize::new(cfg.window.w.max(720) as f64, cfg.window.h.max(520) as f64))
         .with_min_inner_size(LogicalSize::new(720.0, 520.0)).build(&ev) {
         Ok(w) => w, Err(e) => { crate::app::log(&format!("settings window: {e}")); return; }

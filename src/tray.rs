@@ -8,14 +8,16 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub const WM_TRAY: u32 = WM_APP + 1;
 
-static ICO: &[u8] = include_bytes!("../assets/app.ico");
-
-fn icon(px: i32) -> HICON {
+/// The exe's own icon (resource 1, embedded by build.rs from assets/app.ico) at the exact size: Windows picks
+/// the hand-tuned frame. Reading the .ico bytes with LookupIconIdFromDirectoryEx was wrong: that wants a
+/// resource directory, not a file, so the tray showed a wrong or default icon.
+pub fn icon(px: i32) -> HICON {
     unsafe {
-        let id = LookupIconIdFromDirectoryEx(ICO.as_ptr(), true, px, px, LR_DEFAULTCOLOR);
-        if id <= 0 { return LoadIconW(None, IDI_APPLICATION).unwrap_or_default(); }
-        let bits = &ICO[id as usize..];
-        CreateIconFromResourceEx(bits, true, 0x0003_0000, px, px, LR_DEFAULTCOLOR).unwrap_or_default()
+        let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default();
+        match LoadImageW(HINSTANCE(module.0), PCWSTR(1 as _), IMAGE_ICON, px, px, LR_DEFAULTCOLOR) {
+            Ok(h) => HICON(h.0),
+            Err(_) => LoadIconW(None, IDI_APPLICATION).unwrap_or_default(),
+        }
     }
 }
 
