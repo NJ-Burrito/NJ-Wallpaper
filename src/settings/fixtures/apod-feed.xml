@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:apod="https://science.nasa.gov/apod/">
+<channel>
+	<title>APOD Basic</title>
+	<description>APOD Basic markup feed.</description>
+	<link>https://science.nasa.gov/</link>
+	<atom:link href="https://science.nasa.gov/feed/apod-basic/" rel="self" type="application/rss+xml" />
+	<language>en-us</language>
+	<item>
+		<title>Supermoon Before Star Cluster</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-30-supermoon-before-star-cluster/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-30-supermoon-before-star-cluster/</guid>
+		<pubDate>Mon, 30 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-30-supermoon-before-star-cluster/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/BeaverMoon_Keolin_3200.jpg?w=3200&#038;h=4000&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261130</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://www.instagram.com/the.z.axis">Zubuyer Kaolin</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://www.instagram.com/the.z.axis">Zubuyer Kaolin</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>Barnard 68: Dark Molecular Cloud</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-29-barnard-68-dark-molecular-cloud/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-29-barnard-68-dark-molecular-cloud/</guid>
+		<pubDate>Sun, 29 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-29-barnard-68-dark-molecular-cloud/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/barnard68v2_vlt_4000.jpg?w=4000&#038;h=4000&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261129</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://www.eso.org/sci/facilities/paranal/instruments/fors.html">FORS Team</a>, <a href="http://www.eso.org/projects/vlt/">8.2-meter VLT Antu</a>, <a href="https://www.eso.org/">ESO</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://www.eso.org/sci/facilities/paranal/instruments/fors.html">FORS Team</a>, <a href="http://www.eso.org/projects/vlt/">8.2-meter VLT Antu</a>, <a href="https://www.eso.org/">ESO</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>Apollo 17 VIP Site Anaglyph</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-28-apollo-17-vip-site-anaglyph/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-28-apollo-17-vip-site-anaglyph/</guid>
+		<pubDate>Sat, 28 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-28-apollo-17-vip-site-anaglyph/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/a17anaglyph_vanMeijgaarden_f.jpg?w=2015&#038;h=2172&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261128</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://historycollection.jsc.nasa.gov/JSCHistoryPortal/history/oral_histories/CernanEA/cernanea.htm">Gene Cernan</a>, <a href="https://www.nasa.gov/mission_pages/apollo/index.html">Apollo 17</a>, <a href="https://www.nasa.gov/">NASA</a>; Anaglyph by <a href="https://www.hq.nasa.gov/office/pao/History/alsj/ErikvanM.html">Erik van Meijgaarden</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://historycollection.jsc.nasa.gov/JSCHistoryPortal/history/oral_histories/CernanEA/cernanea.htm">Gene Cernan</a>, <a href="https://www.nasa.gov/mission_pages/apollo/index.html">Apollo 17</a>, <a href="https://www.nasa.gov/">NASA</a>; Anaglyph by <a href="https://www.hq.nasa.gov/office/pao/History/alsj/ErikvanM.html">Erik van Meijgaarden</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>SPHEREx Seeing Through Dust</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-25-spherex-seeing-through-dust/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-25-spherex-seeing-through-dust/</guid>
+		<pubDate>Wed, 25 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-25-spherex-seeing-through-dust/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/spherex_1.2micron.png?w=3274&#038;h=2040&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261125</apod:discussion>
+		<apod:credit><![CDATA[Credit: NASA/JPL-Caltech SPHEREx; data from NASA/IPAC IRSA. Processing: The Bright Nobles (Muhammet Mücahit Soylu, Serdar Aydın, Furkan Küpeli), ChronosphereX (chronospherex.com).]]></apod:credit>
+		<apod:copyright><![CDATA[Credit: NASA/JPL-Caltech SPHEREx; data from NASA/IPAC IRSA. Processing: The Bright Nobles (Muhammet Mücahit Soylu, Serdar Aydın, Furkan Küpeli), ChronosphereX (chronospherex.com).]]></apod:copyright>
+	</item>
+	<item>
+		<title>Swirls and Colors on Jupiter from Juno</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-22-swirls-and-colors-on-jupiter-from-juno/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-22-swirls-and-colors-on-jupiter-from-juno/</guid>
+		<pubDate>Sun, 22 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-22-swirls-and-colors-on-jupiter-from-juno/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/JupiterSwirls_JunoBrealey_3709.jpg?w=3709&#038;h=2772&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261122</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://www.nasa.gov/">NASA</a>, <a href="https://science.nasa.gov/mission/juno/">Juno</a>, <a href="http://www.swri.org/">SwRI</a>, <a href="http://www.msss.com/">MSSS</a>; <em>Processing &amp; <a href="https://creativecommons.org/licenses/by-nc/3.0/">License</a>:</em> <a href="http://www.planetary.org/explore/space-topics/space-imaging/profiles/matt-brealey.html">Matt Brealey</a>, <a href="https://www.flickr.com/photos/seandoran/">Seán Doran</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://www.nasa.gov/">NASA</a>, <a href="https://science.nasa.gov/mission/juno/">Juno</a>, <a href="http://www.swri.org/">SwRI</a>, <a href="http://www.msss.com/">MSSS</a>; <em>Processing &amp; <a href="https://creativecommons.org/licenses/by-nc/3.0/">License</a>:</em> <a href="http://www.planetary.org/explore/space-topics/space-imaging/profiles/matt-brealey.html">Matt Brealey</a>, <a href="https://www.flickr.com/photos/seandoran/">Seán Doran</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>NGC 4449: Small Galaxy, Big Impact</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-11-ngc-4449-small-galaxy-big-impact/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-11-ngc-4449-small-galaxy-big-impact/</guid>
+		<pubDate>Wed, 11 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-11-ngc-4449-small-galaxy-big-impact/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/missions/hubble/galaxies/irregular/NGC%204449.jpg?w=2048&#038;h=1320&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261111</apod:discussion>
+		<apod:credit><![CDATA[NASA, ESA, A. Aloisi (STScI/ESA), and the Hubble Heritage (STScI/AURA)-ESA/Hubble Collaboration]]></apod:credit>
+		<apod:copyright><![CDATA[NASA, ESA, A. Aloisi (STScI/ESA), and the Hubble Heritage (STScI/AURA)-ESA/Hubble Collaboration]]></apod:copyright>
+	</item>
+	<item>
+		<title>Major Fireball Meteor</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-8-major-fireball-meteor/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-8-major-fireball-meteor/</guid>
+		<pubDate>Sun, 08 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-8-major-fireball-meteor/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2026/november/meteor2017_Taylor_1200.jpg/jcr:content/renditions/cq5dam.thumbnail.48.48.png</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261108</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://www.instagram.com/olliemtaylor/">Ollie Taylor</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://www.instagram.com/olliemtaylor/">Ollie Taylor</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>A Farewell to Swift</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-6-a-farewell-to-swift/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-6-a-farewell-to-swift/</guid>
+		<pubDate>Fri, 06 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-6-a-farewell-to-swift/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/Swift_Millionth_Image_Mosaic.jpg?w=5252&#038;h=3744&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261106</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://www.nasa.gov/">NASA</a>/<a href="https://science.nasa.gov/mission/swift/">Swift</a> and <a href="https://www.andreaplanet.com/andreamosaic/">AndreaMosaic</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://www.nasa.gov/">NASA</a>/<a href="https://science.nasa.gov/mission/swift/">Swift</a> and <a href="https://www.andreaplanet.com/andreamosaic/">AndreaMosaic</a>]]></apod:copyright>
+	</item>
+	<item>
+		<title>Enceladus in Silhouette</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-november-5-enceladus-in-silhouette/</link>
+		<guid isPermaLink="true">https://science.nasa.gov/image-article/apod-2026-november-5-enceladus-in-silhouette/</guid>
+		<pubDate>Thu, 05 Nov 2026 05:05:00 +0000</pubDate>
+		<apod:url>https://science.nasa.gov/image-article/apod-2026-november-5-enceladus-in-silhouette/</apod:url>
+		<apod:hdurl>https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/PIA17144EnceladusPandora.png?w=982&#038;h=575&#038;fit=clip</apod:hdurl>
+		<apod:discussion>https://asterisk.apod.com/discuss_apod.php?date=261105</apod:discussion>
+		<apod:credit><![CDATA[<a href="https://ciclops.org/">Cassini Imaging Team</a>, <a href="https://www.spacescience.org/">SSI</a>, <a href="https://www.jpl.nasa.gov/">JPL</a>, <a href="https://www.esa.int/">ESA</a>, <a href="https://www.nasa.gov/">NASA</a>]]></apod:credit>
+		<apod:copyright><![CDATA[<a href="https://ciclops.org/">Cassini Imaging Team</a>, <a href="https://www.spacescience.org/">SSI</a>, <a href="https://www.jpl.nasa.gov/">JPL</a>, <a href="https://www.esa.int/">ESA</a>, <a href="https://www.nasa.gov/">NASA</a>]]></apod:copyright>
+	</item>
+	
+</channel>
+</rss>
