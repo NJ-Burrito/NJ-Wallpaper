@@ -22,6 +22,7 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
   - Merged crews: light theme + logo intro + Apple-style polish (ui2); frog sound, noot, frog cheeks, moods,
     hunger + status in settings, bubble sounds, grab/shake faces (pets2); per-pet fix crews frog/cricket/lizard/penguin.
   - RAM with Nader's own video at High: 0.2.1 286 MB vs 0.2.2 208 MB (video decoder dominates; not a regression).
+- **v0.2.4 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.4 (Desktop exe). Nader: mood sounds were bad -> one voice per pet, 16 mood clips removed; penguin = his noot, unaltered, for every call (the old conversion had trimmed and lowered it); frog cheeks now in the body outline, cheek sheet = outline-free sheen. 201 tests pass; anti-sabotage v0.2.3..HEAD PASS, 16 accepted (the requested clip removals).
 - **v0.2.3 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.3, same exe at
   `Desktop\NJ-Wallpaper.exe`. Pets round 3 merged (brief `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`):
   click-through overlay above icons/below apps (`src/overlay.rs`, `src/layer.rs`, setting "Walk over icons"),
