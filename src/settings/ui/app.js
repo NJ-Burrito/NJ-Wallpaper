@@ -257,6 +257,7 @@ function renderControls() {
   $("#petkind").replaceChildren(...["Auto", "Frog", "Penguin", "Lizard", "Cricket"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.pet.kind === v), onclick: () => setCfg(["pet", "kind"], v) }, L("pet_" + v))));
   $$("#s-pet .tog input").forEach(i => { if (i.dataset.k !== "pet.enabled") i.closest(".tog").classList.toggle("dis", !cfg.pet.enabled); });
   $("#petkind").closest(".tog").classList.toggle("dis", !cfg.pet.enabled);
+  renderPetState();
   for (const [id, key] of [["peteat", "eat"], ["pettalk", "talk"]]) {
     $("#" + id).replaceChildren(...["Rare", "Normal", "Often"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.pet[key] === v), onclick: () => setCfg(["pet", key], v) }, L("pet_freq_" + v))));
     $("#" + id).closest(".tog").classList.toggle("dis", !cfg.pet.enabled);
@@ -269,6 +270,19 @@ function renderControls() {
   });
   $$("input[type=range]").forEach(fillRange);
 }
+// the pets' live mood and hunger: the wallpaper writes a small status file, the page polls it while this section is open
+function renderPetState() {
+  const box = $("#petstat"); if (!box) return;
+  const st = S.petst, pets = st && st.fresh ? st.pets : [], on = S.cfg && S.cfg.pet.enabled;
+  box.replaceChildren(h("div", { class: "tog" + (on ? "" : " dis") }, h("span", {}, h("b", {}, L("pet_stat")), h("small", {}, L("pet_stat_d")))),
+    ...(on && pets.length ? pets.map(p => { const n = Math.round(Math.min(p.hunger, 1) * 100);
+      return h("div", { class: "tog col" }, h("span", {}, h("b", {}, L("pet_" + p.animal)), " ", h("span", { class: "chip" + (p.feel === "Content" ? "" : " live") }, L("feel_" + p.feel)),
+        h("small", {}, L(p.hunger >= 1 ? "hunger_hungry" : "hunger_pct", { n }))),
+        h("input", { type: "range", min: 0, max: 100, value: n, disabled: "", "aria-label": L("pet_hunger") })); })
+      : [h("div", { class: "tog dis" }, h("span", {}, h("small", {}, L("pet_stat_off"))))]));
+  $$("input[type=range]", box).forEach(fillRange);
+}
+setInterval(() => { if (S.sec === "pet" && S.cfg && S.cfg.pet.enabled) send({ cmd: "petstate" }); }, 3000);
 // the "now on screen" hero: picture, name, state, size, pause
 function renderHero() {
   const s = screen(), cfg = S.cfg, f = currentFile(), file = f && S.files.find(x => same(x.path, f));
@@ -401,6 +415,7 @@ window.njw = {
         clearTimeout(S.libmsgT); S.libmsgT = setTimeout(() => { S.libmsg = ""; $("#libmsg").textContent = ""; }, 8000); break;
       }
       case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => { const t = c.querySelector(".th"); t.querySelectorAll("svg.i:not(.sm)").forEach(x => { if (x.parentNode === t) x.remove(); }); t.prepend(h("img", { src: m.url, alt: "" })); }); renderHero(); } break;
+      case "petstate": S.petst = m.state; renderPetState(); break;
       case "update": S.upd = { code: m.code, text: m.text }; renderUpdate(); break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else Object.assign(S.wh, { state: "err", err: m.error }); renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else Object.assign(S.nasa, { state: "err", err: m.error }); renderOnline(); break;
@@ -421,7 +436,7 @@ $("#lang").addEventListener("click", e => {
   const order = ["Auto", "En", "Ar"];
   setCfg(["lang"], compact() ? order[(order.indexOf(S.cfg.lang) + 1) % order.length] : b.dataset.v);
 });
-function openSection(sec) { S.sec = sec; render(); if (sec === "online") onlineOpened(); $("#main").scrollTop = 0; }
+function openSection(sec) { S.sec = sec; render(); if (sec === "pet") send({ cmd: "petstate" }); if (sec === "online") onlineOpened(); $("#main").scrollTop = 0; }
 $("#sections").addEventListener("click", e => { const b = e.target.closest("[data-sec]"); if (b) openSection(b.dataset.sec); });
 // rail keys: Up / Down move and select, Home / End jump
 $("#sections").addEventListener("keydown", e => {

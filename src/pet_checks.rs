@@ -205,4 +205,86 @@ fn ram_of_the_pet_layer() {
     }
 }
 
+
+/// The faces and the frog's cheeks, rendered to measurements/ui/pets2-contact-sheet.png for a look by eye: one row per animal
+/// (plain, full, happy, annoyed, angry, dizzy, just grabbed, held calmly, hungry), then the frog's rump at rest and mid-jiggle.
+#[test]
+fn render_moods_sheet() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::{Anim, Face, Feel, Species};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    use windows::core::*;
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (1800u32, 1380u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mut tex = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        let tex = tex.unwrap();
+        let mut rtv = None;
+        gfx.device.CreateRenderTargetView(&tex, None, Some(&mut rtv)).unwrap();
+        gfx.ctx.ClearRenderTargetView(&rtv.unwrap(), &[0.16, 0.30, 0.45, 1.0]);
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let k = 1.25;
+        let faces = [(Face::Plain, Feel::Content), (Face::Sated, Feel::Content), (Face::Happy, Feel::Happy), (Face::Annoyed, Feel::Annoyed),
+            (Face::Angry, Feel::Angry), (Face::Dizzy, Feel::Dizzy), (Face::Surprised, Feel::Content), (Face::Resigned, Feel::Content), (Face::Hungry, Feel::Content)];
+        for (row, sp) in [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin].into_iter().enumerate() {
+            let y = 150.0 + row as f32 * 220.0;
+            let poses: Vec<Pose> = faces.iter().enumerate().map(|(n, &(face, feel))| {
+                let held = matches!(face, Face::Surprised | Face::Resigned);
+                Pose { x: 110.0 + n as f32 * 195.0, y, face, feel, fx: 0.9, hunger: if face == Face::Hungry { 1.2 } else if face == Face::Sated { 0.05 } else { 0.4 },
+                    heading: if sp == Species::Penguin { FRAC_PI_2 } else { -FRAC_PI_2 }, anim: if held { Anim::Held } else { Anim::Idle }, lift: if held { 30.0 } else { 0.0 }, t: 0.1,
+                    look: match face { Face::Dizzy => Some((0.8, 0.5)), Face::Resigned => Some((0.0, 0.75)), _ => Some((0.5, 0.35)) }, ..Pose::at_rest(sp) }
+            }).collect();
+            painter.draw(&tex, &poses, k, (w as f32, h as f32), false).expect("draw");
+        }
+        // the frog's rump, big: at rest, bulging, squeezed, one of each, and turned to the right
+        let big = |n: usize, heading: f32, c: [f32; 2]| Pose { x: 230.0 + n as f32 * 340.0, y: 1130.0, scale: 2.0, heading, cheeks: c, ..Pose::at_rest(Species::Frog) };
+        let rump = [big(0, -FRAC_PI_2, [0.0, 0.0]), big(1, -FRAC_PI_2, [0.9, 0.9]), big(2, -FRAC_PI_2, [-0.8, -0.8]), big(3, -FRAC_PI_2, [0.9, -0.7]), big(4, 0.0, [0.9, 0.9])];
+        painter.draw(&tex, &rump, k, (w as f32, h as f32), false).expect("draw");
+        let _ = PI;
+
+        let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+        let mut st = None;
+        gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+        let st = st.unwrap();
+        gfx.ctx.CopyResource(&st, &tex);
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+        let px = std::slice::from_raw_parts(map.pData as *const u8, (map.RowPitch * h) as usize).to_vec();
+        gfx.ctx.Unmap(&st, 0);
+        let stride = map.RowPitch as usize;
+        let bg = [115i32, 77, 41];
+        for row in 0..5 {
+            let band = &px[(row * 220 * stride).min(px.len())..((row * 220 + 220).min(h as usize) * stride).min(px.len())];
+            let n = band.chunks(4).filter(|c| (c[0] as i32 - bg[0]).abs() + (c[1] as i32 - bg[1]).abs() + (c[2] as i32 - bg[2]).abs() > 90).count();
+            assert!(n > 20_000, "row {row} of the moods sheet is almost empty: {n} pixels");
+        }
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join("pets2-contact-sheet.png");
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
+        let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+        enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+        let mut frame = None;
+        enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+        let frame = frame.unwrap();
+        frame.Initialize(None).unwrap();
+        frame.SetSize(w, h).unwrap();
+        let mut fmt = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut fmt).unwrap();
+        frame.WritePixels(h, map.RowPitch, &px).unwrap();
+        frame.Commit().unwrap();
+        enc.Commit().unwrap();
+        println!("moods sheet: {}", out.display());
+    }
+}
+
 use windows::Win32::Foundation::GENERIC_WRITE;

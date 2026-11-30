@@ -189,12 +189,14 @@ pub struct PetCfg {
     pub click_through: bool,
     /// How many pets (1-3, all the same animal).
     pub count: u8,
+    /// Moods and reactions: it gets happy, annoyed, angry or dizzy by how it is treated, and shows hunger.
+    pub moods: bool,
 }
 
 impl Default for PetCfg {
     fn default() -> Self {
         PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto, sound: true, volume: 35, size: 100, energy: 100,
-            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1 }
+            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true }
     }
 }
 
@@ -326,6 +328,7 @@ kind = \"Lizard\"
         assert!(!c.pet.enabled);
         assert_eq!(c.pet.kind, PetKind::Lizard);
         assert_eq!(PetCfg { enabled: false, kind: PetKind::Lizard, ..PetCfg::default() }, c.pet);
+        assert!(c.pet.moods, "an old file without `moods` gets moods on");
         // out-of-range numbers are clamped where they are used
         let wild = PetCfg { size: 250, energy: 3, count: 9, ..PetCfg::default() };
         assert_eq!((wild.scale(), wild.energy(), wild.pets()), (1.6, 0.5, 3));

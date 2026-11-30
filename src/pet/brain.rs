@@ -3,7 +3,7 @@
 //! backbuffer pixels; `k` = pixels per logical (96-dpi) unit, `kp` = `k` times the pet's size setting.
 use super::icons::Kind;
 use crate::config::Freq;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood { Sleepy, Active, Tired, Asleep }
@@ -75,6 +75,9 @@ impl Species {
     }
 }
 
+/// `a` turned towards `b` by at most `max` radians (the short way round).
+fn turn_toward(a: f32, b: f32, max: f32) -> f32 { let d = (b - a + PI).rem_euclid(TAU) - PI; a + d.clamp(-max, max) }
+
 /// Smooth start and stop, 0..1 to 0..1.
 pub fn ease_in_out(u: f32) -> f32 { let t = u.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 /// Fast start, soft stop.
@@ -85,7 +88,7 @@ pub struct Item { pub name: String, pub kind: Kind, pub l: f32, pub t: f32, pub 
 impl Item { fn cx(&self) -> f32 { (self.l + self.r) / 2.0 } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Goal { Wander, Bin, Tongue(usize), Visit(usize), Name(usize), Hunt, Fly }
+pub enum Goal { Wander, Bin, Tongue(usize), Visit(usize), Name(usize), Hunt, Fly, Avoid }
 
 pub const HUNGRY: f32 = 1.0;
 /// Hunger fills in 20 minutes.
@@ -172,7 +175,7 @@ fn flavour(ext: &str) -> (&'static str, &'static str) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Line { Grumble, BinFull, BinNap, BinEmptied, Downloads, DesktopDir, Hello, Missed, NotFood, Yum, Yawn, Held, Dropped }
+pub enum Line { Grumble, BinFull, BinNap, BinEmptied, Downloads, DesktopDir, Hello, Missed, NotFood, Yum, Yawn, Held, Dropped, Hungry }
 
 /// Every line is the animal's own: nothing about ponds or flies for the lizard, the cricket or the penguin.
 pub fn line(l: Line, ar: bool, sp: Species) -> &'static str {
@@ -206,6 +209,10 @@ pub fn line(l: Line, ar: bool, sp: Species) -> &'static str {
         (Line::Yawn, _) => ("*yawn*", "*تثاؤب*"),
         (Line::Held, _) => ("Whoa! Put me down!", "واو! أنزلني!"),
         (Line::Dropped, _) => ("Phew…", "هوه…"),
+        (Line::Hungry, Frog) => ("My tummy rumbles… a fly?", "بطني يقرقر… ذبابة؟"),
+        (Line::Hungry, Penguin) => ("My tummy rumbles… a fish?", "بطني يقرقر… سمكة؟"),
+        (Line::Hungry, Lizard) => ("My tummy rumbles… a bug?", "بطني يقرقر… حشرة؟"),
+        (Line::Hungry, Cricket) => ("My tummy rumbles… a leaf?", "بطني يقرقر… ورقة؟"),
     };
     if ar { a } else { en }
 }
@@ -235,6 +242,115 @@ pub fn naming(name: &str, kind: &Kind, ar: bool, sp: Species) -> String {
 pub enum BinAct { Nap, Dig }
 pub fn bin_act(full: bool) -> BinAct { if full { BinAct::Dig } else { BinAct::Nap } }
 
+/// How the pet feels about the way it is treated (the time-of-day `Mood` above is separate).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Feel { Happy, Content, Annoyed, Angry, Dizzy }
+
+/// The expression on its face: from the feeling, the hunger and whether it is in the hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Face { Plain, Sated, Happy, Annoyed, Angry, Dizzy, Surprised, Resigned, Hungry }
+
+/// Valence runs -1 (furious) .. +1 (delighted) and drifts back to 0 at this rate per second (about 80 s from furious to content).
+pub const MOOD_DECAY: f32 = 0.008;
+/// Clicks closer together than this many seconds count as one burst.
+pub const CLICK_WINDOW: f32 = 4.0;
+/// Seconds the pet stays dizzy after the last shake.
+pub const DIZZY_S: f32 = 4.0;
+/// A grab shows surprise for this long, then the pet hangs resigned.
+pub const SURPRISE_S: f32 = 1.2;
+/// Hungry from this fraction of `HUNGRY`; fresh from a meal below `SATED`.
+pub const HUNGRY_FACE: f32 = 0.8;
+pub const SATED: f32 = 0.15;
+
+pub fn feel_of(v: f32, dizzy: f32) -> Feel {
+    if dizzy > 0.0 { Feel::Dizzy } else if v >= 0.4 { Feel::Happy } else if v <= -0.8 { Feel::Angry } else if v <= -0.35 { Feel::Annoyed } else { Feel::Content }
+}
+
+/// Valence after the `n`-th click of a burst: one click delights, two are still fine, three annoy, five enrage.
+pub fn after_click(v: f32, n: usize) -> f32 {
+    match n { 0 | 1 => (v + 0.6).min(1.0), 2 => (v - 0.1).max(-1.0), 3 | 4 => v.min(-0.5 - 0.05 * (n - 3) as f32), _ => -1.0 }
+}
+
+/// The face to draw. `held` = seconds in the hand, None when it is not being carried.
+pub fn face_for(feel: Feel, hunger: f32, held: Option<f32>, asleep: bool, moods: bool) -> Face {
+    if asleep || !moods { return Face::Plain; }
+    if let Some(t) = held { return if feel == Feel::Dizzy { Face::Dizzy } else if t < SURPRISE_S { Face::Surprised } else { Face::Resigned }; }
+    match feel {
+        Feel::Dizzy => Face::Dizzy, Feel::Angry => Face::Angry, Feel::Annoyed => Face::Annoyed, Feel::Happy => Face::Happy,
+        Feel::Content => if hunger >= HUNGRY * HUNGRY_FACE { Face::Hungry } else if hunger < SATED { Face::Sated } else { Face::Plain },
+    }
+}
+
+/// What the pet says when its feeling changes (Happy, Annoyed, Angry, Dizzy; Content has nothing to say).
+pub fn react_line(f: Feel, ar: bool, sp: Species) -> &'static str {
+    use Species::*;
+    let (en, a) = match (f, sp) {
+        (Feel::Happy, Frog) => ("Ribbit! More, please!", "نق نق! المزيد من فضلك!"),
+        (Feel::Happy, Penguin) => ("Noot noot! Yay!", "واك واك! هيه!"),
+        (Feel::Happy, Lizard) => ("Tsk tsk! Nice!", "تسك تسك! جميل!"),
+        (Feel::Happy, Cricket) => ("Chirp chirp! Yay!", "صرّ صرّ! هيه!"),
+        (Feel::Annoyed, Frog) => ("Ribbit… stop poking", "نق… كفى نكزًا"),
+        (Feel::Annoyed, Penguin) => ("Noot… stop poking", "واك… كفى نكزًا"),
+        (Feel::Annoyed, Lizard) => ("Tsk… stop poking", "تسك… كفى نكزًا"),
+        (Feel::Annoyed, Cricket) => ("Chirp… stop poking", "صرّ… كفى نكزًا"),
+        (Feel::Angry, Frog) => ("CROAK! Hands off!", "نق! ابعد يدك!"),
+        (Feel::Angry, Penguin) => ("NOOT! Hands off!", "واك! ابعد يدك!"),
+        (Feel::Angry, Lizard) => ("HISS! Hands off!", "هسس! ابعد يدك!"),
+        (Feel::Angry, Cricket) => ("CHIRP! Hands off!", "صرّ! ابعد يدك!"),
+        (Feel::Dizzy, Frog) => ("Whoa… the pond is spinning", "واو… البركة تدور"),
+        (Feel::Dizzy, Penguin) => ("Whoa… the ice is spinning", "واو… الجليد يدور"),
+        (Feel::Dizzy, Lizard) => ("Whoa… the rock is spinning", "واو… الصخرة تدور"),
+        (Feel::Dizzy, Cricket) => ("Whoa… the meadow is spinning", "واو… المرج يدور"),
+        (Feel::Content, _) => ("", ""),
+    };
+    if ar { a } else { en }
+}
+
+/// Tells a shake from a carry. A shake = the hand turns back by `amp` pixels at least four times within `SHAKE_WINDOW`
+/// seconds, on either axis; a slow carry or a gentle swing never gets there.
+pub const SHAKE_WINDOW: f32 = 1.3;
+#[derive(Default, Clone)]
+struct Swing { init: bool, dir: f32, ext: f32, revs: Vec<f32> }
+impl Swing {
+    fn feed(&mut self, t: f32, v: f32, amp: f32) -> bool {
+        if !self.init { self.init = true; self.ext = v; return false; }
+        if self.dir == 0.0 {
+            if (v - self.ext).abs() >= amp { self.dir = (v - self.ext).signum(); self.ext = v; }
+            return false;
+        }
+        if (v - self.ext) * self.dir > 0.0 { self.ext = v; }
+        else if (self.ext - v) * self.dir >= amp { self.dir = -self.dir; self.ext = v; self.revs.push(t); }
+        self.revs.retain(|&r| t - r <= SHAKE_WINDOW);
+        self.revs.len() >= 4
+    }
+}
+#[derive(Default, Clone)]
+pub struct Shake { x: Swing, y: Swing, t: f32 }
+impl Shake {
+    pub fn new() -> Shake { Shake::default() }
+    /// One frame of the hand at `p` (pixels); true while it is being shaken.
+    pub fn feed(&mut self, dt: f32, p: (f32, f32), amp: f32) -> bool {
+        self.t += dt;
+        let (a, b) = (self.x.feed(self.t, p.0, amp), self.y.feed(self.t, p.1, amp));
+        a || b
+    }
+}
+
+/// Damped springs of the frog's two rump cheeks: stiffness, damping per cheek (slightly different, so they never move in lockstep).
+const JIG_K: [f32; 2] = [230.0, 190.0];
+const JIG_C: [f32; 2] = [6.5, 5.5];
+/// Advance the two cheek springs `(x, v)` by `dt`; x is the bulge (+) or squeeze (-), clamped to ±1.3.
+pub fn jig_step(j: &mut [(f32, f32); 2], dt: f32) {
+    let n = (dt / 0.004).ceil().max(1.0) as usize;
+    let h = dt / n as f32;
+    for _ in 0..n { for i in 0..2 {
+        let (x, v) = j[i];
+        let v = v + (-JIG_K[i] * x - JIG_C[i] * v) * h;
+        j[i] = ((x + v * h).clamp(-1.3, 1.3), v);
+    } }
+}
+pub fn jig_at_rest(j: &[(f32, f32); 2]) -> bool { j.iter().all(|&(x, v)| x.abs() < 0.015 && v.abs() < 0.2) }
+
 /// What the mouse is doing to this pet right now (the host decides which pet, if any).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Drag { None, Start((f32, f32)), Hold((f32, f32)), Release }
@@ -262,13 +378,15 @@ pub struct World<'a> {
     /// Backbuffer y of the line above the taskbar when the pet may not roam.
     pub floor: Option<f32>,
     pub drag: Drag,
+    /// Moods and reactions on (the setting).
+    pub moods: bool,
 }
 
 impl<'a> World<'a> {
     /// A plain world: noon, nothing on the desktop, every setting at its default.
     pub fn plain(w: f32, h: f32, k: f32, hour: u32, items: &'a [Item]) -> World<'a> {
         World { w, h, k, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false,
-            scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None }
+            scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None, moods: true }
     }
     fn kp(&self) -> f32 { self.k * self.scale }
     fn mood(&self) -> Mood {
@@ -309,7 +427,13 @@ pub struct Eating { pub kind: EatKind, pub t: f32, pub target: (f32, f32) }
 
 /// Sounds the pet asks for; the host plays them (so the tests stay silent).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Sfx { Voice, Step, Eat(EatKind), Pickup, Drop }
+pub enum Sfx {
+    Voice, Step, Eat(EatKind), Pickup, Drop,
+    /// The pet's reaction call to a feeling (Content = its plain voice).
+    React(Feel),
+    /// A speech bubble just appeared: a short call of the animal, in the feeling it has now.
+    Bubble(Feel),
+}
 
 /// What to draw this frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -334,13 +458,17 @@ pub struct Pose {
     pub fly: Option<(f32, f32)>,
     /// Size factor.
     pub scale: f32,
+    /// How it feels, the face that shows it, how hungry it is (1.0 = hungry enough to hunt), the bulge of its two rump
+    /// cheeks (-1.3..1.3) and a running clock in seconds (drives the little marks: hearts, steam, stars).
+    pub feel: Feel, pub face: Face, pub hunger: f32, pub cheeks: [f32; 2], pub fx: f32,
 }
 
 impl Pose {
     /// A resting pose of `sp` at the origin (for previews and tests).
     pub fn at_rest(sp: Species) -> Pose {
         Pose { species: sp, x: 0.0, y: 0.0, lift: 0.0, heading: 0.5, squash: 0.0, anim: Anim::Idle, t: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
-            eat: None, bubble: None, zz: false, cap: false, dig: false, fly: None, scale: 1.0 }
+            eat: None, bubble: None, zz: false, cap: false, dig: false, fly: None, scale: 1.0,
+            feel: Feel::Content, face: Face::Plain, hunger: 0.0, cheeks: [0.0; 2], fx: 0.0 }
     }
 }
 
@@ -368,6 +496,20 @@ pub struct Pet {
     did_sfx: bool,
     sfx: Vec<Sfx>,
     cur: Anim,
+    // feelings
+    /// Valence, -1 (furious) .. 1 (delighted); decays to 0.
+    v: f32,
+    /// Ages in seconds of the clicks of the current burst.
+    clicks: Vec<f32>,
+    /// Seconds of dizziness left.
+    dizzy: f32,
+    held_t: f32, shake: Shake, shaken: bool,
+    feel_prev: Feel, mood_cool: f32, moods_on: bool, was_hungry: bool,
+    clock: f32,
+    /// The rump cheeks' springs (position, velocity) and the time to the next idle wiggle.
+    jig: [(f32, f32); 2], wig: f32,
+    /// Sounds due after a delay (a happy call after a meal).
+    later: Vec<(f32, Sfx)>,
 }
 
 impl Pet {
@@ -376,7 +518,9 @@ impl Pet {
             hop: Hop::Crouch, ht: 0.0, act: Act::Rest(2.0), t: 0.0, hunger: 0.0,
             bubble: None, eat_target: None, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
             moving: false, frozen: false, slide: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
-            sfx: Vec::new(), cur: Anim::Idle }
+            sfx: Vec::new(), cur: Anim::Idle,
+            v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
+            moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new() }
     }
 
     /// Put the pet at a spot (several pets start apart).
@@ -385,13 +529,22 @@ impl Pet {
     pub fn is_held(&self) -> bool { matches!(self.act, Act::Held) }
     /// The sounds asked for since the last call.
     pub fn drain_sfx(&mut self) -> Vec<Sfx> { std::mem::take(&mut self.sfx) }
+    /// How it feels now (always Content while moods are off).
+    pub fn feel(&self) -> Feel { if self.moods_on { feel_of(self.v, self.dizzy) } else { Feel::Content } }
+    /// Hunger as a fraction of "hungry enough to hunt" (may pass 1.0) for the status page.
+    pub fn hunger_level(&self) -> f32 { self.hunger / HUNGRY }
+    /// Its own call for the way it feels: the plain voice when content.
+    fn voice(&self) -> Sfx { match self.feel() { Feel::Content => Sfx::Voice, f => Sfx::React(f) } }
+    /// Push both rump cheeks (they are springs: the same kick moves them a little differently).
+    fn kick(&mut self, a: f32, b: f32) { self.jig[0].1 += a; self.jig[1].1 += b; }
+    fn joy(&mut self, d: f32) { if self.moods_on { self.v = (self.v + d).clamp(-1.0, 1.0); } }
 
     fn roll(&mut self) -> u32 { // xorshift32
         let mut x = self.rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; self.rng = x; x
     }
     fn rand(&mut self, lo: f32, hi: f32) -> f32 { lo + (self.roll() % 10_000) as f32 / 10_000.0 * (hi - lo) }
 
-    fn say(&mut self, s: impl Into<String>, secs: f32) { self.bubble = Some((s.into(), secs)); }
+    fn say(&mut self, s: impl Into<String>, secs: f32) { self.bubble = Some((s.into(), secs)); self.sfx.push(Sfx::Bubble(self.feel())); }
     /// A line nobody asked for: skipped when the pet is set to talk rarely.
     fn chat(&mut self, s: impl Into<String>, secs: f32, w: &World) { if w.talk != Freq::Rare { self.say(s, secs); } }
 
@@ -421,6 +574,7 @@ impl Pet {
                     self.hop = Hop::Air { from: (self.x, self.y), to: (self.x + dx / d * leg, self.y + dy / d * leg),
                         dur: (2.0 * leg / (G * kp)).sqrt(), apex: leg / 4.0 };
                     self.ht = 0.0;
+                    self.kick(-5.0, -5.0);
                 }
             }
             Hop::Air { from, to: land, dur, apex } => {
@@ -429,7 +583,7 @@ impl Pet {
                 self.y = from.1 + (land.1 - from.1) * u;
                 self.lift = 4.0 * apex * u * (1.0 - u); // = v0·t − ½g·t²
                 self.squash = 0.25 * (1.0 - 2.0 * u).max(0.0);
-                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.hop = Hop::Land; self.ht = 0.0; }
+                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.hop = Hop::Land; self.ht = 0.0; self.kick(9.0, 9.0); }
             }
             Hop::Land => {
                 // follow-through: the squash overshoots once and settles
@@ -463,6 +617,8 @@ impl Pet {
             Goal::Visit(i) => { let i = it(i); (i.cx(), i.t + (i.b - i.t) * 0.5) }
             Goal::Name(i) => { let i = it(i); (i.cx(), i.b + 40.0 * w.k) }
             Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
+            Goal::Avoid => w.cursor.map(|(cx, cy)| { let (dx, dy) = (self.x - cx, self.y - cy); let d = dx.hypot(dy).max(1.0);
+                (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
             Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * 60.0 * w.kp(), fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
         };
         if let Some(fy) = w.floor { p.1 = fy; }
@@ -511,15 +667,31 @@ impl Pet {
         self.breath += dt * 2.2;
         self.blink -= dt;
         self.moving = false;
-        if self.blink < -0.15 { self.blink = self.rand(2.5, 6.0); }
+        self.clock = (self.clock + dt) % 10_000.0;
+        self.moods_on = w.moods;
+        if self.blink < -0.15 { let slow = if w.moods && self.hunger < SATED { 1.8 } else { 1.0 }; self.blink = self.rand(2.5, 6.0) * slow; }
         if let Some((_, left)) = &mut self.bubble { *left -= dt; if *left <= 0.0 { self.bubble = None; } }
         if self.lift > 0.0 && !matches!(self.act, Act::Travel { .. } | Act::Jump | Act::Held | Act::Fall) { self.lift = 0.0; }
+        self.mood_tick(dt, w);
+        jig_step(&mut self.jig, dt);
+        self.wig -= dt;
+        if self.wig <= 0.0 {
+            let happy = self.feel() == Feel::Happy;
+            self.wig = if happy { self.rand(1.5, 3.5) } else { self.rand(3.5, 8.0) };
+            if matches!(self.act, Act::Rest(_) | Act::Do { .. }) { self.kick(7.0, -7.0); }
+        }
+        for e in &mut self.later { e.0 -= dt; }
+        let due: Vec<Sfx> = self.later.iter().filter(|e| e.0 <= 0.0).map(|e| e.1).collect();
+        self.later.retain(|e| e.0 > 0.0);
+        self.sfx.extend(due);
 
         // picked up with the mouse: from any state, even asleep or mid-air
         if let Drag::Start(c) = w.drag {
             if !self.is_held() {
                 self.grab_off = (self.x - c.0, self.y - c.1);
                 self.set(Act::Held);
+                self.held_t = 0.0; self.shake = Shake::new(); self.shaken = false;
+                self.kick(6.0, -6.0);
                 self.sfx.push(Sfx::Pickup);
                 self.say(line(Line::Held, w.ar, self.species), 2.4);
             }
@@ -527,7 +699,7 @@ impl Pet {
         if let Some(p) = w.dbl { self.fly = Some(p); if m != Mood::Asleep && !self.is_held() && self.act != Act::Fall { self.begin(Goal::Fly, w); } }
         if w.click_frog && !self.is_held() {
             if m == Mood::Asleep { let s = line(Line::Grumble, w.ar, self.species); self.say(s, 2.5); }
-            else { self.set(Act::Jump); let s = sound(self.species, w.ar); self.say(s, 1.5); self.sfx.push(Sfx::Voice); self.chirp = 1.0; }
+            else { self.click(w); }
         }
         let busy = matches!(self.act, Act::Held | Act::Fall);
         if m == Mood::Asleep && !matches!(self.act, Act::Sleep) && !busy { self.set(Act::Sleep); }
@@ -544,14 +716,26 @@ impl Pet {
                     self.x = p.0; self.y = p.1;
                     self.lift += (HELD_LIFT * kp - self.lift) * (1.0 - (-dt * 14.0).exp());
                     self.squash = 0.07 * (self.t * 9.0).sin(); // it dangles and struggles
+                    self.held_t += dt;
+                    if w.moods {
+                        if self.shake.feed(dt, c, 30.0 * w.k) {
+                            if !self.shaken { self.shaken = true; self.v = (self.v - 0.3).max(-1.0); self.kick(8.0, -8.0); }
+                            self.dizzy = DIZZY_S;
+                        } else if self.held_t > 6.0 && self.v > -0.45 { self.v = -0.45; } // a long carry is annoying
+                    }
                 }
-                _ => { self.vy = 0.0; self.set(Act::Fall); }
+                _ => {
+                    // a gentle lift is nice; a shake was not
+                    if w.moods && !self.shaken && (0.3..=6.0).contains(&self.held_t) { self.v = (self.v + 0.5).min(1.0); }
+                    self.vy = 0.0; self.set(Act::Fall);
+                }
             },
             Act::Fall => {
                 self.vy += G * kp * dt;
                 self.lift -= self.vy * dt;
                 if self.lift <= 0.0 {
                     self.lift = 0.0; self.settle = 0.0;
+                    self.kick(14.0, 12.0);
                     self.sfx.push(Sfx::Drop);
                     self.set(Act::Rest(1.4));
                     if w.talk != Freq::Rare { let s = line(Line::Dropped, w.ar, self.species); self.say(s, 1.8); }
@@ -564,19 +748,27 @@ impl Pet {
                 else if u < 1.0 {
                     self.lift = 4.0 * JUMP * kp * u * (1.0 - u);
                     self.squash = 0.25 * (1.0 - 2.0 * u).max(0.0);
-                } else { self.lift = 0.0; self.settle = 0.0; self.set(Act::Rest(1.5)); }
+                } else { self.lift = 0.0; self.settle = 0.0; self.kick(8.0, 8.0); self.set(Act::Rest(1.5)); }
             }
-            Act::Rest(d) => if self.t >= d {
-                let resting = w.cursor.is_some() && w.cursor_still_s >= 1.0 && self.hunt_cool == 0.0;
-                let r = self.roll();
-                let items: &[Item] = if w.floor.is_some() { &[] } else { w.items };
-                let g = pick(m, self.hunger, resting, w.hunt, items, r, w.eat, w.talk);
-                if m == Mood::Sleepy && r % 5 == 0 { let s = line(Line::Yawn, w.ar, self.species); self.chat(s, 2.0, w); }
-                // now and then it makes its own sound (a croak, a chirp ...)
-                let every = match w.talk { Freq::Rare => 0, Freq::Normal => 11, Freq::Often => 4 };
-                if every > 0 && (r / 13) % every == 0 { self.sfx.push(Sfx::Voice); self.chirp = 1.0; if w.talk == Freq::Often && self.bubble.is_none() { let s = sound(self.species, w.ar); self.say(s, 1.5); } }
-                self.begin(g, w);
-            },
+            Act::Rest(d) => {
+                self.rest_mood(dt, w);
+                if self.t >= d && self.dizzy <= 0.0 {
+                    let resting = w.cursor.is_some() && w.cursor_still_s >= 1.0 && self.hunt_cool == 0.0;
+                    let r = self.roll();
+                    let items: &[Item] = if w.floor.is_some() { &[] } else { w.items };
+                    let g = pick(m, self.hunger, resting, w.hunt, items, r, w.eat, w.talk);
+                    if m == Mood::Sleepy && r % 5 == 0 { let s = line(Line::Yawn, w.ar, self.species); self.chat(s, 2.0, w); }
+                    // now and then it makes its own sound (a croak, a chirp ...), in the voice of its mood
+                    let every = match w.talk { Freq::Rare => 0, Freq::Normal => 11, Freq::Often => 4 };
+                    if every > 0 && (r / 13) % every == 0 { let v = self.voice(); self.sfx.push(v); self.chirp = 1.0; if w.talk == Freq::Often && self.bubble.is_none() { let s = sound(self.species, w.ar); self.say(s, 1.5); } }
+                    let f = self.feel();
+                    let near = w.cursor.is_some_and(|c| (c.0 - self.x).hypot(c.1 - self.y) < 360.0 * kp);
+                    if f == Feel::Angry && near { self.begin(Goal::Avoid, w); }                       // keeps away from the hand
+                    else if f == Feel::Angry && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); self.sfx.push(Sfx::React(f)); } // a stomp
+                    else if f == Feel::Happy && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); }                                  // a happy hop
+                    else { self.begin(g, w); }
+                }
+            }
             Act::Travel { to, then } => {
                 let active = m == Mood::Active;
                 let e = w.energy;
@@ -622,7 +814,74 @@ impl Pet {
                 if self.t >= dur { let r = self.rest_for(w); self.set(Act::Rest(r)); }
             }
         }
+        self.feel_change(w);
         self.cur = self.derive_anim();
+    }
+
+    /// Moods drift back to content; a click burst, a meal or a shake moves them (see `after_click`).
+    fn mood_tick(&mut self, dt: f32, w: &World) {
+        let hungry = self.hunger >= HUNGRY;
+        if hungry && !self.was_hungry && w.moods { let s = line(Line::Hungry, w.ar, self.species); self.chat(s, 2.6, w); }
+        self.was_hungry = hungry;
+        if !w.moods { self.v = 0.0; self.dizzy = 0.0; self.clicks.clear(); self.feel_prev = Feel::Content; return; }
+        let target = if hungry { -0.2 } else { 0.0 };
+        self.v += (target - self.v).clamp(-MOOD_DECAY * dt, MOOD_DECAY * dt);
+        self.dizzy = (self.dizzy - dt).max(0.0);
+        for a in &mut self.clicks { *a += dt; }
+        self.clicks.retain(|&a| a < CLICK_WINDOW);
+        self.mood_cool = (self.mood_cool - dt).max(0.0);
+    }
+
+    /// The pet was clicked (and is awake): it jumps and answers in the voice of the mood the click puts it in.
+    fn click(&mut self, w: &World) {
+        self.set(Act::Jump);
+        self.kick(-5.0, -5.0);
+        self.chirp = 1.0;
+        if w.moods {
+            self.clicks.push(0.0);
+            self.v = after_click(self.v, self.clicks.len());
+            let f = self.feel();
+            self.feel_prev = f; // answered here, not again by `feel_change`
+            if f != Feel::Content {
+                self.sfx.push(Sfx::React(f));
+                let s = react_line(f, w.ar, self.species);
+                self.say(s, 1.8);
+                return;
+            }
+        }
+        self.sfx.push(Sfx::Voice);
+        let s = sound(self.species, w.ar);
+        self.say(s, 1.5);
+    }
+
+    /// A new feeling (not from a click) gets its call and its line, at most once every five seconds.
+    fn feel_change(&mut self, w: &World) {
+        let f = self.feel();
+        if f == self.feel_prev { return; }
+        self.feel_prev = f;
+        if self.mood_cool > 0.0 || f == Feel::Content || matches!(self.act, Act::Sleep) { return; }
+        self.mood_cool = 5.0;
+        self.sfx.push(Sfx::React(f)); // before the bubble, so the call wins the one-second gap over the bubble's own sound
+        let s = react_line(f, w.ar, self.species);
+        if matches!(f, Feel::Angry | Feel::Dizzy) { self.say(s, 2.4); } else { self.chat(s, 2.4, w); }
+    }
+
+    /// What a resting pet does with its feelings: a dizzy one staggers in wobbling circles; an angry one turns its back on the cursor.
+    fn rest_mood(&mut self, dt: f32, w: &World) {
+        if !w.moods { return; }
+        let kp = w.kp();
+        if self.dizzy > 0.0 {
+            self.heading += dt * (1.4 + 1.6 * (self.clock * 3.1).sin());
+            let sp = 26.0 * kp * dt * (0.6 + 0.6 * (self.clock * 5.0).sin());
+            self.x += self.heading.cos() * sp; self.y += self.heading.sin() * sp;
+            if let Some(fy) = w.floor { self.y = fy; }
+            let p = clamp((self.x, self.y), w.w, w.h, kp, self.species);
+            self.x = p.0; self.y = p.1;
+            self.cycle += sp / kp * TAU / 22.0;
+            self.moving = true;
+        } else if self.feel() == Feel::Angry {
+            if let Some(c) = w.cursor { self.heading = turn_toward(self.heading, (self.y - c.1).atan2(self.x - c.0), 3.0 * dt); }
+        }
     }
 
     fn arrive_if_near(&mut self, to: (f32, f32), then: Goal, w: &World) {
@@ -652,6 +911,7 @@ impl Pet {
                 self.eating(tg);
                 if self.t >= len && self.bubble.is_none() {
                     let ext = if let Kind::File(e) = &it.kind { e.clone() } else { String::new() };
+                    self.hunger = (self.hunger - 0.5).max(0.0); self.joy(0.3); // a (pretend) snack
                     self.say(burp(&ext, w.ar, self.species), 2.5);
                 }
             },
@@ -673,9 +933,13 @@ impl Pet {
             }
             Goal::Fly => {
                 if let Some(f) = self.fly { self.turn(f.0, f.1); self.eating(f); }
-                if self.t >= len * 0.7 && self.fly.is_some() { self.fly = None; self.hunger = 0.0; let s = line(Line::Yum, w.ar, self.species); self.say(s, 2.0); }
+                if self.t >= len * 0.7 && self.fly.is_some() {
+                    self.fly = None; self.hunger = 0.0; self.joy(0.7);
+                    if w.moods { self.later.push((1.1, Sfx::React(Feel::Happy))); } // after the bite, so the two calls do not collide
+                    let s = line(Line::Yum, w.ar, self.species); self.say(s, 2.0);
+                }
             }
-            Goal::Wander => {}
+            Goal::Wander | Goal::Avoid => {}
         }
     }
 
@@ -699,7 +963,7 @@ impl Pet {
                 _ => Anim::Idle,
             },
             Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else { Anim::Idle },
-            Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else { Anim::Idle },
+            Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.moving { Anim::Walk } else { Anim::Idle },
         }
     }
 
@@ -707,7 +971,11 @@ impl Pet {
         let mood = w.mood();
         let asleep = matches!(self.act, Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Bin, .. }) && !self.dig && self.t > 1.0;
         let kp = w.kp();
-        let look = if asleep || self.blink < 0.0 { None } else {
+        let feel = self.feel();
+        let held = matches!(self.act, Act::Held).then_some(self.held_t);
+        let face = face_for(feel, self.hunger, held, asleep, w.moods);
+        let look = if asleep { None } else if face == Face::Dizzy { Some(((self.clock * 9.0).cos(), (self.clock * 9.0).sin())) }
+            else if self.blink < 0.0 { None } else if face == Face::Resigned { Some((0.0, 0.75)) } else {
             let target = self.eat_target.or(w.cursor);
             Some(target.map(|(tx, ty)| {
                 let (dx, dy) = (tx - self.x, ty - (self.y - 30.0 * kp));
@@ -718,16 +986,18 @@ impl Pet {
         // never frozen: a resting body breathes; a hard landing wobbles once and settles
         let resting = matches!(self.act, Act::Rest(_) | Act::Sleep | Act::Do { .. });
         let wobble = if self.settle < 0.8 { -0.3 * (-7.0 * self.settle).exp() * (18.0 * self.settle).cos() } else { 0.0 };
-        let squash = self.squash + wobble + if resting { 0.02 * self.breath.sin() } else { 0.0 };
+        let squash = self.squash + wobble + if resting { 0.02 * self.breath.sin() } else { 0.0 } + if feel == Feel::Dizzy { 0.06 * (self.clock * 8.0).sin() } else { 0.0 };
         Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
             eat: self.eat_target.map(|target| Eating { kind: self.species.eat_kind(), t: self.t, target }),
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
-            dig: self.dig, fly: self.fly, scale: w.scale }
+            dig: self.dig, fly: self.fly, scale: w.scale,
+            feel, face, hunger: self.hunger, cheeks: [self.jig[0].0, self.jig[1].0], fx: self.clock }
     }
 
     /// True when nothing moves but blinking: the app can draw at 10 fps.
     pub fn calm(&self) -> bool {
         matches!(self.act, Act::Rest(_) | Act::Sleep) && self.bubble.is_none() && self.fly.is_none() && self.chirp <= 0.0 && self.settle >= 0.8
+            && (self.species != Species::Frog || jig_at_rest(&self.jig)) && matches!(self.feel(), Feel::Content) && self.dizzy <= 0.0 && self.later.is_empty()
     }
 }
 
@@ -916,7 +1186,7 @@ mod tests {
     #[test]
     fn lines_belong_to_the_animal() {
         let lines = [Line::Grumble, Line::BinFull, Line::BinNap, Line::BinEmptied, Line::Downloads, Line::DesktopDir, Line::Hello, Line::Missed,
-            Line::NotFood, Line::Yum, Line::Yawn, Line::Held, Line::Dropped];
+            Line::NotFood, Line::Yum, Line::Yawn, Line::Held, Line::Dropped, Line::Hungry];
         let kinds = [Kind::Bin, Kind::ThisPc, Kind::Folder, Kind::File("pdf".into())];
         for sp in [Species::Penguin, Species::Lizard, Species::Cricket] {
             let mut all: Vec<String> = Vec::new();
@@ -1074,5 +1344,304 @@ mod tests {
             p.x - 960.0
         };
         assert!(reach(1.5) > reach(1.0) * 1.4);
+    }
+
+    /// A fresh pet, noon, nothing on the desktop; `click` for one frame.
+    fn click(p: &mut Pet, w: &World) {
+        let mut c = *w;
+        c.click_frog = true;
+        p.step(1.0 / 30.0, &c);
+    }
+
+    /// One click delights, two still do, three annoy, five enrage; the mood fades back to content in a minute or two.
+    #[test]
+    fn click_bursts_escalate_and_the_mood_decays() {
+        // the rule itself
+        let mut v = 0.0;
+        let seen: Vec<Feel> = (1..=5).map(|n| { v = after_click(v, n); feel_of(v, 0.0) }).collect();
+        assert_eq!(seen, [Feel::Happy, Feel::Happy, Feel::Annoyed, Feel::Annoyed, Feel::Angry]);
+        // on a real pet: clicks 0.3 s apart
+        let items: [Item; 0] = [];
+        let w = world(&items, 12);
+        for sp in SPECIES {
+            let mut p = Pet::new(3, 1920.0, 1200.0);
+            p.species = sp;
+            let mut feels = Vec::new();
+            for _ in 0..5 {
+                click(&mut p, &w);
+                feels.push(p.feel());
+                for _ in 0..9 { p.step(1.0 / 30.0, &w); }
+            }
+            assert_eq!(feels, [Feel::Happy, Feel::Happy, Feel::Annoyed, Feel::Annoyed, Feel::Angry], "{sp:?}");
+            let sfx = p.drain_sfx();
+            assert!(sfx.contains(&Sfx::React(Feel::Happy)) && sfx.contains(&Sfx::React(Feel::Angry)), "{sp:?} reacted silently: {sfx:?}");
+            assert_eq!(p.pose(&w).face, Face::Angry);
+            // 40 s later it is still cross; after two minutes it is calm again
+            for _ in 0..(40 * 30) { p.step(1.0 / 30.0, &w); }
+            assert!(matches!(p.feel(), Feel::Annoyed | Feel::Angry), "{sp:?} forgave after 40 s: {:?}", p.feel());
+            for _ in 0..(80 * 30) { p.step(1.0 / 30.0, &w); }
+            assert_eq!(p.feel(), Feel::Content, "{sp:?} still cross after two minutes");
+        }
+        // a click once in a while (outside the 4 s window) is always a happy one
+        let mut p = Pet::new(5, 1920.0, 1200.0);
+        for _ in 0..3 { click(&mut p, &w); assert_eq!(p.feel(), Feel::Happy); for _ in 0..(5 * 30) { p.step(1.0 / 30.0, &w); } }
+    }
+
+    /// With "moods and reactions" off a click is the old plain jump and croak, and nothing else changes.
+    #[test]
+    fn moods_off_means_the_plain_voice() {
+        let items: [Item; 0] = [];
+        let mut w = world(&items, 12);
+        w.moods = false;
+        let mut p = Pet::new(3, 1920.0, 1200.0);
+        for _ in 0..6 { click(&mut p, &w); for _ in 0..9 { p.step(1.0 / 30.0, &w); } }
+        assert_eq!(p.feel(), Feel::Content);
+        assert_eq!(p.pose(&w).face, Face::Plain);
+        let sfx = p.drain_sfx();
+        assert!(sfx.contains(&Sfx::Voice) && !sfx.iter().any(|s| matches!(s, Sfx::React(_))), "{sfx:?}");
+    }
+
+    /// Hunger rises with time (faster when it eats often) and falls when it eats its own food; the face follows mood and hunger.
+    #[test]
+    fn hunger_rises_feeding_resets_it_and_the_face_follows() {
+        let items: [Item; 0] = [];
+        let mut w = world(&items, 12);
+        let mut p = Pet::new(7, 1920.0, 1200.0);
+        for _ in 0..(600 * 4) { p.step(0.25, &w); }
+        assert!((p.hunger - 0.5).abs() < 0.02, "10 minutes should be half hungry: {}", p.hunger);
+        assert!((p.hunger_level() - p.hunger).abs() < 1e-6);
+        let mut often = Pet::new(7, 1920.0, 1200.0);
+        w.eat = Freq::Often;
+        for _ in 0..(600 * 4) { often.step(0.25, &w); }
+        assert!(often.hunger > p.hunger * 2.0, "eating often = hungrier sooner");
+        // crossing "hungry enough" is announced, with the animal's own words and a bubble sound
+        w.eat = Freq::Normal;
+        let mut q = Pet::new(7, 1920.0, 1200.0);
+        q.hunger = HUNGRY - 0.0001;
+        for _ in 0..10 { q.step(0.1, &w); }
+        assert_eq!(q.pose(&w).bubble.as_deref(), Some(line(Line::Hungry, false, Species::Frog)));
+        assert!(q.drain_sfx().contains(&Sfx::Bubble(Feel::Content)));
+        assert_eq!(q.pose(&w).face, Face::Hungry);
+        // feeding: its own food (a double click on the desktop) empties the tummy and makes it happy, with a call a moment later
+        w.dbl = Some((700.0, 600.0));
+        q.step(0.03, &w);
+        w.dbl = None;
+        let mut sfx = Vec::new();
+        for _ in 0..600 {
+            q.step(1.0 / 30.0, &w);
+            sfx.extend(q.drain_sfx());
+            if q.hunger == 0.0 && q.fly.is_none() { break; }
+        }
+        assert!(q.hunger < 0.05, "still hungry: {}", q.hunger);
+        assert_eq!(q.feel(), Feel::Happy);
+        for _ in 0..60 { q.step(1.0 / 30.0, &w); sfx.extend(q.drain_sfx()); }
+        assert!(sfx.contains(&Sfx::React(Feel::Happy)), "no happy call after the meal: {sfx:?}");
+        assert!(q.pose(&w).hunger < 0.05);
+        // the expression choice
+        use Feel::*;
+        let f = |feel, hunger, held, asleep, moods| face_for(feel, hunger, held, asleep, moods);
+        assert_eq!(f(Content, 0.05, None, false, true), Face::Sated, "full: content blink");
+        assert_eq!(f(Content, 0.5, None, false, true), Face::Plain);
+        assert_eq!(f(Content, 0.85, None, false, true), Face::Hungry);
+        assert_eq!(f(Content, 1.4, None, false, true), Face::Hungry);
+        assert_eq!(f(Happy, 1.4, None, false, true), Face::Happy, "a happy pet is happy even when hungry");
+        assert_eq!(f(Annoyed, 0.0, None, false, true), Face::Annoyed);
+        assert_eq!(f(Angry, 0.0, None, false, true), Face::Angry);
+        assert_eq!(f(Dizzy, 0.0, None, false, true), Face::Dizzy);
+        assert_eq!(f(Happy, 0.0, Some(0.4), false, true), Face::Surprised, "just grabbed");
+        assert_eq!(f(Happy, 0.0, Some(SURPRISE_S + 0.1), false, true), Face::Resigned, "held calmly");
+        assert_eq!(f(Dizzy, 0.0, Some(0.1), false, true), Face::Dizzy, "grabbed and shaken");
+        assert_eq!(f(Angry, 1.4, None, true, true), Face::Plain, "asleep");
+        assert_eq!(f(Angry, 1.4, None, false, false), Face::Plain, "moods off");
+    }
+
+    /// A shake (the hand turning back four times in about a second) is told from a slow carry or a gentle swing.
+    #[test]
+    fn a_shake_is_detected_and_a_slow_carry_is_not() {
+        let run = |f: &dyn Fn(f32) -> (f32, f32), secs: f32| {
+            let mut s = Shake::new();
+            let (mut hit_at, dt) = (None, 1.0 / 60.0);
+            for n in 0..(secs / dt) as usize { let t = n as f32 * dt; if s.feed(dt, f(t), 30.0) && hit_at.is_none() { hit_at = Some(t); } }
+            hit_at
+        };
+        let tau = std::f32::consts::TAU;
+        let at = run(&|t| (600.0 + 70.0 * (tau * 3.0 * t).sin(), 400.0), 2.0).expect("a 3 Hz shake of 70 px must be seen");
+        assert!(at < 1.3, "detected after {at} s");
+        assert!(run(&|t| (400.0, 300.0 + 80.0 * (tau * 3.5 * t).sin()), 2.0).is_some(), "up and down counts too");
+        assert!(run(&|t| (100.0 + 300.0 * t, 400.0 - 100.0 * t), 4.0).is_none(), "a slow carry across the screen");
+        assert!(run(&|t| (600.0 + 70.0 * (tau * 0.5 * t).sin(), 400.0), 8.0).is_none(), "a lazy swing, once every two seconds");
+        assert!(run(&|t| (600.0 + 12.0 * (tau * 6.0 * t).sin(), 400.0), 3.0).is_none(), "hand tremor below the swing size");
+        assert!(run(&|_| (500.0, 500.0), 3.0).is_none(), "holding still");
+    }
+
+    /// Picked up: surprise, then a resigned dangle. Shaken: dizzy face and call, staggering after the drop for a few seconds.
+    #[test]
+    fn grab_shake_and_release_show_the_right_faces() {
+        let items: [Item; 0] = [];
+        for sp in SPECIES {
+            let mut p = Pet::new(11, 1920.0, 1200.0);
+            p.species = sp;
+            let mut w = world(&items, 12);
+            for _ in 0..30 { p.step(1.0 / 30.0, &w); }
+            let (x0, y0) = p.pos();
+            // a calm carry: surprised first, resigned after, happy when put down gently
+            w.drag = Drag::Start((x0, y0));
+            p.step(1.0 / 60.0, &w);
+            assert_eq!(p.pose(&w).face, Face::Surprised, "{sp:?}");
+            for n in 0..240 { w.drag = Drag::Hold((x0 + n as f32 * 1.5, y0 - n as f32)); p.step(1.0 / 60.0, &w); }
+            assert_eq!(p.pose(&w).face, Face::Resigned, "{sp:?}");
+            assert_ne!(p.feel(), Feel::Dizzy);
+            w.drag = Drag::Release;
+            p.step(1.0 / 60.0, &w);
+            w.drag = Drag::None;
+            assert_eq!(p.feel(), Feel::Happy, "{sp:?}: a gentle carry is nice");
+            for _ in 0..300 { p.step(1.0 / 30.0, &w); }
+            p.drain_sfx();
+            // now shake it
+            let (x1, y1) = p.pos();
+            w.drag = Drag::Start((x1, y1));
+            p.step(1.0 / 60.0, &w);
+            let mut dizzy_at = None;
+            for n in 0..120 {
+                let t = n as f32 / 60.0;
+                w.drag = Drag::Hold((x1 + 80.0 * (std::f32::consts::TAU * 3.0 * t).sin(), y1));
+                p.step(1.0 / 60.0, &w);
+                if dizzy_at.is_none() && p.pose(&w).face == Face::Dizzy { dizzy_at = Some(t); }
+            }
+            assert!(dizzy_at.is_some_and(|t| t < 1.4), "{sp:?} never got dizzy: {dizzy_at:?}");
+            assert_eq!(p.pose(&w).feel, Feel::Dizzy);
+            assert!(p.drain_sfx().contains(&Sfx::React(Feel::Dizzy)), "{sp:?}: no dizzy call");
+            w.drag = Drag::Release;
+            p.step(1.0 / 60.0, &w);
+            w.drag = Drag::None;
+            // it lands, then staggers: still dizzy two seconds on, moving, turning; fine after DIZZY_S
+            for _ in 0..30 { p.step(1.0 / 30.0, &w); }
+            let at = p.pos();
+            let (mut turned, mut walked) = (0f32, false);
+            let mut prev = p.pose(&w).heading;
+            for _ in 0..30 {
+                p.step(1.0 / 30.0, &w);
+                let h = p.pose(&w).heading;
+                turned += (h - prev).abs(); prev = h;
+                walked |= p.pose(&w).anim == Anim::Walk;
+            }
+            assert_eq!(p.feel(), Feel::Dizzy, "{sp:?} recovered too soon");
+            assert!(turned > 0.5 && (p.pos().0 - at.0).hypot(p.pos().1 - at.1) > 3.0 && walked, "{sp:?} did not stagger: turned {turned}");
+            for _ in 0..(6 * 30) { p.step(1.0 / 30.0, &w); }
+            assert_ne!(p.feel(), Feel::Dizzy, "{sp:?} stayed dizzy");
+        }
+    }
+
+    /// An angry pet keeps away from the cursor and turns its back to it; a happy one hops now and then.
+    #[test]
+    fn angry_pets_avoid_the_cursor_and_happy_ones_hop() {
+        let items: [Item; 0] = [];
+        let mut w = world(&items, 12);
+        w.cursor = Some((1060.0, 720.0));
+        let mut p = Pet::new(9, 1920.0, 1200.0);
+        p.v = -1.0;
+        let d0 = (p.x - 1060.0).hypot(p.y - 720.0);
+        for _ in 0..(12 * 30) { p.step(1.0 / 30.0, &w); }
+        let d1 = (p.x - 1060.0).hypot(p.y - 720.0);
+        assert!(d1 > d0 + 150.0, "an angry pet stayed near the cursor: {d0} -> {d1}");
+        // its back is to the cursor: heading points away (cos of the angle between "away" and heading > 0)
+        let away = (p.y - 720.0).atan2(p.x - 1060.0);
+        assert!((p.heading - away).cos() > 0.5, "not turned away: heading {} away {away}", p.heading);
+        // happy: hops in place from time to time
+        let mut h = Pet::new(9, 1920.0, 1200.0);
+        let w2 = world(&items, 12);
+        let mut jumps = 0;
+        for _ in 0..(60 * 30) { h.v = 0.9; let was = matches!(h.act, Act::Jump); h.step(1.0 / 30.0, &w2); if !was && matches!(h.act, Act::Jump) { jumps += 1; } }
+        assert!(jumps >= 2, "a happy pet never hopped: {jumps}");
+    }
+
+    /// The frog's cheeks are damped springs: a kick makes them swing both ways and they settle; the hops, landings, drops and wiggles kick them.
+    #[test]
+    fn cheek_spring_wobbles_then_settles() {
+        let mut j = [(0.0f32, 14.0f32), (0.0, 12.0)];
+        let (mut peak, mut flips, mut prev) = (0f32, 0, 0f32);
+        for n in 0..(3 * 60) {
+            jig_step(&mut j, 1.0 / 60.0);
+            peak = peak.max(j[0].0.abs());
+            if n > 0 && j[0].0 * prev < 0.0 { flips += 1; }
+            prev = j[0].0;
+            assert!(j[0].0.abs() <= 1.3 + 1e-4);
+        }
+        assert!(peak > 0.4, "too stiff to see: {peak}");
+        assert!(flips >= 3, "no bounce: {flips} zero crossings");
+        assert!(jig_at_rest(&j), "not settled after 3 s: {j:?}");
+        assert!((j[0].0 - j[1].0).abs() > 0.0 || j[0].1 != j[1].1, "the two cheeks must not move in lockstep");
+        // a long frame (0.25 s, the brain's cap) is integrated in small steps: still stable
+        let mut k = [(0.0f32, 14.0f32), (0.0, 14.0)];
+        for _ in 0..40 { jig_step(&mut k, 0.25); }
+        assert!(jig_at_rest(&k));
+        // events on a real frog
+        let items: [Item; 0] = [];
+        let w = world(&items, 12);
+        let moved = |p: &mut Pet, n: usize| { let mut m = 0f32; for _ in 0..n { p.step(1.0 / 60.0, &w); m = m.max(p.pose(&w).cheeks[0].abs()); } m };
+        let mut p = Pet::new(1, 1920.0, 1200.0);
+        moved(&mut p, 600); // rest
+        let (x0, y0) = p.pos();
+        p.set(Act::Travel { to: (x0 + 400.0, y0), then: Goal::Wander });
+        assert!(moved(&mut p, 400) > 0.3, "a hop does not jiggle the cheeks");
+        let mut q = Pet::new(1, 1920.0, 1200.0);
+        let mut c = w; c.drag = Drag::Start(q.pos());
+        q.step(1.0 / 60.0, &c);
+        c.drag = Drag::Release;
+        q.step(1.0 / 60.0, &c);
+        assert!(moved(&mut q, 120) > 0.5, "being dropped does not jiggle the cheeks");
+        assert!(!q.calm() || jig_at_rest(&q.jig), "the app must keep drawing while they move");
+        let mut r = Pet::new(1, 1920.0, 1200.0);
+        r.wig = 0.0;
+        assert!(moved(&mut r, 90) > 0.2, "an idle wiggle does not jiggle the cheeks");
+        // and they come to rest by themselves
+        for _ in 0..(20 * 60) { r.step(1.0 / 60.0, &w); }
+        assert!(jig_at_rest(&r.jig) || r.wig < 8.0);
+    }
+
+    /// Every speech bubble asks for a short call of the animal; the call is in the voice of the mood when it has one.
+    #[test]
+    fn every_bubble_asks_for_a_sound() {
+        let items: [Item; 0] = [];
+        let w = world(&items, 2);
+        let mut p = Pet::new(7, 1920.0, 1200.0);
+        for _ in 0..10 { p.step(0.03, &w); }
+        p.drain_sfx();
+        let mut c = w;
+        c.click_frog = true;
+        p.step(0.03, &c); // asleep: "five more minutes"
+        assert!(p.pose(&c).bubble.is_some());
+        assert!(p.drain_sfx().contains(&Sfx::Bubble(Feel::Content)));
+        // an angry pet's bubble is an angry call
+        let w = world(&items, 12);
+        let mut q = Pet::new(7, 1920.0, 1200.0);
+        for _ in 0..5 { click(&mut q, &w); for _ in 0..9 { q.step(1.0 / 30.0, &w); } }
+        let sfx = q.drain_sfx();
+        assert!(sfx.contains(&Sfx::Bubble(Feel::Angry)) && sfx.contains(&Sfx::React(Feel::Angry)), "{sfx:?}");
+        // the reaction call comes before the bubble's, so the one-second gap keeps the call
+        let first = sfx.iter().rposition(|s| *s == Sfx::React(Feel::Angry)).unwrap();
+        assert!(sfx[first + 1..].iter().all(|s| matches!(s, Sfx::Bubble(_))));
+    }
+
+    /// The reaction lines belong to each animal too, in both languages.
+    #[test]
+    fn reaction_lines_belong_to_the_animal() {
+        for sp in SPECIES {
+            let mut seen = std::collections::BTreeSet::new();
+            for f in [Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy] {
+                for ar in [false, true] {
+                    let s = react_line(f, ar, sp);
+                    assert!(!s.is_empty(), "{sp:?} {f:?} {ar} has no line");
+                    seen.insert(s);
+                    if sp != Species::Frog {
+                        let l = s.to_lowercase();
+                        for bad in ["pond", "fly", "frog", "tongue", "ribbit", "croak", "بركة", "ذباب", "ضفد"] { assert!(!l.contains(bad), "{sp:?} says `{s}` (contains `{bad}`)"); }
+                    }
+                }
+            }
+            assert_eq!(seen.len(), 8, "{sp:?}: lines repeat");
+            for ar in [false, true] { assert!(!line(Line::Hungry, ar, sp).is_empty()); }
+        }
+        assert_eq!(react_line(Feel::Content, false, Species::Frog), "");
     }
 }

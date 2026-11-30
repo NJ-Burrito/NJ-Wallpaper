@@ -251,6 +251,8 @@ mod tests {
 
     #[test]
     fn icon_directory_parses() {
+        // the tray now loads the exe's resource; this still checks that the icon file itself is a well-formed directory
+        const ICO: &[u8] = include_bytes!("../assets/app.ico");
         let id = unsafe { LookupIconIdFromDirectoryEx(ICO.as_ptr(), true, 32, 32, LR_DEFAULTCOLOR) };
         assert!(id > 0 && (id as usize) < ICO.len());
     }

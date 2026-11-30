@@ -275,6 +275,7 @@ fn handle(ctx: &Ctx, m: Value) {
             let c = update(|c| if let Some(n) = set_path(c, &path, m["value"].clone()) { *c = n; ok = true; });
             if let (Some(c), true) = (c, ok) { push_cfg(p, &c); }
         }
+        "petstate" => push(p, json!({"type": "petstate", "state": crate::pet_state::read()})),
         "thumb" => { let _ = ctx.thumbs.lock().map(|t| t.send(PathBuf::from(str_of(&m, "path")))); }
         "pickFolder" => {
             let ar = m["ar"].as_bool().unwrap_or(false);

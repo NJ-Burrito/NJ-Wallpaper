@@ -52,14 +52,17 @@ The frog only reacts while the desktop itself is in front (click an empty spot o
 | Leave it alone | Hops between icons, renames them in a bubble («ThisFrog»), digs in a full Recycle Bin and naps in an empty one. |
 | Look at the time | 06–10 sleepy, 10–18 lively, 18–23 wears a nightcap, 23–06 asleep. |
 | Press and drag the pet | Picks it up: it dangles under the cursor and kicks its legs; let go and it falls, lands with a squash and goes on. Only the pet's own pixels grab it; the desktop still receives the click, so Explorer may also start its selection rectangle. |
+| Click it once, a few times, many times | One click makes it happy; three clicks in a few seconds annoy it; five make it angry (it stomps, turns its back and keeps away from the cursor). The mood fades back to content in a minute or two. |
+| Pick it up gently, or shake it | Grabbed: a surprised face, then a resigned dangle; put down gently it is happy. Shaken (the mouse going back and forth fast): dizzy, with a swirl and stars, and it staggers for a few seconds. |
+| Feed it (double-click) | Happy again; its hunger bar (Settings, Desktop pet tab) drops. Hungry pets droop their eyes and their tummy rumbles. |
 
 When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
 
 Each animal eats its own way and has its own words: the frog flicks its tongue at flies, the lizard lunges and bites beetles, the cricket nibbles leaves, the penguin dips its beak for fish and tosses its head to swallow. Gaits: frog crouch-leap-land, lizard diagonal-limb run with a bending body, cricket six-legged tripod walk and hind-leg jump, penguin waddle (and sometimes a belly slide).
 
-Settings (Desktop pet tab): which animal, size, energy, how many pets (1-3), how often it eats and talks, sleep at night, stay on the taskbar line, ignore the mouse, sound effects and volume.
+The frog's two rump cheeks jiggle after hops, landings and drops. Every pet shows its mood and hunger live on the Desktop pet tab. Settings (Desktop pet tab): which animal, moods and reactions on or off, size, energy, how many pets (1-3), how often it eats and talks, sleep at night, stay on the taskbar line, ignore the mouse, sound effects and volume.
 
-Sound credits: the pet sounds are short real recordings (CC0 from BigSoundBank and Freesound; the penguin call is CC BY 4.0, Favaro et al. 2015, Scientific Reports, via Wikimedia Commons). Sources and licences per file: `assets/pets/sfx/CREDITS.md`.
+Sound credits: the pet sounds are short real recordings (CC0 from BigSoundBank and Freesound); the penguin's voice, `penguin_noot.wav`, was recorded by Nader Alzghoul (the owner) and is released with the project. Every speech bubble also plays a short call of the animal (at most one every three seconds; it follows the sound on/off and volume settings). Sources and licences per file: `assets/pets/sfx/CREDITS.md`.
 
 
 ## Build and test
