@@ -13,6 +13,14 @@ impl Quality {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Fit { #[default] Fill, Fit, Stretch, Center }
 
+/// How the library grid is ordered (kept between runs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum SortKey { #[default] Name, Added, Modified, Size, Type, Random }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LibSort { pub key: SortKey, pub desc: bool }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum Lang { #[default] Auto, En, Ar }
 
@@ -85,6 +93,7 @@ pub struct Config {
     pub paused: bool,
     pub auto_pause: AutoPause,
     pub library: PathBuf,
+    pub lib_sort: LibSort,
     pub lang: Lang,
     pub start_with_windows: bool,
     pub pet: PetCfg,
@@ -98,7 +107,7 @@ impl Default for Config {
         let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
-            library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
+            library: pics.join("NJ-Wallpaper"), lib_sort: LibSort::default(), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
             online: OnlineCfg::default(), window: WindowCfg::default(),
             screens: BTreeMap::new(),
         }
@@ -177,6 +186,15 @@ mod tests {
         c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Fit });
         save_at(&p, &c).unwrap();
         assert_eq!(load_or_keep_at(&p, None), c);
+    }
+
+    #[test]
+    fn old_config_without_lib_sort_loads() {
+        let c: Config = toml::from_str("quality = 'High'\n[screens.A]\nfit = 'Fit'\n").unwrap();
+        assert_eq!(c.lib_sort, LibSort { key: SortKey::Name, desc: false });
+        assert_eq!(c.screens["A"].fit, Fit::Fit);
+        let c: Config = toml::from_str("[lib_sort]\nkey = 'Size'\ndesc = true\n").unwrap();
+        assert_eq!(c.lib_sort, LibSort { key: SortKey::Size, desc: true });
     }
 
     #[test]

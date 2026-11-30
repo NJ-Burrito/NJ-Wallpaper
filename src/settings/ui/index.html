@@ -34,7 +34,16 @@
         <div class="row"><button class="btn" id="b-folder" data-i="lib_change"></button><button class="btn pri" id="b-add" data-i="lib_add"></button></div>
       </div>
       <p class="mut" data-i="lib_drop" style="margin:8px 0 12px"></p>
+      <div class="row" id="libbar" style="margin-bottom:10px">
+        <input type="search" id="libq" data-ph="lib_search" aria-label="Search">
+        <label class="row"><span data-i="sort_by"></span><select id="sortkey"></select></label>
+        <button class="btn" id="sortdir" type="button"></button>
+      </div>
+      <div class="row" id="folders" role="group" style="margin-bottom:10px"></div>
+      <div class="row" id="selbar" hidden style="margin-bottom:10px"></div>
+      <div class="mut" id="libmsg" role="status" style="min-height:1.5em"></div>
       <div class="grid" id="grid"></div>
+      <div class="msg" id="nomatch" data-i="lib_nomatch" hidden></div>
       <div class="empty" id="empty" hidden>
         <h3 data-i="empty_title"></h3><div class="mut" data-i="empty_text"></div>
         <div class="row"><button class="btn" id="b-folder2" data-i="lib_change"></button><button class="btn pri" id="b-add2" data-i="lib_add"></button></div>
@@ -113,6 +122,9 @@
   <span class="mut ltr" id="ver"></span>
   <button class="btn" id="b-close" data-i="footer_close"></button>
 </footer>
+
+<div class="ctx" id="ctx" role="menu" hidden></div>
+<dialog id="dlg"><form method="dialog" id="dlgform"><h3 id="dlgt"></h3><input type="text" id="dlgin" autocomplete="off" spellcheck="false"><div class="row"><button class="btn" id="dlgno" type="button" data-i="dlg_cancel"></button><button class="btn pri" id="dlgok" value="ok" data-i="dlg_ok"></button></div></form></dialog>
 
 <script>const I18N=/*I18N*/;</script>
 <script>/*APP*/</script>
