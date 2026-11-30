@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- NJ-Wallpaper logo master, 1024 x 1024. Own vector art, no third-party parts, no text, hand-built.
+     Family frame (rounded tile, light from the top-left, rim line, glossy ice tiles) as NJ-Sort and NJ-Flush.
+     Idea: a scene lives behind your icons. Three ice tiles = the desktop icons in front; behind them a dusk
+     horizon with two ridges and a coral sun inside two quiet ripple rings (the "live" pulse).
+     Used for 48 px and larger. Smaller sizes: logo-small.svg (20-40 px) and logo-tiny.svg (16 px).
+     Regenerate the PNG/ICO: uv run --with pillow python tools/make-logo.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#1E6A78"/><stop offset="0.45" stop-color="#0F3441"/><stop offset="1" stop-color="#071720"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="664" cy="640" r="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF7A5C" stop-opacity="0.45"/><stop offset="0.55" stop-color="#FF7A5C" stop-opacity="0.10"/><stop offset="1" stop-color="#FF7A5C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gloss" cx="240" cy="110" r="560" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="1" stop-color="#FF7A5C" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFC4AA"/><stop offset="0.45" stop-color="#FF7A5C"/><stop offset="1" stop-color="#E24B36"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#DDF1F2"/><stop offset="1" stop-color="#9CC6CB"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.85"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A8793"/><stop offset="1" stop-color="#0E3E49"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10404D"/><stop offset="1" stop-color="#062029"/>
+    </linearGradient>
+    <filter id="b20" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="b40" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter>
+    <clipPath id="tc"><rect x="40" y="40" width="944" height="944" rx="214"/></clipPath>
+  </defs>
+
+  <!-- tile -->
+  <rect x="40" y="40" width="944" height="944" rx="214" fill="url(#sky)"/>
+  <g clip-path="url(#tc)">
+    <rect x="40" y="40" width="944" height="944" fill="url(#glow)"/>
+    <!-- ripple rings round the sun: the wallpaper is alive -->
+    <circle cx="664" cy="640" r="268" fill="none" stroke="#FF9A80" stroke-opacity="0.16" stroke-width="7"/>
+    <circle cx="664" cy="640" r="212" fill="none" stroke="#FF9A80" stroke-opacity="0.30" stroke-width="7"/>
+    <!-- sun, with a soft halo -->
+    <circle cx="664" cy="640" r="170" fill="#FF7A5C" opacity="0.55" filter="url(#b40)"/>
+    <circle cx="664" cy="640" r="150" fill="url(#sun)"/>
+    <ellipse cx="632" cy="580" rx="86" ry="46" fill="#FFFFFF" opacity="0.28" transform="rotate(-24 632 580)"/>
+    <!-- far ridge (hides the lower part of the sun), rim-lit -->
+    <path d="M40 700 C170 612 270 590 380 640 C470 682 560 744 690 704 C790 672 880 600 984 636 V984 H40 Z" fill="url(#far)"/>
+    <path d="M40 700 C170 612 270 590 380 640 C470 682 560 744 690 704 C790 672 880 600 984 636" fill="none" stroke="#7FD0D6" stroke-opacity="0.55" stroke-width="5"/>
+    <!-- near ridge -->
+    <path d="M40 824 C200 748 330 756 476 820 C620 884 780 888 984 796 V984 H40 Z" fill="url(#near)"/>
+    <path d="M40 824 C200 748 330 756 476 820 C620 884 780 888 984 796" fill="none" stroke="#5FB6BE" stroke-opacity="0.35" stroke-width="4"/>
+    <rect x="40" y="40" width="944" height="944" fill="url(#gloss)"/>
+  </g>
+  <rect x="43" y="43" width="938" height="938" rx="211" fill="none" stroke="url(#rim)" stroke-width="6"/>
+
+  <!-- the desktop icons in front: three ice tiles -->
+  <g>
+    <rect x="132" y="146" width="150" height="150" rx="38" fill="#02090D" opacity="0.6" filter="url(#b20)"/>
+    <rect x="132" y="132" width="150" height="150" rx="38" fill="url(#ice)"/>
+    <rect x="140" y="138" width="134" height="62" rx="30" fill="url(#sheen)" opacity="0.55"/>
+    <rect x="133.5" y="133.5" width="147" height="147" rx="36.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3" opacity="0.5"/>
+
+    <rect x="132" y="346" width="150" height="150" rx="38" fill="#02090D" opacity="0.6" filter="url(#b20)"/>
+    <rect x="132" y="332" width="150" height="150" rx="38" fill="url(#ice)"/>
+    <rect x="140" y="338" width="134" height="62" rx="30" fill="url(#sheen)" opacity="0.55"/>
+    <rect x="133.5" y="333.5" width="147" height="147" rx="36.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3" opacity="0.5"/>
+
+    <rect x="132" y="546" width="150" height="150" rx="38" fill="#02090D" opacity="0.6" filter="url(#b20)"/>
+    <rect x="132" y="532" width="150" height="150" rx="38" fill="url(#ice)"/>
+    <rect x="140" y="538" width="134" height="62" rx="30" fill="url(#sheen)" opacity="0.55"/>
+    <rect x="133.5" y="533.5" width="147" height="147" rx="36.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3" opacity="0.5"/>
+  </g>
+</svg>

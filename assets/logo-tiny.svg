@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- NJ-Wallpaper logo for 16 px (tray, small icon). Drawn on a 16 x 16 pixel grid so edges land on whole pixels
+     when rendered at 16 px: tile, two ice squares, one sun, one ridge. Scale 64x gives the 1024 master. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="1024" height="1024" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#22707E"/><stop offset="1" stop-color="#0A2530"/></linearGradient>
+    <clipPath id="tc"><rect x="0" y="0" width="16" height="16" rx="3.6"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="16" height="16" rx="3.6" fill="url(#sky)"/>
+  <g clip-path="url(#tc)">
+    <circle cx="10.5" cy="8.5" r="3.5" fill="#FF7A5C"/>
+    <path d="M0 11 C3 9.8 5 10 8 11.2 S13 11.6 16 10.2 V16 H0 Z" fill="#0B3A46"/>
+    <path d="M0 13 C4 12.2 8 13.4 11 13.6 S14.5 13 16 12.6 V16 H0 Z" fill="#07242E"/>
+  </g>
+  <rect x="2" y="2" width="4" height="3" rx="1" fill="#FFFFFF"/>
+  <rect x="2" y="6.5" width="4" height="3" rx="1" fill="#FFFFFF"/>
+</svg>

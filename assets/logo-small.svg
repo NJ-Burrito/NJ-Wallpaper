@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- NJ-Wallpaper logo, simplified for 20, 24, 32 and 40 px: no blur, no rings, no rim gradients, bolder shapes.
+     Two ice tiles, one sun, one ridge. 1024 x 1024 viewBox. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#1F6C7A"/><stop offset="1" stop-color="#08202A"/></linearGradient>
+    <linearGradient id="sun" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#FFB69C"/><stop offset="1" stop-color="#F2573F"/></linearGradient>
+    <clipPath id="tc"><rect x="24" y="24" width="976" height="976" rx="228"/></clipPath>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="228" fill="url(#sky)"/>
+  <g clip-path="url(#tc)">
+    <circle cx="672" cy="610" r="212" fill="url(#sun)"/>
+    <path d="M24 720 C200 620 330 640 470 700 C640 770 800 700 1000 640 V1000 H24 Z" fill="#0B3A46"/>
+    <path d="M24 850 C240 790 420 830 560 880 C720 930 880 880 1000 840 V1000 H24 Z" fill="#07242E"/>
+  </g>
+  <rect x="116" y="116" width="244" height="244" rx="62" fill="#F4FBFB"/>
+  <rect x="116" y="400" width="244" height="244" rx="62" fill="#F4FBFB"/>
+</svg>
