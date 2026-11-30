@@ -22,9 +22,15 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
   - Merged crews: light theme + logo intro + Apple-style polish (ui2); frog sound, noot, frog cheeks, moods,
     hunger + status in settings, bubble sounds, grab/shake faces (pets2); per-pet fix crews frog/cricket/lizard/penguin.
   - RAM with Nader's own video at High: 0.2.1 286 MB vs 0.2.2 208 MB (video decoder dominates; not a regression).
-- **Running now:** pets round 3 (worktree `Desktop\NJW-wt\pets3`, branch `crew/pets3`), brief
-  `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`: overlay above icons, per-file-type play, nests, tools,
-  "Back to normal". When it reports: merge, test, release build, anti-sabotage, 0.2.3.
+- **v0.2.3 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.3, same exe at
+  `Desktop\NJ-Wallpaper.exe`. Pets round 3 merged (brief `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`):
+  click-through overlay above icons/below apps (`src/overlay.rs`, `src/layer.rs`, setting "Walk over icons"),
+  file verbs per species (`src/pet/verbs.rs`), nests (`pet/draw/props.rs`, `pet/brain/play.rs`), tools + "Back to
+  normal" (`pet/tools.rs`, tray + settings). 201 tests pass, 11 ignored; anti-sabotage v0.2.2..HEAD PASS 0 accepted.
+  Live 25 s release run on a copy of Nader's config (High, his video): pet frames p50 16.6 / p95 17.7 ms,
+  282 MB WS / 258 MB private (0.2.2 was 208 MB WS; the overlay layer adds the rest).
+  Not verified live: Win+D, Explorer restart, real click/drag on a pet over an icon, settings page render,
+  second monitor.
 - Open: Arabic strings unproofread; sounds never heard by anyone; lizard foot slide ±7 px with 4 walk frames
   (8 frames = +3 MB); pet RAM above the 10 MB target.
 
