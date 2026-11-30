@@ -1,43 +1,44 @@
 # NJ-Wallpaper
 
-A very light live wallpaper for Windows by Nader Alzghoul. It plays a video or shows a still
-behind the desktop icons, and a pet lives on it: a frog in spring, a cricket in summer, a lizard
-in autumn and a penguin in winter (or the one you pick). It hops around your icons, naps in
-the Recycle Bin, "eats" your files with its tongue and hunts your cursor when it is hungry.
-It is **pretend-only**: it never changes, moves or deletes a file.
+<p align="center"><img src="assets/logo-256.png" width="128" alt="NJ-Wallpaper logo"></p>
+
+A very light live wallpaper for Windows by Nader Alzghoul (NJ-Burrito). It plays a video (with its
+sound, if you want it) or shows a picture behind the desktop icons, and a small pet lives on it: a frog
+in spring, a cricket in summer, a lizard in autumn and a penguin in winter (or the one you pick).
+The pet is **pretend-only**: it never changes, moves or deletes a file. Free and open source (MIT).
+
+**Install (PowerShell, one line):**
+
+```powershell
+irm https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe -OutFile NJ-Wallpaper.exe; Start-Process .\NJ-Wallpaper.exe
+```
+
+Or download `NJ-Wallpaper.exe` from the [latest release](https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest).
 
 ## Run it
 
 1. Double-click `NJ-Wallpaper.exe`. It installs itself to `%LOCALAPPDATA%\NJ-Wallpaper` and starts.
-2. The frog icon in the tray holds the controls:
-   - **Right-click:** Pause, Quality (Low / Balanced / High), Desktop pet (on/off and which animal), Settings, Quit.
-   - **Left-click:** Settings: pick a wallpaper per screen from your library, add your own files,
-     browse Wallhaven and NASA pictures online, list the video wallpapers of your own Wallpaper Engine
-     (Steam) subscriptions, open sites with animated wallpapers, and set the pet.
-3. Double-clicking the exe while it is running opens Settings.
-4. Run `NJ-Wallpaper.exe /uninstall` to stop it and remove autostart. Files stay in
-   `%LOCALAPPDATA%\NJ-Wallpaper`.
+   A newer copy run the same way replaces the installed one.
+2. The icon in the tray (hidden icons) holds the controls:
+   - **Right-click:** Pause/Resume, Mute, Volume, Next wallpaper, Desktop pet, Playback rules,
+     Quality, Settings, Check for updates, Quit.
+   - **Left-click:** Settings.
+3. **Settings** has five pages:
+   - **Library:** your pictures and videos per screen, folders, sort, search, multi-select,
+     right-click to rename, move, show in Explorer or remove (to the Recycle Bin).
+   - **Online:** Wallhaven (safe-for-work), NASA picture of the day, Wikimedia Commons featured
+     pictures, NASA Image Library, Cleveland Museum of Art (CC0), animated-wallpaper sites, and the
+     video wallpapers of your own Wallpaper Engine subscriptions. Every picture shows its credit and
+     licence. No wallpaper is ever generated.
+   - **Playback:** fit (Fill, Fit, Stretch, Center, Tile, Span) with position, zoom and a colour or
+     blurred background; sound (global and per screen, muted on first run); rules for when another
+     app plays sound, is focused, is maximised or full-screen, on battery or battery saver, and on a
+     locked or remote session: keep running, mute, pause or stop.
+   - **Desktop pet:** animal, size, energy, how many, how often it eats and talks, sound, sleep at night.
+   - **About & updates:** version and a check for updates (also once a day on start, if you want).
+4. Run `NJ-Wallpaper.exe /uninstall` to stop it and remove autostart.
 
-Settings live in `%APPDATA%\NJ-Wallpaper\config.toml`. The app picks up edits to that file
-within half a second.
-
-```toml
-quality = "Balanced"          # Low | Balanced | High (60 fps)
-paused = false
-lang = "Auto"                 # Auto | En | Ar (frog speech bubbles)
-[auto_pause]
-fullscreen = true             # a full-screen app is on that screen
-covered = true                # a maximised window is in front
-battery = false
-[pet]
-enabled = true                # the pet
-kind = "Auto"                 # Auto (by season) | Frog | Cricket | Lizard | Penguin
-bubbles = true                # speech bubbles
-hunt = true                   # tries to eat the cursor when hungry
-[screens.'\\.\DISPLAY1']
-file = 'C:\Users\you\Pictures\NJ-Wallpaper\Meadow.jpg'
-fit = "Fill"                  # Fill | Fit | Stretch | Center
-```
+Settings live in `%APPDATA%\NJ-Wallpaper\config.toml`; the app picks up edits within half a second.
 
 ## Playing with the frog
 
@@ -71,6 +72,12 @@ cargo test live_desktop -- --ignored --nocapture   # prints your real desktop ic
 powershell tools\bench-frog.ps1                     # CPU / RAM with and without the frog
 ```
 
+## Updates
+
+Releases are published here on GitHub. The app reads `releases/latest`, and when the tag is newer than
+its own version it downloads `NJ-Wallpaper.exe` from the release and runs it; that copy replaces the
+installed one.
+
 ## Technology
 
 - **Rust**, using the `windows` crate for Win32 and COM.
@@ -81,7 +88,7 @@ powershell tools\bench-frog.ps1                     # CPU / RAM with and without
   to the Source Reader.
 - **Stills:** decoded by WIC.
 - **Settings window:** a WebView2 page (`wry`) in its own short-lived process, `NJ-Wallpaper.exe /settings`.
-  Online pictures come from Wallhaven (safe-for-work only) and NASA; no wallpaper is generated.
+  Online pictures come from the sources above; no wallpaper is generated.
 - **Pet art:** painted sprites rendered from one source, `assets/pets/pets.html` (open it to preview the animals).
   Frog, cricket and lizard are seen from above in 8 headings; the penguin stands upright and wiggles.
 - **Pet:** drawn with Direct2D on the same device. Speech bubbles use DirectWrite in Thmanyah
