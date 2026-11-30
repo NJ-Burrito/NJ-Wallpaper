@@ -61,6 +61,8 @@ impl Species {
             Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
         }
     }
+    /// How far to the side of its food the animal stands to eat it (logical units): the cricket close enough for its mandibles to hold the leaf.
+    pub fn food_gap(self) -> f32 { if self == Species::Cricket { 39.0 } else { 60.0 } }
     /// Highest the body ever rises above the ground.
     pub fn max_lift(self) -> f32 {
         match self.body().gait { Gait::Leap { max } => (max / 4.0).max(JUMP).max(HELD_LIFT), _ => JUMP.max(HELD_LIFT) }
@@ -619,7 +621,7 @@ impl Pet {
             Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
             Goal::Avoid => w.cursor.map(|(cx, cy)| { let (dx, dy) = (self.x - cx, self.y - cy); let d = dx.hypot(dy).max(1.0);
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
-            Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * 60.0 * w.kp(), fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
+            Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * self.species.food_gap() * w.kp(), fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
         };
         if let Some(fy) = w.floor { p.1 = fy; }
         clamp(p, w.w, w.h, w.kp(), self.species)

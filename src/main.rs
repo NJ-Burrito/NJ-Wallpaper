@@ -12,6 +12,8 @@ mod pet_state;
 mod settings;
 #[cfg(test)]
 mod pet_checks;
+#[cfg(test)]
+mod pet_cricket_checks;
 mod surface;
 mod tray;
 mod update;
