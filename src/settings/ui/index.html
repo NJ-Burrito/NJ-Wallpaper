@@ -104,6 +104,34 @@
       </div>
       <label class="tog"><input type="checkbox" data-k="pet.bubbles"><span class="sw"></span><span><b data-i="pet_bubbles"></b><small data-i="pet_bubbles_d"></small></span></label>
       <label class="tog"><input type="checkbox" data-k="pet.hunt"><span class="sw"></span><span><b data-i="pet_hunt"></b><small data-i="pet_hunt_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="pet.click_through"><span class="sw"></span><span><b data-i="pet_click"></b><small data-i="pet_click_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="pet.floor"><span class="sw"></span><span><b data-i="pet_floor"></b><small data-i="pet_floor_d"></small></span></label>
+      <label class="tog"><input type="checkbox" data-k="pet.night_sleep"><span class="sw"></span><span><b data-i="pet_night"></b><small data-i="pet_night_d"></small></span></label>
+      <div class="tog" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">
+        <span><b data-i="pet_size"></b> <output data-for="pet.size" class="ltr"></output><small data-i="pet_size_d"></small></span>
+        <input type="range" data-num="pet.size" min="60" max="160" step="10">
+      </div>
+      <div class="tog" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">
+        <span><b data-i="pet_energy"></b> <output data-for="pet.energy" class="ltr"></output><small data-i="pet_energy_d"></small></span>
+        <input type="range" data-num="pet.energy" min="50" max="150" step="10">
+      </div>
+      <div class="tog" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">
+        <span><b data-i="pet_count"></b> <output data-for="pet.count" class="ltr"></output><small data-i="pet_count_d"></small></span>
+        <input type="range" data-num="pet.count" min="1" max="3" step="1">
+      </div>
+      <div class="tog" style="cursor:default;flex-direction:column;gap:8px">
+        <span><b data-i="pet_eat"></b><small data-i="pet_eat_d"></small></span>
+        <div class="seg" id="peteat" role="group"></div>
+      </div>
+      <div class="tog" style="cursor:default;flex-direction:column;gap:8px">
+        <span><b data-i="pet_talk"></b><small data-i="pet_talk_d"></small></span>
+        <div class="seg" id="pettalk" role="group"></div>
+      </div>
+      <label class="tog"><input type="checkbox" data-k="pet.sound"><span class="sw"></span><span><b data-i="pet_sound"></b><small data-i="pet_sound_d"></small></span></label>
+      <div class="tog" style="cursor:default;flex-direction:column;align-items:stretch;gap:6px">
+        <span><b data-i="pet_volume"></b> <output data-for="pet.volume" class="ltr"></output><small data-i="pet_volume_d"></small></span>
+        <input type="range" data-num="pet.volume" min="0" max="100" step="5">
+      </div>
     </div>
   </section>
 </main>

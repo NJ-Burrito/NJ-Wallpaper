@@ -91,6 +91,16 @@ function renderControls() {
   $("#petkind").replaceChildren(...["Auto", "Frog", "Penguin", "Lizard", "Cricket"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.pet.kind === v), onclick: () => setCfg(["pet", "kind"], v) }, L("pet_" + v))));
   $$("#s-pet .tog input").forEach(i => { if (i.dataset.k !== "pet.enabled") i.closest(".tog").classList.toggle("dis", !cfg.pet.enabled); });
   $("#petkind").closest(".tog").classList.toggle("dis", !cfg.pet.enabled);
+  for (const [id, key] of [["peteat", "eat"], ["pettalk", "talk"]]) {
+    $("#" + id).replaceChildren(...["Rare", "Normal", "Often"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.pet[key] === v), onclick: () => setCfg(["pet", key], v) }, L("pet_freq_" + v))));
+    $("#" + id).closest(".tog").classList.toggle("dis", !cfg.pet.enabled);
+  }
+  $$("input[data-num]").forEach(i => {
+    const v = getK(cfg, i.dataset.num);
+    if (document.activeElement !== i) i.value = v;
+    const o = document.querySelector(`output[data-for="${i.dataset.num}"]`);
+    if (o) o.textContent = i.dataset.num === "pet.count" ? String(v) : v + "%";
+  });
   if (document.activeElement !== $("#nasakey")) $("#nasakey").value = cfg.online.nasa_key || "";
 }
 
@@ -206,6 +216,11 @@ for (const id of ["b-add", "b-add2", "b-add3"]) $("#" + id).onclick = () => send
 $("#b-pause").onclick = () => setCfg(["paused"], !S.cfg.paused);
 $("#fit").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "fit"], e.target.value); };
 $$("input[data-k]").forEach(i => i.addEventListener("change", () => setCfg(i.dataset.k.split("."), i.checked)));
+$$("input[data-num]").forEach(i => i.addEventListener("input", () => {
+  const o = document.querySelector(`output[data-for="${i.dataset.num}"]`);
+  if (o) o.textContent = i.dataset.num === "pet.count" ? i.value : i.value + "%";
+  clearTimeout(i._t); i._t = setTimeout(() => setCfg(i.dataset.num.split("."), Number(i.value)), 150);
+}));
 $("#whform").onsubmit = e => { e.preventDefault(); S.wh.q = $("#whq").value.trim(); S.wh.page = 1; loadWh(); };
 $("#whprev").onclick = () => { S.wh.page = Math.max(1, S.wh.page - 1); loadWh(); $("#main").scrollTop = 0; };
 $("#whnext").onclick = () => { S.wh.page += 1; loadWh(); $("#main").scrollTop = 0; };

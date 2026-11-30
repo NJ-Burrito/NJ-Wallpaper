@@ -402,6 +402,15 @@ mod tests {
         assert_eq!(set_path(&c, &["pet".into(), "kind".into()], json!("Penguin")).unwrap().pet.kind, config::PetKind::Penguin);
         assert!(set_path(&c, &["quality".into()], json!("Ultra")).is_none());
         assert!(set_path(&c, &["pet".into(), "kind".into()], json!("Dragon")).is_none());
+        // the pet sliders send numbers; a string, a negative or an overflowing number is refused
+        let pet = |k: &str, v: serde_json::Value| set_path(&c, &["pet".into(), k.into()], v);
+        assert_eq!(pet("size", json!(130)).unwrap().pet.size, 130);
+        assert_eq!(pet("volume", json!(0)).unwrap().pet.volume, 0);
+        assert_eq!(pet("count", json!(3)).unwrap().pet.count, 3);
+        assert_eq!(pet("eat", json!("Often")).unwrap().pet.eat, config::Freq::Often);
+        assert!(pet("sound", json!(false)).is_some_and(|n| !n.pet.sound));
+        assert!(pet("size", json!("big")).is_none() && pet("size", json!(-5)).is_none() && pet("volume", json!(300)).is_none());
+        assert!(pet("talk", json!("Never")).is_none());
     }
 
     #[test]
