@@ -60,7 +60,7 @@ pub fn art(sp: Species) -> Art {
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 7, size: 120.0, stand: false,
             eyes: &[(82.0, 48.0), (118.0, 48.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 70.0, shadow: (34.0, 22.0, 2.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
-            eyes: &[(80.0, 30.0), (120.0, 30.0)], eye_s: 0.85, lid: 0xE5752F, snout: 92.0, shadow: (50.0, 21.0, 6.0) },
+            eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 8, size: 120.0, stand: true,
             eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
@@ -70,6 +70,13 @@ pub fn art(sp: Species) -> Art {
 const CHEEKS_PNG: &[u8] = include_bytes!("../../assets/pets/frogcheeks.png");
 /// Where the cheeks sit on the frog (art units, head up): x of the left and right one, and their common y.
 const CHEEK_AT: ([f32; 2], f32) = ([71.0, 129.0], 158.0);
+
+/// The lizard's ground shadow: (art-unit y from the snout, half width) down the body, legs' span included. Coordinates are those of `pets.html`
+/// (the animal's pivot is art (100, 100)); `lizard_shadow_path` turns them into a polygon that lies along the heading.
+const LIZARD_SHADOW: [(f32, f32); 16] = [(6.0, 2.0), (12.0, 15.0), (20.0, 28.0), (34.0, 33.0), (48.0, 32.0), (60.0, 30.0), (72.0, 36.0), (88.0, 46.0),
+    (106.0, 54.0), (124.0, 52.0), (140.0, 40.0), (152.0, 24.0), (162.0, 15.0), (180.0, 11.0), (198.0, 7.0), (216.0, 2.0)];
+/// The art is moved by this much down the cell so its mass sits on the pivot (`LDY` in `pets.html`).
+const LIZARD_DY: f32 = 0.6;
 
 /// Eye socket of the penguin seen from the side.
 const SIDE_EYE: (f32, f32) = (128.0, 90.0);
@@ -129,6 +136,8 @@ pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1Solid
     tail: ID2D1PathGeometry1, cap: ID2D1PathGeometry1,
     /// Unit half disc (flat edge on y = 0, round side up) for lids, and a unit heart.
     half: ID2D1PathGeometry1, heart: ID2D1PathGeometry1,
+    /// The lizard's shadow, in logical units, +x towards the snout.
+    liz_shadow: ID2D1PathGeometry1,
     /// Only the animal on screen is kept decoded (and its pick-up mask); the frog's cheeks only while the frog is.
     art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>> }
 
@@ -272,7 +281,15 @@ impl Painter {
             s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(1.0, 0.4), point2: pt(0.2, 0.8), point3: pt(0.0, 1.0) });
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, art: RefCell::new(None), cheeks: RefCell::new(None) };
+            let liz_shadow = factory.CreatePathGeometry()?;
+            let s = liz_shadow.Open()?;
+            let at = |(y, w): (f32, f32), side: f32| { let g = 130.0 / UNITS; pt((100.0 - y - LIZARD_DY) * g, side * w * g) };
+            s.BeginFigure(at(LIZARD_SHADOW[0], 1.0), D2D1_FIGURE_BEGIN_FILLED);
+            for &e in &LIZARD_SHADOW[1..] { s.AddLine(at(e, 1.0)); }
+            for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            s.Close()?;
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, art: RefCell::new(None), cheeks: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -373,11 +390,22 @@ impl Painter {
             let shr = (1.0 - up / 160.0).max(0.55);
             let (hl, hw, shift) = a.shadow;
             let (ox, oy) = ((3.0 + up * 0.35) * kp, (5.0 + up * 0.45) * kp);
+            if p.species == Species::Lizard {
+                // the shape of the body, around the pivot on the ground (so it goes with the lunge), turned with the heading
+                let g = (lay.at.0 + p.lift * 0.25 + ox, lay.at.1 + p.lift * 0.6 + oy);
+                let s = kp * shr;
+                dc.SetTransform(&Matrix3x2 { M11: cs * s, M12: sn * s, M21: -sn * s, M22: cs * s, M31: g.0, M32: g.1 });
+                dc.FillGeometry(&self.liz_shadow, self.c(0, 0.13), None);
+                dc.SetTransform(&Matrix3x2 { M11: cs * s * 0.82, M12: sn * s * 0.82, M21: -sn * s * 0.72, M22: cs * s * 0.72, M31: g.0, M32: g.1 });
+                dc.FillGeometry(&self.liz_shadow, self.c(0, 0.13), None);
+                dc.SetTransform(&id);
+            } else {
             let c = (p.x + ox - cs * shift * kp, p.y + oy - sn * shift * kp);
             dc.SetTransform(&Matrix3x2 { M11: cs, M12: sn, M21: -sn, M22: cs, M31: c.0, M32: c.1 });
             dc.FillEllipse(&el(0.0, 0.0, hl * kp * shr, hw * kp * shr), self.c(0, 0.13));
             dc.FillEllipse(&el(0.0, 0.0, hl * kp * shr * 0.78, hw * kp * shr * 0.78), self.c(0, 0.13));
             dc.SetTransform(&id);
+            }
         }
 
         // the sprite
@@ -724,6 +752,9 @@ fn rf(l: f32, t: f32, r: f32, b: f32) -> D2D_RECT_F { D2D_RECT_F { left: l, top:
 fn pt(x: f32, y: f32) -> D2D_POINT_2F { D2D_POINT_2F { x, y } }
 fn el(x: f32, y: f32, rx: f32, ry: f32) -> D2D1_ELLIPSE { D2D1_ELLIPSE { point: pt(x, y), radiusX: rx, radiusY: ry } }
 fn w16(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+
+#[cfg(test)]
+mod lizard_checks;
 
 #[cfg(test)]
 mod tests {
