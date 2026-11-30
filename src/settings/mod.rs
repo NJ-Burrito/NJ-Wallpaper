@@ -292,6 +292,10 @@ pub fn run() {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(Ev::Js(s)) => { let _ = webview.evaluate_script(&s); }
+            // the webview keeps its first size after maximize / DPI change unless told: the footer then floats mid-window
+            Event::WindowEvent { event: WindowEvent::Resized(s), .. } => {
+                let _ = webview.set_bounds(wry::Rect { position: wry::dpi::PhysicalPosition::new(0, 0).into(), size: wry::dpi::PhysicalSize::new(s.width, s.height).into() });
+            }
             Event::UserEvent(Ev::Exit) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 let s = window.inner_size().to_logical::<f64>(window.scale_factor());
                 let (w, h) = (s.width.round() as u32, s.height.round() as u32);
