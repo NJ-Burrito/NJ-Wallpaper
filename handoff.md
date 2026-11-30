@@ -13,6 +13,21 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **v0.2.2 released** 2026-11-30 (later the same day): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.2,
+  same exe at `Desktop\NJ-Wallpaper.exe`. 172 tests pass, 8 ignored. Anti-sabotage v0.2.1..HEAD: PASS, 1 accepted
+  (penguin_squawk.wav replaced by Nader's own `penguin_noot.wav`, at his request).
+  - Icon: tray + settings window load exe resource 1 (the tray parsed the .ico as a resource directory).
+  - Frame pacing: `SetMaximumFrameLatency(1)` + Present(1/2) on the display refresh; pet stepped and drawn on the
+    video's clock (`App::pet_on_video`). Measured p50 16.6 ms, p95 < 18 ms (`NJW_FRAMESTATS=1` logs it).
+  - Merged crews: light theme + logo intro + Apple-style polish (ui2); frog sound, noot, frog cheeks, moods,
+    hunger + status in settings, bubble sounds, grab/shake faces (pets2); per-pet fix crews frog/cricket/lizard/penguin.
+  - RAM with Nader's own video at High: 0.2.1 286 MB vs 0.2.2 208 MB (video decoder dominates; not a regression).
+- **Running now:** pets round 3 (worktree `Desktop\NJW-wt\pets3`, branch `crew/pets3`), brief
+  `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`: overlay above icons, per-file-type play, nests, tools,
+  "Back to normal". When it reports: merge, test, release build, anti-sabotage, 0.2.3.
+- Open: Arabic strings unproofread; sounds never heard by anyone; lizard foot slide ±7 px with 4 walk frames
+  (8 frames = +3 MB); pet RAM above the 10 MB target.
+
 - **v0.2.1 released** 2026-11-30 (0.2.0 + fix: zoom/anchor/bg/blur changes now rebuild the wallpaper; a merge had lost it): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.1. Same file at `Desktop\NJ-Wallpaper.exe`. Updater verified live: check = UpToDate, real asset downloaded in dev mode.
 - `main` pushed to `origin`. 115 tests pass, 7 ignored (network/live). Anti-sabotage: PASS, 2 accepted
   (`online.rs` `.skip(1)` over feed preamble; README prose line).
