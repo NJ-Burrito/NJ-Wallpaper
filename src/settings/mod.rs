@@ -399,7 +399,7 @@ pub fn run() {
     let mut web = WebContext::new(Some(crate::install::dir().join("webview")));
     let webview = WebViewBuilder::new_with_web_context(&mut web)
         .with_html(page(cfg.lang.is_arabic()))
-        .with_background_color((13, 20, 33, 255))
+        .with_background_color((8, 22, 28, 255))
         .with_ipc_handler(move |req| { if let Ok(m) = serde_json::from_str::<Value>(req.body()) { handle(&ctx, m); } })
         .with_drag_drop_handler(move |e| { if let DragDropEvent::Drop { paths, .. } = e { add_files(&dp, paths); } true })
         .with_navigation_handler(|u| u.starts_with("data:") || u.starts_with("about:"))
