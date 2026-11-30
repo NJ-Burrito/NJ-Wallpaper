@@ -4,6 +4,7 @@ mod config;
 mod desktop;
 mod gfx;
 mod install;
+mod layer;
 mod media;
 mod monitors;
 mod overlay;

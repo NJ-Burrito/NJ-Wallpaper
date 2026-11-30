@@ -148,7 +148,12 @@ pub fn lunge(t: f32) -> f32 {
     if t < 0.12 { ease_out(t / 0.12) } else if t < 0.4 { 1.0 - ease_in_out((t - 0.12) / 0.28) } else { 0.0 }
 }
 
+mod props;
+pub use props::{dynamic_bbox, nest_bbox, pose_bbox, union, NestDraw, Rect4, Scene};
+
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
+    /// Round 3 shapes (leaf, star, crown ...), made on first use.
+    factory: ID2D1Factory1, geo: RefCell<Option<Rc<props::Geo>>>,
     /// Bubble tail and night cap, built once.
     tail: ID2D1PathGeometry1, cap: ID2D1PathGeometry1,
     /// Unit half disc (flat edge on y = 0, round side up) for lids, and a unit heart.
@@ -326,7 +331,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, art: RefCell::new(None), cheeks: RefCell::new(None) };
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }

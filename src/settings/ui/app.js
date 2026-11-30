@@ -559,6 +559,8 @@ $("#openprev").onclick = () => { const o = os(); o.page = Math.max(1, o.page - 1
 $("#opennext").onclick = () => { const o = os(); o.page += 1; loadOpen(); $("#main").scrollTop = 0; };
 $("#opensrc").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; S.open.src = b.dataset.v; $("#openq").value = os().q; renderOnline(); if (os().state === "idle") loadOpen(); });
 $("#wemore").onclick = loadWe;
+// "back to normal": the tools go off and the wallpaper process clears every doodle and costume at once
+$("#b-normal").onclick = () => setCfg(["pet", "tools"], false);
 $("#b-quit").onclick = () => send({ cmd: "quit" });
 $("#b-close").onclick = () => send({ cmd: "close" });
 

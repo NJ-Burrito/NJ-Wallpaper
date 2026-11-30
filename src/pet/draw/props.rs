@@ -1,0 +1,478 @@
+//! Round 3 drawing: the nest of each animal, toys, prey, the net and the marker, strokes, costumes on icons and the wipe, all painted as
+//! vectors with Direct2D onto the overlay's transparent bitmap. `Scene` is what one overlay frame shows; `draw_scene` paints it
+//! inside a clip (the dirty rect) so only that part of the bitmap is touched. Nothing here reads or writes a file.
+use super::*;
+use crate::pet::brain::{Gear, Item, Lure, PropKind, PropPose};
+use crate::pet::tools::{Cost, Ink, Tools, WIPE_S};
+use windows::Win32::Graphics::Direct2D::Common::D2D1_FILL_MODE_ALTERNATE;
+
+/// The nest as drawn: where, and whether the pet is carrying it (lifted a little).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NestDraw { pub species: Species, pub x: f32, pub y: f32, pub moving: bool }
+
+/// One overlay frame. Positions are overlay pixels; `poses` come back to front.
+pub struct Scene<'a> { pub poses: &'a [Pose], pub nest: Option<NestDraw>, pub tools: &'a Tools, pub items: &'a [Item] }
+
+/// An overlay pixel rectangle (left, top, right, bottom).
+pub type Rect4 = (i32, i32, i32, i32);
+
+pub fn union(a: Option<Rect4>, b: Option<Rect4>) -> Option<Rect4> {
+    match (a, b) { (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))), (a, None) => a, (None, b) => b }
+}
+
+/// Where a pose can put paint: the animal, its marks, its tongue and its bubble. Generous but bounded (a bubble is at most about 260 units wide).
+pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
+    let kp = k * p.scale;
+    let talk = p.bubble.is_some() || p.eat.is_some() || p.face != crate::pet::brain::Face::Plain;
+    let (hw, up, down) = if p.bubble.is_some() { (270.0 * k, (p.species.body().top + p.species.max_lift()) * kp + 130.0 * k, 70.0 * kp) }
+        else if talk { (160.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 50.0 * k, 70.0 * kp) }
+        else { (90.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 24.0 * k, 50.0 * kp) };
+    clip_to(((p.x - hw).floor() as i32, (p.y - up).floor() as i32, (p.x + hw).ceil() as i32, (p.y + down).ceil() as i32), size)
+}
+
+pub fn clip_to(r: Rect4, size: (f32, f32)) -> Rect4 { (r.0.max(0), r.1.max(0), r.2.min(size.0 as i32), r.3.min(size.1 as i32)) }
+
+/// The nest's box (the drawing is about 115 x 90 units).
+pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 { clip_to(((n.x - 66.0 * k) as i32, (n.y - 62.0 * k) as i32, (n.x + 66.0 * k) as i32, (n.y + 50.0 * k) as i32), size) }
+
+pub fn disc_bbox(x: f32, y: f32, r: f32, size: (f32, f32)) -> Rect4 { clip_to(((x - r) as i32, (y - r) as i32, (x + r) as i32 + 1, (y + r) as i32 + 1), size) }
+
+/// The box of everything that moves in `s` by itself (pets, a pushed nest, toys, prey, gear), plus the strokes and costumes still animating.
+pub fn dynamic_bbox(s: &Scene, k: f32, size: (f32, f32)) -> Option<Rect4> {
+    let mut r = None;
+    for p in s.poses {
+        r = union(r, Some(pose_bbox(p, k, size)));
+        if let Some(t) = p.prop { r = union(r, Some(disc_bbox(t.x, t.y, 30.0 * k, size))); }
+        if let Some(l) = p.lure { r = union(r, Some(disc_bbox(l.x, l.y - 20.0 * k, 70.0 * k, size))); }
+        match p.gear {
+            Some(Gear::Marker { tip, .. }) => r = union(r, Some(disc_bbox(tip.0, tip.1, 60.0 * k, size))),
+            Some(Gear::Net { at, .. }) => r = union(r, Some(disc_bbox(at.0, at.1, 80.0 * k, size))),
+            None => {}
+        }
+    }
+    if let Some(n) = s.nest.filter(|n| n.moving) { r = union(r, Some(nest_bbox(&n, k, size))); }
+    for st in &s.tools.strokes {
+        if s.tools.clock - st.born < st.spec.dur + 0.1 {
+            if let Some(pts) = s.tools.stroke_now(st, s.items) { for q in pts.iter().step_by(4).chain(pts.last()) { r = union(r, Some(disc_bbox(q.0, q.1, 14.0 * k, size))); } }
+        }
+    }
+    for c in &s.tools.costumes {
+        if s.tools.clock - c.born < 0.5 { if let Some(it) = s.items.iter().find(|i| i.name == c.spec.anchor) { r = union(r, Some(clip_to(((it.l - 20.0 * k) as i32, (it.t - 60.0 * k) as i32, (it.r + 20.0 * k) as i32, (it.b + 20.0 * k) as i32), size))); } }
+    }
+    if s.tools.wipe.is_some() { r = Some((0, 0, size.0 as i32, size.1 as i32)); }
+    r
+}
+
+/// The nest picture's pivot is its middle; these are unit shapes made once.
+pub struct Geo { leaf: ID2D1PathGeometry1, star: ID2D1PathGeometry1, crown: ID2D1PathGeometry1, cone: ID2D1PathGeometry1, dome: ID2D1PathGeometry1 }
+
+fn poly(f: &ID2D1Factory1, pts: &[(f32, f32)]) -> Result<ID2D1PathGeometry1> {
+    unsafe {
+        let g = f.CreatePathGeometry()?;
+        let s = g.Open()?;
+        s.BeginFigure(pt(pts[0].0, pts[0].1), D2D1_FIGURE_BEGIN_FILLED);
+        for p in &pts[1..] { s.AddLine(pt(p.0, p.1)); }
+        s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        s.Close()?;
+        Ok(g)
+    }
+}
+
+pub fn make_geo(f: &ID2D1Factory1) -> Result<Geo> {
+    unsafe {
+        let leaf = f.CreatePathGeometry()?;
+        let s = leaf.Open()?;
+        s.BeginFigure(pt(-1.0, 0.0), D2D1_FIGURE_BEGIN_FILLED);
+        s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-0.5, -0.75), point2: pt(0.5, -0.75), point3: pt(1.0, 0.0) });
+        s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(0.5, 0.75), point2: pt(-0.5, 0.75), point3: pt(-1.0, 0.0) });
+        s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        s.Close()?;
+        let star: Vec<(f32, f32)> = (0..10).map(|i| { let a = -FRAC_PI_2 + i as f32 * PI / 5.0; let r = if i % 2 == 0 { 1.0 } else { 0.45 }; (a.cos() * r, a.sin() * r) }).collect();
+        let dome = f.CreatePathGeometry()?;
+        let s = dome.Open()?;
+        s.BeginFigure(pt(-1.0, 0.0), D2D1_FIGURE_BEGIN_FILLED);
+        s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-1.0, -1.15), point2: pt(1.0, -1.15), point3: pt(1.0, 0.0) });
+        s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        s.Close()?;
+        Ok(Geo { leaf, star: poly(f, &star)?, crown: poly(f, &[(-1.0, 0.6), (-1.0, -0.4), (-0.5, 0.1), (0.0, -0.7), (0.5, 0.1), (1.0, -0.4), (1.0, 0.6)])?,
+            cone: poly(f, &[(-0.7, 0.6), (0.0, -1.0), (0.7, 0.6)])?, dome })
+    }
+}
+
+fn tf(sx: f32, sy: f32, rot: f32, x: f32, y: f32) -> Matrix3x2 { let (s, c) = rot.sin_cos(); Matrix3x2 { M11: c * sx, M12: s * sx, M21: -s * sy, M22: c * sy, M31: x, M32: y } }
+fn rr(l: f32, t: f32, r: f32, b: f32, rad: f32) -> D2D1_ROUNDED_RECT { D2D1_ROUNDED_RECT { rect: rf(l, t, r, b), radiusX: rad, radiusY: rad } }
+
+impl Painter {
+    fn geo(&self) -> Result<Rc<Geo>> {
+        if let Some(g) = &*self.geo.borrow() { return Ok(g.clone()); }
+        let g = Rc::new(make_geo(&self.factory)?);
+        *self.geo.borrow_mut() = Some(g.clone());
+        Ok(g)
+    }
+
+    /// Paint one overlay frame inside `clip` (everything outside it is left alone). `k` = pixels per unit.
+    pub fn draw_scene(&self, target: &ID3D11Texture2D, s: &Scene, k: f32, size: (f32, f32), ar: bool, clip: Option<Rect4>) -> Result<()> {
+        unsafe {
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: 96.0, dpiY: 96.0, bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, ..Default::default() };
+            let bmp = self.dc.CreateBitmapFromDxgiSurface(&target.cast::<IDXGISurface>()?, Some(&props))?;
+            self.dc.SetTarget(&bmp);
+            self.dc.BeginDraw();
+            self.dc.SetTransform(&Matrix3x2::identity());
+            let c = clip.unwrap_or((0, 0, size.0 as i32, size.1 as i32));
+            self.dc.PushAxisAlignedClip(&rf(c.0 as f32, c.1 as f32, c.2 as f32, c.3 as f32), D2D1_ANTIALIAS_MODE_ALIASED);
+            self.dc.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
+            let mut r = Ok(());
+            let touches = |b: Rect4| b.0 < c.2 && b.2 > c.0 && b.1 < c.3 && b.3 > c.1;
+            if let Some(n) = s.nest.filter(|n| touches(nest_bbox(n, k, size))) { r = r.and(self.nest(&n, k, s.tools.clock)); }
+            r = r.and(self.strokes_and_costumes(s, k, &touches, size));
+            for p in s.poses {
+                if let Some(l) = p.lure { self.lure(&l, k, p.fx); }
+                if let Some(t) = p.prop { self.toy(&t, k); }
+            }
+            for p in s.poses {
+                match p.cut { Some(rc) => r = r.and(self.paint_cut(p, k, rc, size)), None => r = r.and(self.paint(p, k)) }
+            }
+            for p in s.poses { r = r.and(self.overlay(p, k, size, ar)); }
+            for p in s.poses { if let Some(g) = p.gear { self.gear(&g, p, k); } }
+            if let Some(w) = s.tools.wipe { self.wipe(w, size, k); }
+            self.dc.SetTransform(&Matrix3x2::identity());
+            self.dc.PopAxisAlignedClip();
+            let end = self.dc.EndDraw(None, None);
+            self.dc.SetTarget(None);
+            r.and(end)
+        }
+    }
+
+    /// The animal drawn with the part inside an icon's rect cut away (it is hiding behind the icon, or peeking out of it).
+    unsafe fn paint_cut(&self, p: &Pose, k: f32, rc: [f32; 4], size: (f32, f32)) -> Result<()> {
+        let Ok(f) = self.dc.GetFactory() else { return self.paint(p, k) };
+        let g = f.CreatePathGeometry()?;
+        let sink = g.Open()?;
+        sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+        for (l, t, r, b) in [(-1.0e4, -1.0e4, size.0 + 1.0e4, size.1 + 1.0e4), (rc[0], rc[1], rc[2], rc[3])] {
+            sink.BeginFigure(pt(l, t), D2D1_FIGURE_BEGIN_FILLED);
+            sink.AddLine(pt(r, t)); sink.AddLine(pt(r, b)); sink.AddLine(pt(l, b));
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+        sink.Close()?;
+        let params = D2D1_LAYER_PARAMETERS1 { contentBounds: rf(-1.0e5, -1.0e5, 1.0e5, 1.0e5), geometricMask: std::mem::ManuallyDrop::new(Some(g.cast()?)),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, maskTransform: Matrix3x2::identity(), opacity: 1.0, opacityBrush: std::mem::ManuallyDrop::new(None),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE };
+        self.dc.PushLayer(&params, None::<&ID2D1Layer>);
+        let r = self.paint(p, k);
+        self.dc.PopLayer();
+        std::mem::ManuallyDrop::into_inner(params.geometricMask);
+        r
+    }
+
+    // ---------------------------------------------------------------- nests
+
+    unsafe fn nest(&self, n: &NestDraw, k: f32, clock: f32) -> Result<()> {
+        let dc = &self.dc;
+        let g = self.geo()?;
+        let lift = if n.moving { 6.0 * k + 1.5 * k * (clock * 9.0).sin() } else { 0.0 };
+        let (x, y) = (n.x, n.y + 6.0 * k);
+        dc.SetTransform(&Matrix3x2::identity());
+        // the ground shadow, the same for all four
+        dc.FillEllipse(&el(x + 3.0 * k, y + 18.0 * k + lift * 0.4, 58.0 * k, 17.0 * k), self.c(0, 0.20));
+        dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
+        match n.species {
+            // a lily-pad bed: a round green pad with a notch, veins, a pillow and a lotus bud
+            Species::Frog => {
+                dc.FillEllipse(&el(0.0, 8.0, 58.0, 30.0), self.c(0x1B5E36, 1.0));
+                dc.FillEllipse(&el(0.0, 3.0, 56.0, 29.0), self.c(0x2E8B4F, 1.0));
+                dc.FillEllipse(&el(-6.0, -1.0, 44.0, 21.0), self.c(0x4FB06A, 0.75));
+                for i in 0..7 { let a = i as f32 * 0.9 - 1.4; dc.DrawLine(pt(0.0, 3.0), pt(a.cos() * 50.0, 3.0 + a.sin() * 24.0), self.c(0x1B5E36, 0.45), 1.3, None); }
+                dc.FillEllipse(&el(0.0, -1.0, 24.0, 11.0), self.c(0xFFF1D6, 1.0)); // the pillow
+                dc.DrawEllipse(&el(0.0, -1.0, 24.0, 11.0), self.c(0xB78F5A, 0.9), 1.4, None);
+                dc.FillEllipse(&el(-9.0, -3.0, 9.0, 4.0), self.c(0xFFFFFF, 0.55));
+                for (px, py, a) in [(-44.0f32, -12.0f32, -0.5f32), (-37.0, -17.0, 0.1), (-31.0, -11.0, 0.7)] { // the lotus bud
+                    dc.SetTransform(&tf(k * 7.0, k * 4.0, a, x - 0.0 + px * k, y - lift + py * k));
+                    dc.FillEllipse(&el(0.0, 0.0, 1.0, 1.0), self.c(0xF59AB5, 1.0));
+                }
+            }
+            // a warm rock: a rounded boulder with a sunny top, a hollow for lying in and a glow
+            Species::Lizard => {
+                dc.FillEllipse(&el(0.0, 10.0, 56.0, 26.0), self.c(0x5E5247, 1.0));
+                dc.FillEllipse(&el(0.0, 2.0, 54.0, 28.0), self.c(0x8C7C6D, 1.0));
+                dc.FillEllipse(&el(-4.0, -6.0, 42.0, 17.0), self.c(0xB7A692, 1.0));
+                dc.FillEllipse(&el(2.0, -5.0, 27.0, 9.0), self.c(0xE8A55A, 0.55)); // warm hollow
+                dc.FillEllipse(&el(0.0, -6.0, 30.0, 11.0), self.c(0xF6C77B, 0.28));
+                for (a, b, c2, d) in [(-34.0f32, 8.0f32, -22.0f32, 18.0f32), (30.0, 6.0, 40.0, 16.0), (-10.0, 18.0, -2.0, 26.0)] { dc.DrawLine(pt(a, b), pt(c2, d), self.c(0x4A3F36, 0.55), 1.6, None); }
+                dc.FillEllipse(&el(46.0, 22.0, 7.0, 4.0), self.c(0x7A6B5C, 1.0)); // a pebble
+            }
+            // a leaf hut: two big leaves leaning together over a dark doorway, a twig bed in front
+            Species::Cricket => {
+                dc.SetTransform(&tf(k * 50.0, k * 30.0, -0.55, x - 17.0 * k, y - lift - 14.0 * k));
+                dc.FillGeometry(&g.leaf, self.c(0x4E9A38, 1.0), None);
+                dc.SetTransform(&tf(k * 50.0, k * 30.0, 0.55, x + 17.0 * k, y - lift - 14.0 * k));
+                dc.FillGeometry(&g.leaf, self.c(0x6DB84A, 1.0), None);
+                dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
+                dc.FillEllipse(&el(0.0, 2.0, 15.0, 22.0), self.c(0x1E3312, 1.0)); // the doorway
+                dc.FillEllipse(&el(0.0, 8.0, 10.0, 12.0), self.c(0x3A5A22, 0.7));
+                dc.DrawLine(pt(-38.0, -34.0), pt(-8.0, -2.0), self.c(0x2F6A22, 0.6), 1.6, None);
+                dc.DrawLine(pt(38.0, -34.0), pt(8.0, -2.0), self.c(0x3F7F2E, 0.6), 1.6, None);
+                dc.FillEllipse(&el(0.0, 22.0, 30.0, 6.0), self.c(0x8A6A3A, 1.0)); // a twig mat
+                dc.DrawLine(pt(-26.0, 22.0), pt(26.0, 22.0), self.c(0x5E4624, 0.8), 1.4, None);
+            }
+            // a snow igloo: a white dome of blocks with a low arched door and a drift at its foot
+            Species::Penguin => {
+                dc.FillEllipse(&el(0.0, 14.0, 60.0, 17.0), self.c(0xDCE9F4, 1.0));
+                dc.SetTransform(&tf(k * 50.0, k * 44.0, 0.0, x, y - lift + 10.0 * k));
+                dc.FillGeometry(&g.dome, self.c(0xF1F7FC, 1.0), None);
+                dc.DrawGeometry(&g.dome, self.c(0x8FB0CC, 1.0), 0.04, None);
+                dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
+                for (yy, hw) in [(-14.0f32, 40.0f32), (-28.0, 30.0)] { dc.DrawLine(pt(-hw, yy), pt(hw, yy), self.c(0x9DBBD4, 0.8), 1.3, None); }
+                for (xx, yy) in [(-20.0f32, 2.0f32), (0.0, 2.0), (20.0, 2.0), (-10.0, -14.0), (10.0, -14.0)] { dc.DrawLine(pt(xx, yy - 14.0), pt(xx, yy), self.c(0x9DBBD4, 0.8), 1.3, None); }
+                dc.FillEllipse(&el(0.0, 8.0, 14.0, 13.0), self.c(0x2B4560, 1.0)); // the doorway
+                dc.FillRectangle(&rf(-14.0, 8.0, 14.0, 20.0), self.c(0x2B4560, 1.0));
+                dc.FillEllipse(&el(0.0, 16.0, 10.0, 5.0), self.c(0x4C6C8C, 0.9));
+                dc.FillEllipse(&el(-40.0, 18.0, 16.0, 6.0), self.c(0xFFFFFF, 0.9));
+            }
+        }
+        dc.SetTransform(&Matrix3x2::identity());
+        Ok(())
+    }
+
+    // ---------------------------------------------------------------- toys, prey, gear
+
+    unsafe fn toy(&self, t: &PropPose, k: f32) {
+        let dc = &self.dc;
+        dc.SetTransform(&Matrix3x2::identity());
+        dc.FillEllipse(&el(t.x + 2.0 * k, t.y + 9.0 * k, 10.0 * k, 3.5 * k), self.c(0, 0.2));
+        match t.kind {
+            PropKind::Ball => {
+                dc.FillEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0xE5483A, 1.0));
+                let (s, c) = t.spin.sin_cos();
+                dc.DrawLine(pt(t.x - c * 11.0 * k, t.y - s * 11.0 * k), pt(t.x + c * 11.0 * k, t.y + s * 11.0 * k), self.c(0xFFFFFF, 0.95), 3.0 * k, None);
+                dc.DrawLine(pt(t.x + s * 8.0 * k, t.y - c * 8.0 * k), pt(t.x - s * 8.0 * k, t.y + c * 8.0 * k), self.c(0x2F7BD9, 0.9), 2.2 * k, None);
+                dc.DrawEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0x7A1D14, 1.0), 1.0 * k, None);
+                dc.FillEllipse(&el(t.x - 4.0 * k, t.y - 4.0 * k, 2.6 * k, 2.0 * k), self.c(0xFFFFFF, 0.7));
+            }
+            PropKind::Leaf => {
+                if let Ok(g) = self.geo() {
+                    dc.SetTransform(&tf(13.0 * k, 7.0 * k, t.spin, t.x, t.y));
+                    dc.FillGeometry(&g.leaf, self.c(0x6FC25A, 1.0), None);
+                    dc.DrawGeometry(&g.leaf, self.c(0x22330D, 1.0), 0.09, None);
+                    dc.DrawLine(pt(-0.9, 0.0), pt(0.9, 0.0), self.c(0x22330D, 0.8), 0.07, None);
+                    dc.SetTransform(&Matrix3x2::identity());
+                }
+            }
+            PropKind::Snowball => {
+                dc.FillEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0xF4FAFF, 1.0));
+                dc.FillEllipse(&el(t.x + 3.0 * k, t.y + 4.0 * k, 7.0 * k, 6.0 * k), self.c(0xBBD3E8, 0.8));
+                dc.DrawEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0x8FB0CC, 1.0), 1.0 * k, None);
+            }
+        }
+    }
+
+    /// The bug on its thread: it twitches and its wings buzz.
+    unsafe fn lure(&self, l: &Lure, k: f32, fx: f32) {
+        let dc = &self.dc;
+        dc.SetTransform(&Matrix3x2::identity());
+        let (jx, jy) = ((fx * 23.0).sin() * 2.0 * k, (fx * 31.0).cos() * 1.6 * k);
+        let (x, y) = (l.x + jx, l.y + jy);
+        dc.DrawLine(pt(x, y - 6.0 * k), pt(x + 4.0 * k, y - 58.0 * k), self.c(0x6A5A48, 0.8), 1.0 * k, None);
+        dc.FillEllipse(&el(x + 4.0 * k, y - 58.0 * k, 2.0 * k, 2.0 * k), self.c(0x6A5A48, 0.9));
+        let flap = 0.55 + 0.45 * (fx * 50.0).sin().abs();
+        for s in [-1.0f32, 1.0] { dc.FillEllipse(&el(x + s * 6.0 * k, y - 3.0 * k, 6.0 * k * flap, 3.4 * k), self.c(0xDCEBFF, 0.82)); }
+        dc.FillEllipse(&el(x, y, 3.2 * k, 5.2 * k), self.c(0x2A1F18, 1.0));
+        dc.FillEllipse(&el(x, y - 5.0 * k, 2.0 * k, 2.0 * k), self.c(0x2A1F18, 1.0));
+    }
+
+    /// The marker in the pet's hand or the net it swings.
+    unsafe fn gear(&self, g: &Gear, p: &Pose, k: f32) {
+        let dc = &self.dc;
+        dc.SetTransform(&Matrix3x2::identity());
+        let kp = k * p.scale;
+        match *g {
+            Gear::Marker { tip, color } => {
+                let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);
+                let d = dx.hypot(dy).max(1.0);
+                let back = (tip.0 + dx / d * 30.0 * k, tip.1 + dy / d * 30.0 * k);
+                dc.DrawLine(pt(back.0, back.1), pt(tip.0, tip.1), self.c(0x30343C, 1.0), 6.0 * k, None); // the barrel
+                dc.DrawLine(pt(back.0, back.1), pt(tip.0 + dx / d * 9.0 * k, tip.1 + dy / d * 9.0 * k), self.c(color, 1.0), 6.2 * k, None); // the cap, in the ink's colour
+                dc.FillEllipse(&el(tip.0, tip.1, 2.6 * k, 2.6 * k), self.c(color, 1.0));
+            }
+            Gear::Net { at, swing } => {
+                // the hoop sweeps over the prey from one side to the other
+                let u = swing.clamp(0.0, 1.0);
+                let (hx, hy) = (at.0 + (u - 0.5) * 70.0 * k, at.1 - (1.0 - (2.0 * u - 1.0).powi(2)) * 26.0 * k - 6.0 * k);
+                let (hx0, hy0) = (p.x + (p.heading.cos()) * 20.0 * kp, p.y - 14.0 * kp);
+                dc.DrawLine(pt(hx0, hy0), pt(hx, hy), self.c(0x7A5A32, 1.0), 3.2 * k, None); // the handle
+                let (rx, ry) = (24.0 * k, 17.0 * k);
+                dc.FillEllipse(&el(hx, hy, rx, ry), self.c(0xFFFFFF, 0.22));
+                for i in -2..=2 { let o = i as f32 * 0.4; dc.DrawLine(pt(hx + o * rx, hy - ry * (1.0 - o * o).max(0.0).sqrt()), pt(hx + o * rx, hy + ry * (1.0 - o * o).max(0.0).sqrt()), self.c(0xFFFFFF, 0.5), 0.9 * k, None); }
+                for i in -1..=1 { let o = i as f32 * 0.5; dc.DrawLine(pt(hx - rx * (1.0 - o * o).sqrt(), hy + o * ry), pt(hx + rx * (1.0 - o * o).sqrt(), hy + o * ry), self.c(0xFFFFFF, 0.5), 0.9 * k, None); }
+                dc.DrawEllipse(&el(hx, hy, rx, ry), self.c(0x7A5A32, 1.0), 2.6 * k, None);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- strokes, costumes, wipe
+
+    unsafe fn strokes_and_costumes(&self, s: &Scene, k: f32, touches: &dyn Fn(Rect4) -> bool, size: (f32, f32)) -> Result<()> {
+        let dc = &self.dc;
+        dc.SetTransform(&Matrix3x2::identity());
+        for st in &s.tools.strokes {
+            let Some(pts) = s.tools.stroke_now(st, s.items) else { continue };
+            if pts.is_empty() { continue; }
+            let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+            for q in &pts { l = l.min(q.0); t = t.min(q.1); r = r.max(q.0); b = b.max(q.1); }
+            if !touches(clip_to(((l - 14.0 * k) as i32, (t - 14.0 * k) as i32, (r + 14.0 * k) as i32, (b + 14.0 * k) as i32), size)) { continue; }
+            let col = st.spec.color;
+            if st.spec.kind == Ink::Foot {
+                for (i, q) in pts.iter().enumerate() {
+                    let next = pts.get(i + 1).or(pts.get(i.wrapping_sub(1))).copied().unwrap_or(*q);
+                    let a = (next.1 - q.1).atan2(next.0 - q.0) + if i + 1 < pts.len() { 0.0 } else { PI };
+                    dc.SetTransform(&tf(k, k, a, q.0, q.1));
+                    dc.FillEllipse(&el(0.0, 0.0, 6.0, 4.6), self.c(col, 0.95)); // the pad
+                    for (tx, ty) in [(7.0f32, -4.5f32), (9.5, 0.0), (7.0, 4.5)] { dc.FillEllipse(&el(tx, ty, 2.4, 2.4), self.c(col, 0.95)); }
+                }
+                dc.SetTransform(&Matrix3x2::identity());
+            } else {
+                let w = 3.4 * k;
+                for seg in pts.windows(2) { dc.DrawLine(pt(seg[0].0, seg[0].1), pt(seg[1].0, seg[1].1), self.c(col, 0.92), w, None); }
+                for q in pts.iter().step_by(2) { dc.FillEllipse(&el(q.0, q.1, w * 0.5, w * 0.5), self.c(col, 0.92)); }
+            }
+        }
+        for c in &s.tools.costumes {
+            let Some(it) = s.items.iter().find(|i| i.name == c.spec.anchor) else { continue };
+            if !touches(clip_to(((it.l - 20.0 * k) as i32, (it.t - 60.0 * k) as i32, (it.r + 20.0 * k) as i32, (it.b + 20.0 * k) as i32), size)) { continue; }
+            self.costume(c.spec.kind, c.spec.color, it, k, ease_out(((s.tools.clock - c.born) / 0.3).clamp(0.0, 1.0)))?;
+        }
+        dc.SetTransform(&Matrix3x2::identity());
+        Ok(())
+    }
+
+    /// A costume on one icon: hats sit on its top edge, stickers on its corner, a tint over all of it. `pop` runs 0..1 as it appears.
+    unsafe fn costume(&self, kind: Cost, color: u32, it: &Item, k: f32, pop: f32) -> Result<()> {
+        let dc = &self.dc;
+        let g = self.geo()?;
+        let (cx, w) = ((it.l + it.r) / 2.0, it.r - it.l);
+        let s = (0.4 + 0.6 * pop).min(1.0);
+        match kind {
+            Cost::Party => {
+                dc.SetTransform(&tf(26.0 * k * s, 34.0 * k * s, 0.22, cx - w * 0.12, it.t + 8.0 * k - 12.0 * k * s));
+                dc.FillGeometry(&g.cone, self.c(color, 1.0), None);
+                dc.DrawGeometry(&g.cone, self.c(0x4A1C0A, 1.0), 0.05, None);
+                for (u, v) in [(-0.25f32, 0.15f32), (0.2, 0.35), (0.0, -0.4)] { dc.FillEllipse(&el(u, v, 0.1, 0.1), self.c(0xFFF3DF, 1.0)); }
+                dc.SetTransform(&tf(5.0 * k * s, 5.0 * k * s, 0.0, cx - w * 0.12 + 5.0 * k, it.t - 26.0 * k * s));
+                dc.FillEllipse(&el(0.0, 0.0, 1.0, 1.0), self.c(0xFFF3DF, 1.0));
+            }
+            Cost::Crown => {
+                dc.SetTransform(&tf(24.0 * k * s, 17.0 * k * s, -0.08, cx, it.t + 4.0 * k - 8.0 * k * s));
+                dc.FillGeometry(&g.crown, self.c(0xF2B632, 1.0), None);
+                dc.DrawGeometry(&g.crown, self.c(0x7A4A0A, 1.0), 0.06, None);
+                for u in [-0.6f32, 0.0, 0.6] { dc.FillEllipse(&el(u, 0.25, 0.14, 0.14), self.c(color, 1.0)); }
+            }
+            Cost::Cap => {
+                dc.SetTransform(&tf(22.0 * k * s, 18.0 * k * s, 0.0, cx, it.t + 6.0 * k));
+                dc.FillGeometry(&g.dome, self.c(color, 1.0), None);
+                dc.DrawGeometry(&g.dome, self.c(0x1A1A2A, 1.0), 0.06, None);
+                dc.SetTransform(&Matrix3x2::identity());
+                dc.FillRoundedRectangle(&rr(cx + 2.0 * k, it.t + 2.0 * k, cx + 30.0 * k * s, it.t + 8.0 * k, 3.0 * k), self.c(color, 1.0));
+                dc.DrawRoundedRectangle(&rr(cx + 2.0 * k, it.t + 2.0 * k, cx + 30.0 * k * s, it.t + 8.0 * k, 3.0 * k), self.c(0x1A1A2A, 1.0), 1.0 * k, None);
+            }
+            Cost::Star => {
+                dc.SetTransform(&tf(13.0 * k * s, 13.0 * k * s, 0.2, it.r - 6.0 * k, it.t + 12.0 * k));
+                dc.FillGeometry(&g.star, self.c(color, 1.0), None);
+                dc.DrawGeometry(&g.star, self.c(0x7A4A0A, 1.0), 0.09, None);
+            }
+            Cost::Heart => {
+                dc.SetTransform(&Matrix3x2 { M11: 12.0 * k * s, M12: 0.0, M21: 0.0, M22: 12.0 * k * s, M31: it.r - 6.0 * k, M32: it.t + 12.0 * k });
+                dc.FillGeometry(&self.heart, self.c(color, 1.0), None);
+                dc.DrawGeometry(&self.heart, self.c(0x8A1F3C, 1.0), 0.09, None);
+            }
+            Cost::Tint => {
+                dc.SetTransform(&Matrix3x2::identity());
+                dc.FillRoundedRectangle(&rr(it.l + 4.0 * k, it.t + 2.0 * k, it.r - 4.0 * k, it.b - 2.0 * k, 10.0 * k), self.c(color, 0.30 * pop));
+                dc.DrawRoundedRectangle(&rr(it.l + 4.0 * k, it.t + 2.0 * k, it.r - 4.0 * k, it.b - 2.0 * k, 10.0 * k), self.c(color, 0.8 * pop), 1.6 * k, None);
+            }
+            Cost::Tag => {
+                dc.SetTransform(&Matrix3x2::identity());
+                let (l, t, r, b) = (cx - 24.0 * k, it.b - 14.0 * k, cx + 24.0 * k, it.b + 5.0 * k);
+                dc.FillRoundedRectangle(&rr(l, t, r, b, 5.0 * k), self.c(0xFFFFFF, 0.95 * pop));
+                dc.DrawRoundedRectangle(&rr(l, t, r, b, 5.0 * k), self.c(color, pop), 1.6 * k, None);
+                for seg in [[(-9.0f32, 0.0f32), (-4.0, 4.0)], [(-4.0, 4.0), (8.0, -4.0)]] {
+                    dc.DrawLine(pt(cx + seg[0].0 * k, (t + b) / 2.0 + seg[0].1 * k), pt(cx + seg[1].0 * k, (t + b) / 2.0 + seg[1].1 * k), self.c(0x3FA34D, pop), 2.4 * k, None);
+                }
+            }
+        }
+        dc.SetTransform(&Matrix3x2::identity());
+        Ok(())
+    }
+
+    /// "Back to normal": a soft light band sweeps across the screen with a few sparkles.
+    unsafe fn wipe(&self, t: f32, size: (f32, f32), k: f32) {
+        let dc = &self.dc;
+        let u = (t / WIPE_S).clamp(0.0, 1.0);
+        let x = -size.0 * 0.2 + u * size.0 * 1.4;
+        let fade = 1.0 - u * 0.5;
+        dc.SetTransform(&Matrix3x2::identity());
+        // a slanted band made of a few wide strokes of decreasing light
+        for (i, a) in [0.05f32, 0.10, 0.16, 0.10, 0.05].into_iter().enumerate() {
+            let o = (i as f32 - 2.0) * 30.0 * k;
+            dc.DrawLine(pt(x + o, 0.0), pt(x + o - size.1 * 0.25, size.1), self.c(0xFFFFFF, a * fade), 34.0 * k, None);
+        }
+        for i in 0..14u32 {
+            let (fx, fy) = (((i * 7919) % 100) as f32 / 100.0, ((i * 104729) % 100) as f32 / 100.0);
+            let near = 1.0 - ((fx * size.0 - x).abs() / (260.0 * k)).min(1.0);
+            if near > 0.0 {
+                let r = (2.0 + 5.0 * near) * k * (1.0 - u * 0.4);
+                let (px, py) = (fx * size.0, fy * size.1);
+                dc.DrawLine(pt(px - r, py), pt(px + r, py), self.c(0xFFF3C0, near), 1.6 * k, None);
+                dc.DrawLine(pt(px, py - r), pt(px, py + r), self.c(0xFFF3C0, near), 1.6 * k, None);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pet::brain::Face;
+    const SIZE: (f32, f32) = (1920.0, 1200.0);
+
+    #[test]
+    fn a_pose_box_holds_its_bubble_and_stays_on_the_screen() {
+        let mut p = Pose { x: 100.0, y: 60.0, bubble: Some("Comfy, this Holiday folder!".into()), ..Pose::at_rest(Species::Frog) };
+        let b = pose_bbox(&p, 1.25, SIZE);
+        assert!(b.0 == 0 && b.1 == 0 && b.2 > 100 && b.3 > 60, "clipped to the screen: {b:?}");
+        p.x = 900.0; p.y = 700.0;
+        let wide = pose_bbox(&p, 1.25, SIZE);
+        p.bubble = None; p.face = Face::Plain;
+        let tight = pose_bbox(&p, 1.25, SIZE);
+        assert!(wide.0 < tight.0 && wide.2 > tight.2 && wide.1 < tight.1, "a bubble needs more room: {wide:?} vs {tight:?}");
+        assert!(tight.0 < 900 && tight.2 > 900 && tight.1 < 700 && tight.3 > 700);
+    }
+
+    #[test]
+    fn union_grows_and_ignores_none() {
+        assert_eq!(union(None, None), None);
+        assert_eq!(union(Some((1, 2, 3, 4)), None), Some((1, 2, 3, 4)));
+        assert_eq!(union(Some((1, 2, 3, 4)), Some((0, 5, 9, 6))), Some((0, 2, 9, 6)));
+    }
+
+    /// The dirty box of a quiet scene is empty (nothing to send); a pet or an animating stroke adds its own box; the wipe is the whole screen.
+    #[test]
+    fn only_moving_things_make_the_dynamic_box() {
+        let tools = Tools::default();
+        let quiet = Scene { poses: &[], nest: Some(NestDraw { species: Species::Frog, x: 500.0, y: 500.0, moving: false }), tools: &tools, items: &[] };
+        assert_eq!(dynamic_bbox(&quiet, 1.25, SIZE), None, "a resting nest is static");
+        let carried = Scene { nest: Some(NestDraw { moving: true, ..quiet.nest.unwrap() }), ..quiet };
+        assert!(dynamic_bbox(&carried, 1.25, SIZE).is_some());
+        let mut t = Tools::default();
+        t.add_stroke(crate::pet::tools::StrokeSpec { kind: Ink::Squiggle, anchor: None, at: (700.0, 300.0), size: 40.0, color: 1, seed: 3, dur: 2.0 });
+        t.tick(1.0);
+        let s = Scene { poses: &[], nest: None, tools: &t, items: &[] };
+        let b = dynamic_bbox(&s, 1.25, SIZE).expect("a stroke being drawn is dynamic");
+        assert!(b.0 >= 600 && b.2 <= 1000 && b.1 >= 200 && b.3 <= 450, "{b:?}");
+        let mut t2 = Tools::default();
+        t2.add_costume(crate::pet::tools::CostumeSpec { anchor: "x".into(), kind: Cost::Tag, color: 1 });
+        t2.normal();
+        assert_eq!(dynamic_bbox(&Scene { poses: &[], nest: None, tools: &t2, items: &[] }, 1.25, SIZE), Some((0, 0, 1920, 1200)));
+    }
+}

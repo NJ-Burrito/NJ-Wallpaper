@@ -211,12 +211,19 @@ pub struct PetCfg {
     pub count: u8,
     /// Moods and reactions: it gets happy, annoyed, angry or dizzy by how it is treated, and shows hunger.
     pub moods: bool,
+    /// Walks over the desktop icons (on a layer above them) instead of behind them.
+    pub over_icons: bool,
+    /// Tools and mischief: play, hunt, markers and costumes drawn on the overlay. Off = "back to normal" (everything is cleared).
+    pub tools: bool,
+    /// How often the pet reaches for a tool (0-100, 50 = normal).
+    pub mischief: u8,
 }
 
 impl Default for PetCfg {
     fn default() -> Self {
         PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto, sound: true, volume: 35, size: 100, energy: 100,
-            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true }
+            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true,
+            over_icons: true, tools: true, mischief: 50 }
     }
 }
 
@@ -224,6 +231,8 @@ impl PetCfg {
     pub fn scale(&self) -> f32 { self.size.clamp(60, 160) as f32 / 100.0 }
     pub fn energy(&self) -> f32 { self.energy.clamp(50, 150) as f32 / 100.0 }
     pub fn pets(&self) -> usize { self.count.clamp(1, 3) as usize }
+    /// Mischief as a factor (1.0 = normal, 0 = never, 2.0 = twice as often).
+    pub fn mischief(&self) -> f32 { self.mischief.min(100) as f32 / 50.0 }
 }
 
 /// Online sources: the user's own NASA key (empty = the public DEMO_KEY).
