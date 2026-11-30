@@ -204,9 +204,11 @@ fn layout(p: &Pose, k: f32) -> Lay {
         let feet = FEET / UNITS * 2.0 * half;
         dest = rf(-half, -half - feet, half, half - feet);
         mouth = (p.x + cs * 10.0 * kp, p.y - p.lift - 36.0 * kp);
-        live = row <= 3 && col != 2;
-        eyes = if col == 1 { vec![((SIDE_EYE.0 - 100.0) * u, (SIDE_EYE.1 - 100.0) * u - feet)] }
-            else { a.eyes.iter().map(|e| ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet)).collect() };
+        // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets sit a little higher
+        live = (row <= 3 || row == 7) && col != 2;
+        let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e };
+        eyes = if col == 1 { vec![{ let e = at_row(SIDE_EYE); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }] }
+            else { a.eyes.iter().map(|&e| { let e = at_row(e); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }).collect() };
     } else {
         let (i, mut rest) = heading_cell(p.heading);
         col = i;

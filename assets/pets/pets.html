@@ -238,7 +238,7 @@ const POSES = {
   dip: { fa: [24, 24], foot: 0, lean: 24 }, toss: { fa: [34, 34], foot: 0, lean: -12, open: true }, slide: { fa: [70, 70], foot: 0 }, dangle: { fa: [66, 66], foot: 0, stretch: 1 },
 };
 function penguin(view, row) {
-  const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide", "dangle"].includes(row);
+  const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide"].includes(row); // the dangle has live eyes too (see draw.rs: its sockets sit where the stretch puts them)
   BAKED = baked;
   const hat = shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line) + ln("M72 44 q28 -10 56 0", "#f08a7c", 3) +
     shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);

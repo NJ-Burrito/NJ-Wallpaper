@@ -239,7 +239,7 @@ fn render_moods_sheet() {
             let poses: Vec<Pose> = faces.iter().enumerate().map(|(n, &(face, feel))| {
                 let held = matches!(face, Face::Surprised | Face::Resigned);
                 Pose { x: 110.0 + n as f32 * 195.0, y, face, feel, fx: 0.9, hunger: if face == Face::Hungry { 1.2 } else if face == Face::Sated { 0.05 } else { 0.4 },
-                    heading: if sp == Species::Penguin { FRAC_PI_2 } else { -FRAC_PI_2 }, anim: if held { Anim::Held } else { Anim::Idle }, lift: if held { 30.0 } else { 0.0 }, t: 0.1,
+                    heading: if sp == Species::Penguin { FRAC_PI_2 } else { -FRAC_PI_2 }, anim: if held { Anim::Held } else { Anim::Idle }, lift: if held { 30.0 } else { 0.0 }, t: if face == Face::Resigned { 0.17 } else { 0.1 }, // the two held frames
                     look: match face { Face::Dizzy => Some((0.8, 0.5)), Face::Resigned => Some((0.0, 0.75)), _ => Some((0.5, 0.35)) }, ..Pose::at_rest(sp) }
             }).collect();
             painter.draw(&tex, &poses, k, (w as f32, h as f32), false).expect("draw");

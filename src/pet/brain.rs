@@ -737,6 +737,7 @@ impl Pet {
                     self.lift = 0.0; self.settle = 0.0;
                     self.kick(14.0, 12.0);
                     self.sfx.push(Sfx::Drop);
+                    if self.dizzy > 0.0 && w.moods { self.later.push((0.4, Sfx::React(Feel::Dizzy))); } // it lands still dizzy
                     self.set(Act::Rest(1.4));
                     if w.talk != Freq::Rare { let s = line(Line::Dropped, w.ar, self.species); self.say(s, 1.8); }
                 }
@@ -859,7 +860,7 @@ impl Pet {
         let f = self.feel();
         if f == self.feel_prev { return; }
         self.feel_prev = f;
-        if self.mood_cool > 0.0 || f == Feel::Content || matches!(self.act, Act::Sleep) { return; }
+        if (self.mood_cool > 0.0 && f != Feel::Dizzy) || f == Feel::Content || matches!(self.act, Act::Sleep) { return; } // a shake is always answered
         self.mood_cool = 5.0;
         self.sfx.push(Sfx::React(f)); // before the bubble, so the call wins the one-second gap over the bubble's own sound
         let s = react_line(f, w.ar, self.species);

@@ -108,7 +108,8 @@ pub fn scaled(wav: &[u8], gain: f32) -> Vec<u8> {
 /// Volume 0..=100 to a gain: the clips are already quiet (-16 dBFS), so 100 doubles them and 35 stays soft.
 pub fn gain(volume: u8) -> f32 { 2.0 * (volume.min(100) as f32 / 100.0).powf(1.6) }
 
-pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant>, last_step: Option<Instant>, last_bubble: Option<Instant> }
+/// `last` = the last voice, call or bite; `last_foley` = the last pick-up rustle or thud (those never hold a call back, but a bubble's own call waits for them).
+pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant>, last_step: Option<Instant>, last_bubble: Option<Instant>, last_foley: Option<Instant> }
 
 /// May this sound play now? Pick-up and drop always; voices and eating sounds a second after the last of them; a step
 /// sound only when nothing else sounded for 2.5 s and no step for 4 s, so it never swallows a bite or a croak.
@@ -122,26 +123,40 @@ pub fn allowed(sfx: Sfx, now: Instant, last: Option<Instant>, last_step: Option<
 }
 
 /// A bubble's own call is a little extra: at most one every three seconds (and never inside the one-second gap of `allowed`).
-pub fn bubble_gap_ok(now: Instant, last_bubble: Option<Instant>) -> bool {
-    last_bubble.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(3))
+pub fn bubble_gap_ok(now: Instant, last_bubble: Option<Instant>, last_foley: Option<Instant>) -> bool {
+    last_bubble.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(3)) && last_foley.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(1))
 }
 
 impl Audio {
-    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None, last_step: None, last_bubble: None } }
+    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None, last_step: None, last_bubble: None, last_foley: None } }
 
     /// Play the sound `sfx` of animal `sp` at `volume`. Pick-up and drop always play; the rest wait at least
     /// a second apart so a busy pet never chatters.
     pub fn play(&mut self, sfx: Sfx, sp: Species, volume: u8, now: Instant) {
         let Some(clip) = clip_for(sfx, sp) else { return };
         if volume == 0 { return; }
-        if !allowed(sfx, now, self.last, self.last_step) { return; }
-        if matches!(sfx, Sfx::Bubble(_)) { if !bubble_gap_ok(now, self.last_bubble) { return; } self.last_bubble = Some(now); }
+        if !self.may_play(sfx, now) { return; }
         if volume != self.vol { self.stop(); self.cache.iter_mut().for_each(|c| *c = None); self.vol = volume; }
         let i = CLIPS.iter().position(|c| c.0 == clip).unwrap_or(0);
         let buf = self.cache[i].get_or_insert_with(|| scaled(CLIPS[i].2, gain(volume)));
         // SND_MEMORY|SND_ASYNC: the buffer must outlive the sound, so it stays in the cache until the volume changes or we stop
         unsafe { let _ = PlaySoundW(PCWSTR(buf.as_ptr() as *const u16), HMODULE::default(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }
-        if sfx == Sfx::Step { self.last_step = Some(now); } else { self.last = Some(now); }
+        self.note(sfx, now);
+    }
+
+    /// The rate limits: see `allowed` and `bubble_gap_ok`.
+    fn may_play(&self, sfx: Sfx, now: Instant) -> bool {
+        allowed(sfx, now, self.last, self.last_step) && (!matches!(sfx, Sfx::Bubble(_)) || bubble_gap_ok(now, self.last_bubble, self.last_foley))
+    }
+
+    /// Remember that `sfx` played at `now`.
+    fn note(&mut self, sfx: Sfx, now: Instant) {
+        match sfx {
+            Sfx::Step => self.last_step = Some(now),
+            Sfx::Pickup | Sfx::Drop => self.last_foley = Some(now),
+            Sfx::Bubble(_) => { self.last_bubble = Some(now); self.last = Some(now); }
+            _ => self.last = Some(now),
+        }
     }
 
     /// Cut whatever is playing (before the buffers go away).
@@ -230,8 +245,8 @@ mod tests {
     fn bubble_sounds_are_rate_limited() {
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
-        assert!(bubble_gap_ok(at(0), None));
-        assert!(!bubble_gap_ok(at(2900), Some(at(0))) && bubble_gap_ok(at(3000), Some(at(0))));
+        assert!(bubble_gap_ok(at(0), None, None));
+        assert!(!bubble_gap_ok(at(2900), Some(at(0)), None) && bubble_gap_ok(at(3000), Some(at(0)), None));
         let b = Sfx::Bubble(Feel::Content);
         assert!(!allowed(b, at(400), Some(at(0)), None), "a bubble right after a reaction call is dropped");
         assert!(allowed(b, at(1200), Some(at(0)), None));
@@ -239,6 +254,24 @@ mod tests {
         let mut a = Audio::new();
         a.play(b, Species::Frog, 0, t0);
         assert!(a.cache.iter().all(Option::is_none) && a.last_bubble.is_none());
+    }
+
+    /// A shake is seen under a second after the pick-up rustle: the dizzy call must still be heard (foley never holds a call back),
+    /// while the bubble's own call waits for the rustle and for the call before it.
+    #[test]
+    fn the_dizzy_call_is_heard_right_after_the_pickup_rustle() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut a = Audio::new();
+        assert!(a.may_play(Sfx::Pickup, at(0)));
+        a.note(Sfx::Pickup, at(0));
+        assert!(a.may_play(Sfx::React(Feel::Dizzy), at(800)), "the dizzy call was dropped after the rustle");
+        assert!(!a.may_play(Sfx::Bubble(Feel::Content), at(800)), "a bubble call must not cut the rustle");
+        a.note(Sfx::React(Feel::Dizzy), at(800));
+        assert!(!a.may_play(Sfx::Bubble(Feel::Dizzy), at(1000)), "the bubble that comes with the call is dropped, the call wins");
+        assert!(a.may_play(Sfx::Bubble(Feel::Dizzy), at(3900)) && a.may_play(Sfx::Pickup, at(1000)) && a.may_play(Sfx::Drop, at(1000)));
+        // two calls less than a second apart: the second is dropped
+        assert!(!a.may_play(Sfx::React(Feel::Angry), at(1300)) && a.may_play(Sfx::React(Feel::Angry), at(1900)));
     }
 
     /// Playing at volume 0 is a no-op; at the lowest audible volume the call goes through without a crash
