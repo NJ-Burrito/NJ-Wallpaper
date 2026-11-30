@@ -396,7 +396,7 @@ impl Pet {
     fn chat(&mut self, s: impl Into<String>, secs: f32, w: &World) { if w.talk != Freq::Rare { self.say(s, secs); } }
 
     fn set(&mut self, a: Act) {
-        self.act = a; self.t = 0.0; self.eat_target = None; self.dig = false;
+        self.act = a; self.t = 0.0; self.burst = -1; self.eat_target = None; self.dig = false;
         self.hop = Hop::Crouch; self.ht = 0.0; self.squash = 0.0; self.slide = false; self.did_sfx = false; self.frozen = false;
     }
 
@@ -599,7 +599,7 @@ impl Pet {
                         let u = (self.ht % 1.1) / 0.5;
                         self.frozen = u >= 1.0;
                         let id = (self.ht / 1.1).floor() as i32;
-                        if id != self.burst { self.burst = id; self.sfx.push(Sfx::Step); }
+                        if id != self.burst { self.burst = id; if id == 0 { self.sfx.push(Sfx::Step); } } // once per trip, not per burst
                         let v = if self.frozen { 0.0 } else { (std::f32::consts::PI * u).sin().max(0.0).powf(0.6) * 1.25 };
                         if self.frozen { self.arrive_if_near(to, then, w); } else { self.walk(dt, to, then, speed * v * e * if active { 1.0 } else { 0.6 }, stride, w); }
                     }
@@ -805,7 +805,7 @@ mod tests {
             let mut p = Pet::new(42, 1920.0, 1200.0);
             p.species = sp;
             let mut w = world(&items, 12);
-            let mut seen_travel = 0;
+            let (mut seen_travel, mut steps) = (0, 0usize);
             for n in 0..20_000 {
                 w.cursor = if n % 3000 < 1500 { Some((1915.0, 5.0)) } else { None };
                 w.cursor_still_s = 5.0;
@@ -818,8 +818,10 @@ mod tests {
                 assert!(s.y - s.lift - sp.body().top * w.k >= 0.0, "{sp:?}'s head left the top at {n}");
                 assert!(s.lift <= sp.max_lift() * w.k + 0.01, "{sp:?} flew too high at {n}: {}", s.lift);
                 if !matches!(sp.body().gait, Gait::Leap { .. }) && !matches!(p.act, Act::Jump) { assert_eq!(s.lift, 0.0, "{sp:?} left the ground walking"); }
-                p.drain_sfx();
+                steps += p.drain_sfx().iter().filter(|s| **s == Sfx::Step).count();
             }
+            // light: a scuttle or a belly-slide whoosh at most once every few seconds on average over 11 minutes
+            assert!(steps < 220, "{sp:?} asked for {steps} step sounds in 20000 frames");
             assert!(seen_travel > 100, "{sp:?} never moved");
         }
     }

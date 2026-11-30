@@ -198,8 +198,8 @@ function lizard(row) {
   const at = y => 100 + sx(y);
   const shoulder = [at(88), 88], hip = [at(134), 134];
   const limb = (base, k, s, lifted, front) => {
-    const elbow = [base[0] + k * 40, base[1] - s * 8];
-    const foot = [base[0] + k * (lifted ? 34 : 46), base[1] - s * (front ? 30 : 26)];
+    const elbow = [base[0] + k * 52, base[1] - s * 8 - (front ? 9 : -9)]; // never a flat line: a form filter on a zero-height box paints nothing
+    const foot = [base[0] + k * (lifted ? 50 : 64), base[1] - s * (front ? 32 : 28)];
     const rot = Math.atan2(foot[1] - elbow[1], foot[0] - elbow[0]) * 180 / Math.PI + 90;
     return { d: `M${P2([base[0] + k * 14, base[1]])} Q${P2(elbow)} ${P2(foot)}`, foot, rot };
   };
@@ -221,7 +221,7 @@ const EGG = "M100 32 C64 32 44 72 38 112 C32 152 54 178 100 178 C146 178 168 152
 const FLIPPER = "M42 104 C24 120 22 146 34 158 C44 146 48 126 48 110 Z";
 // per pose: flipper angles (left, right: positive swings the tip outwards), lifted foot (-1 left, +1 right, 0 none), lean (deg), head height
 const POSES = {
-  idle: { fa: [7, 7], foot: 0 }, stepL: { fa: [2, 30], foot: -1 }, stepR: { fa: [30, 2], foot: 1 }, flap: { fa: [58, 58], foot: 0 },
+  idle: { fa: [7, 7], foot: 0 }, stepL: { fa: [0, 46], foot: -1 }, stepR: { fa: [46, 0], foot: 1 }, flap: { fa: [58, 58], foot: 0 },
   dip: { fa: [24, 24], foot: 0, lean: 24 }, toss: { fa: [34, 34], foot: 0, lean: -12, open: true }, slide: { fa: [70, 70], foot: 0 }, dangle: { fa: [66, 66], foot: 0, stretch: 1 },
 };
 function penguin(view, row) {
@@ -231,7 +231,7 @@ function penguin(view, row) {
     shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
   const flipL = a => `<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`;
   const flipR = a => mirOnly(`<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`);
-  const foot = (x, up) => `<g transform="translate(0 ${up ? -9 : 0}) rotate(${up ? (x < 100 ? -12 : 12) : 0} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`;
+  const foot = (x, up) => `<g transform="translate(${up ? (x < 100 ? 8 : -8) : 0} ${up ? -17 : 0}) rotate(${up ? (x < 100 ? -22 : 22) : 0} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`;
   const feet = foot(74, p.foot === -1) + foot(126, p.foot === 1);
   const belly = (cx, rx) => `<path d="${oval(cx, 126, rx, 49)}" fill="${pal.face}" filter="url(#soft2)"/>`;
   const band = "M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z";

@@ -99,7 +99,7 @@ pub fn row_of(p: &Pose) -> u32 {
         Species::Penguin => match p.anim {
             Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
             Anim::Launch | Anim::Air => 3,
-            Anim::Slide => 6, Anim::Held => 7,
+            Anim::Slide => 6, Anim::Held => if alt(9.0) { 7 } else { 3 }, // the flippers and legs kick: two real frames
             Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < 0.32 => 4, Some(t) if t < 0.62 => 5, _ => 0 },
             _ => 0,
         },
@@ -170,8 +170,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
     if a.stand {
         let side = sn.abs() <= 0.5;
         col = if sn > 0.5 { 0 } else if side { 1 } else { 2 };
-        let mut flip = if side && cs < 0.0 { -1.0 } else { 1.0 };
-        if p.anim == Anim::Held && ((p.t * 9.0) as u32) % 2 == 1 { flip = -flip; } // the legs kick
+        let flip = if side && cs < 0.0 { -1.0 } else { 1.0 };
         // waddle: the body rolls from foot to foot; dangling: it swings
         let roll = match p.anim { Anim::Walk => 0.14 * p.cycle.sin(), Anim::Held => 0.15 * (p.t * 17.0).sin(), _ => 0.0 };
         if p.anim == Anim::Slide { stretch = (stretch + 0.04).min(0.2); }
@@ -367,7 +366,8 @@ impl Painter {
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
             let hc = (lay.at.0 + cs * a.snout * 0.5 * lay.u, lay.at.1 + sn * a.snout * 0.5 * lay.u);
-            dc.SetTransform(&Matrix3x2 { M11: cs * kp, M12: sn * kp, M21: -sn * kp, M22: cs * kp, M31: hc.0, M32: hc.1 });
+            let cs_ = kp * match p.species { Species::Cricket => 0.62, Species::Lizard => 0.85, _ => 1.0 };
+            dc.SetTransform(&Matrix3x2 { M11: cs * cs_, M12: sn * cs_, M21: -sn * cs_, M22: cs * cs_, M31: hc.0, M32: hc.1 });
             dc.FillGeometry(&self.cap, self.c(0xD9584A, 1.0), None);
             dc.DrawGeometry(&self.cap, self.c(0x4A1C0A, 1.0), 1.4, None);
             dc.FillEllipse(&el(-30.0, 8.0, 5.5, 5.5), self.c(0xFFF3DF, 1.0));

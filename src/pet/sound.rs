@@ -82,24 +82,34 @@ pub fn scaled(wav: &[u8], gain: f32) -> Vec<u8> {
 /// Volume 0..=100 to a gain: the clips are already quiet (-16 dBFS), so 100 doubles them and 35 stays soft.
 pub fn gain(volume: u8) -> f32 { 2.0 * (volume.min(100) as f32 / 100.0).powf(1.6) }
 
-pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant> }
+pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant>, last_step: Option<Instant> }
+
+/// May this sound play now? Pick-up and drop always; voices and eating sounds a second after the last of them; a step
+/// sound only when nothing else sounded for 2.5 s and no step for 4 s, so it never swallows a bite or a croak.
+pub fn allowed(sfx: Sfx, now: Instant, last: Option<Instant>, last_step: Option<Instant>) -> bool {
+    let since = |t: Option<Instant>| t.map_or(Duration::from_secs(3600), |t| now.duration_since(t));
+    match sfx {
+        Sfx::Pickup | Sfx::Drop => true,
+        Sfx::Step => since(last) >= Duration::from_millis(2500) && since(last_step) >= Duration::from_secs(4),
+        _ => since(last) >= Duration::from_millis(1000),
+    }
+}
 
 impl Audio {
-    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None } }
+    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None, last_step: None } }
 
     /// Play the sound `sfx` of animal `sp` at `volume`. Pick-up and drop always play; the rest wait at least
     /// a second apart so a busy pet never chatters.
     pub fn play(&mut self, sfx: Sfx, sp: Species, volume: u8, now: Instant) {
         let Some(clip) = clip_for(sfx, sp) else { return };
         if volume == 0 { return; }
-        let urgent = matches!(sfx, Sfx::Pickup | Sfx::Drop);
-        if !urgent && self.last.is_some_and(|t| now.duration_since(t) < Duration::from_millis(1000)) { return; }
+        if !allowed(sfx, now, self.last, self.last_step) { return; }
         if volume != self.vol { self.stop(); self.cache.iter_mut().for_each(|c| *c = None); self.vol = volume; }
         let i = CLIPS.iter().position(|c| c.0 == clip).unwrap_or(0);
         let buf = self.cache[i].get_or_insert_with(|| scaled(CLIPS[i].2, gain(volume)));
         // SND_MEMORY|SND_ASYNC: the buffer must outlive the sound, so it stays in the cache until the volume changes or we stop
         unsafe { let _ = PlaySoundW(PCWSTR(buf.as_ptr() as *const u16), HMODULE::default(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }
-        self.last = Some(now);
+        if sfx == Sfx::Step { self.last_step = Some(now); } else { self.last = Some(now); }
     }
 
     /// Cut whatever is playing (before the buffers go away).
@@ -166,6 +176,22 @@ mod tests {
 
     /// Playing at volume 0 is a no-op; at the lowest audible volume the call goes through without a crash
     /// (silent buffers would still be a real PlaySoundW call, so the buffers are valid or this would fault).
+    #[test]
+    fn step_sounds_never_block_voices_or_eating() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let eat = Sfx::Eat(EatKind::Bite);
+        // a scuttle just played: a bite 300 ms later still plays, a second scuttle does not
+        assert!(allowed(eat, at(300), None, Some(at(0))));
+        assert!(!allowed(Sfx::Step, at(300), None, Some(at(0))));
+        // a scuttle never follows a sound within 2.5 s, and a voice is not held back by a scuttle
+        assert!(!allowed(Sfx::Step, at(2000), Some(at(1000)), None));
+        assert!(allowed(Sfx::Voice, at(1100), None, Some(at(1000))));
+        // two voices within a second: the second is dropped; pick-up and drop always play
+        assert!(!allowed(Sfx::Voice, at(500), Some(at(0)), None) && allowed(Sfx::Drop, at(500), Some(at(0)), None) && allowed(Sfx::Pickup, at(10), Some(at(0)), None));
+        assert!(allowed(Sfx::Step, at(6000), Some(at(1000)), Some(at(1500))));
+    }
+
     #[test]
     fn playing_does_not_crash() {
         let mut a = Audio::new();
