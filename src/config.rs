@@ -50,6 +50,26 @@ impl Lang {
     }
 }
 
+/// Settings-window look (Auto follows the Windows app mode, like `Lang::Auto`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Theme { #[default] Auto, Light, Dark }
+
+impl Theme {
+    /// Windows "Choose your default app mode": HKCU ...\Themes\Personalize AppsUseLightTheme (1 = light); light when unreadable.
+    pub fn system_light() -> bool {
+        use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+        let mut v = 1u32; let mut len = 4u32;
+        unsafe {
+            let ok = RegGetValueW(HKEY_CURRENT_USER, windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), windows::core::w!("AppsUseLightTheme"),
+                RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut len)).is_ok();
+            !ok || v != 0
+        }
+    }
+    pub fn is_light(&self) -> bool { Self::resolve(*self, Self::system_light()) }
+    /// The pure part of `is_light`, so the mapping is testable without the registry.
+    pub fn resolve(t: Theme, system_light: bool) -> bool { match t { Theme::Light => true, Theme::Dark => false, Theme::Auto => system_light } }
+}
+
 /// One screen: its wallpaper and how it is fitted. `zoom` is a percent (100..300, Fill only); `bg` is the
 /// letterbox colour `#rrggbb` and `blur` swaps it for a blurred copy of the picture (Fit and Center).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,6 +247,7 @@ pub struct Config {
     pub library: PathBuf,
     pub lib_sort: LibSort,
     pub lang: Lang,
+    pub theme: Theme,
     pub start_with_windows: bool,
     pub pet: PetCfg,
     pub online: OnlineCfg,
@@ -241,7 +262,7 @@ impl Default for Config {
         let pics = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default().join("Pictures");
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
-            library: pics.join("NJ-Wallpaper"), lib_sort: LibSort::default(), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
+            library: pics.join("NJ-Wallpaper"), lib_sort: LibSort::default(), lang: Lang::default(), theme: Theme::default(), start_with_windows: false, pet: PetCfg::default(),
             online: OnlineCfg::default(), window: WindowCfg::default(), audio: AudioCfg::default(), update: UpdateCfg::default(),
             screens: BTreeMap::new(),
         }
@@ -302,6 +323,7 @@ mod tests {
         assert!(c.update.check_on_start);
         assert!(!c.paused);
         assert_eq!(c.lang, Lang::Auto);
+        assert_eq!(c.theme, Theme::Auto);
         assert_eq!(c.pet, PetCfg::default());
         assert_eq!((c.pet.sound, c.pet.volume, c.pet.size, c.pet.energy, c.pet.count), (true, 35, 100, 100, 1));
     }
@@ -329,6 +351,16 @@ kind = \"Lizard\"
         // out-of-range numbers are clamped where they are used
         let wild = PetCfg { size: 250, energy: 3, count: 9, ..PetCfg::default() };
         assert_eq!((wild.scale(), wild.energy(), wild.pets()), (1.6, 0.5, 3));
+    }
+
+    /// Auto follows Windows' app mode; an explicit choice ignores it; a config from before `theme` existed loads as Auto.
+    #[test]
+    fn theme_mapping_and_old_config() {
+        for (t, sys, light) in [(Theme::Auto, true, true), (Theme::Auto, false, false), (Theme::Light, false, true), (Theme::Dark, true, false)] {
+            assert_eq!(Theme::resolve(t, sys), light, "{t:?} with system_light={sys}");
+        }
+        assert_eq!(toml::from_str::<Config>("lang = \"Ar\"").unwrap().theme, Theme::Auto);
+        assert_eq!(toml::from_str::<Config>("theme = \"Light\"").unwrap().theme, Theme::Light);
     }
 
     #[test]
