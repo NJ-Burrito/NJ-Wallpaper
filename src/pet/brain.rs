@@ -1533,6 +1533,27 @@ mod tests {
         }
     }
 
+    /// Cursor motion alone never moves a mood: the shake detector is fed only by a carried pet's hand, and a click needs `click_frog`.
+    /// A cursor that whips about over a pet for a minute (also when it rests on it) leaves every animal content and silent.
+    #[test]
+    fn a_moving_cursor_without_a_grab_changes_no_mood() {
+        let items: [Item; 0] = [];
+        for sp in SPECIES {
+            let mut p = Pet::new(5, 1920.0, 1200.0);
+            p.species = sp;
+            let mut w = world(&items, 12);
+            for n in 0..(60 * 30) {
+                let t = n as f32 / 30.0;
+                // 6 Hz sweeps of 300 px, then 3 s resting on the pet, over and over
+                let (px, py) = p.pos();
+                w.cursor = Some(if (t % 8.0) < 5.0 { (px + 300.0 * (std::f32::consts::TAU * 6.0 * t).sin(), py + 40.0 * (t * 9.0).cos()) } else { (px, py) });
+                p.step(1.0 / 30.0, &w);
+                assert_eq!(p.feel(), Feel::Content, "{sp:?} at {t:.1}s");
+            }
+            assert!(!p.drain_sfx().iter().any(|s| matches!(s, Sfx::React(_))), "{sp:?} reacted to a cursor that never touched it");
+        }
+    }
+
     /// An angry pet keeps away from the cursor and turns its back to it; a happy one hops now and then.
     #[test]
     fn angry_pets_avoid_the_cursor_and_happy_ones_hop() {

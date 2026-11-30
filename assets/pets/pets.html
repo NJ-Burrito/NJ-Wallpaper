@@ -120,7 +120,8 @@ function frog(row) {
     idle:   S("M42 110 C18 110 6 140 20 160 C32 174 58 166 60 144 C60 130 54 116 42 110 Z") + paw(20, 168, 215, pal.foot, pal.line),
     crouch: S("M48 120 C30 118 20 136 28 154 C38 168 62 164 62 146 C62 134 58 124 48 120 Z") + paw(30, 162, 205, pal.foot, pal.line, 0.9),
     launch: S("M50 128 C30 136 24 164 30 186 C40 192 54 178 64 154 Z") + paw(27, 192, 190, pal.foot, pal.line),
-    air:    S("M50 138 C34 156 28 190 30 216 C40 222 54 204 66 164 Z") + paw(29, 220, 184, pal.foot, pal.line),
+    // the air legs end at y 197 (they ran to 220 and were cut by the cell edge on the four diagonal headings: the 4 px gutter rule)
+    air:    S("M50 138 C37 153 32 174 34 193 C41 198 55 184 66 164 Z") + paw(33, 197, 185, pal.foot, pal.line),
     land:   S("M42 112 C14 114 4 144 18 164 C30 178 58 170 60 146 C60 132 54 118 42 112 Z") + paw(16, 172, 220, pal.foot, pal.line),
   }[row === "mouth" ? "idle" : row];
   const fore = {
