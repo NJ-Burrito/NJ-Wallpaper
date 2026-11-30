@@ -59,7 +59,7 @@ pub struct Art {
 pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
-            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 1.4) },
+            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 3.75) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 8, size: 120.0, stand: false,
             eyes: &[(82.0, 43.0), (118.0, 43.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
@@ -1145,8 +1145,12 @@ mod tests {
         let sheet = pixels(FROG_PNG);
         let a = art(Species::Frog);
         for row in 0..5usize {
-            let ys: Vec<usize> = (0..C).filter(|&y| px(&sheet, 0, row, C / 2 - 1, y)[3] > 128).collect();
-            let behind = ((ys[0] + ys[ys.len() - 1] + 1) as f32 / 2.0 - CELL / 2.0) * a.size / CELL;
+            // the head on the centre line, the rump at the cheeks (the cleft between them dips in on the centre line)
+            let col_ys = |x: usize| -> Vec<usize> { (0..C).filter(|&y| px(&sheet, 0, row, x, y)[3] > 128).collect() };
+            let cheek_x = |i: usize| ((CHEEK_AT.0[i] - 100.0) * CELL / UNITS + CELL / 2.0) as usize;
+            let top = col_ys(C / 2 - 1)[0];
+            let bottom = (0..2).map(|i| *col_ys(cheek_x(i)).last().unwrap()).max().unwrap();
+            let behind = ((top + bottom + 1) as f32 / 2.0 - CELL / 2.0) * a.size / CELL;
             assert!((behind - a.shadow.2).abs() < 0.3, "row {row}: the body's centre is {behind:.2} behind the sprite's, the shadow is shifted {:.2}", a.shadow.2);
         }
     }

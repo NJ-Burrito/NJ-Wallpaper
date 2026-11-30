@@ -134,21 +134,21 @@ function frog(row) {
   const mouth = row === "mouth"
     ? shape("M84 38 C88 22 112 22 116 38 C112 48 88 48 84 38 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="39" rx="8" ry="4" fill="#8b2a3e"/>` : "";
   return critter({ pal,
-    body: "M100 32 C78 32 62 44 58 62 C40 78 30 104 32 128 C34 158 62 174 100 174 C138 174 166 158 168 128 C170 104 160 78 142 62 C138 44 122 32 100 32 Z",
+    // the rump cheeks are part of the body's own outline (one ink line, a cleft between them), centred on CHEEK_AT (71/129, 158)
+    body: "M100 32 C78 32 62 44 58 62 C40 78 30 104 32 128 C33 142 38 150 45 156 C42 172 54 182 71 182 C86 182 96 176 100 171 C104 176 114 182 129 182 C146 182 158 172 155 156 C162 150 167 142 168 128 C170 104 160 78 142 62 C138 44 122 32 100 32 Z",
     behind: mir(hind + fore),
     inside: dots([[84, 84, 5], [118, 78, 4], [100, 104, 6], [64, 112, 4], [138, 116, 5], [96, 126, 3.5], [124, 98, 3], [76, 132, 3], [112, 142, 3.5], [84, 152, 3]], pal.wart),
-    front: ln("M100 173 C100 165 99 158 97 152", pal.line, 1.8, 0.45) +
+    front: ln("M100 171 C100 165 99 158 97 152", pal.line, 1.8, 0.45) +
       shape(oval(72, 58, 14, 14), pal.base, pal.line) + shape(oval(128, 58, 14, 14), pal.base, pal.line) +
       eye(71, 57, pal.ring) + eye(129, 57, pal.ring) + `<circle cx="94" cy="40" r="1.5" fill="${pal.line}"/><circle cx="106" cy="40" r="1.5" fill="${pal.line}"/>` + mouth });
 }
 
-// ---- FROG CHEEKS: two round, soft rump cheeks, painted like the body (same palette, ink line, form shadow and rim light) -----------
-// Drawn by the app over the frog's rump; each is scaled and nudged by a damped spring, so they jiggle after hops, landings and wiggles.
+// ---- FROG CHEEKS: the cheeks' shape is in the frog's own body outline; this sheet is only their soft sheen (no ink line, no edge),
+// which the app scales and nudges with a damped spring, so the flesh seems to jiggle inside the body after hops, landings and wiggles.
 function frogcheeks(row) {
-  const pal = FROG, cx = row === "left" ? 71 : 129, cy = 158;
-  const hi = `<ellipse cx="${cx - 9}" cy="${cy - 10}" rx="10" ry="6" fill="#fff6c8" opacity=".6" transform="rotate(-25 ${cx - 9} ${cy - 10})"/>`;
-  return critter({ pal, body: oval(cx, cy, 27, 24), gc: [cx, cy, 28, 20], so: [-5, -7], ho: [-8, -11],
-    inside: hi + dots([[cx + 9, cy + 7, 2.6], [cx - 5, cy + 12, 2.1], [cx + 4, cy - 5, 2.3]], pal.wart, 0.5) });
+  const cx = row === "left" ? 71 : 129, cy = 158, id = "ck" + (uid++);
+  return `<defs><radialGradient id="${id}"><stop offset="0" stop-color="${FROG.glow}" stop-opacity=".55"/><stop offset="1" stop-color="${FROG.glow}" stop-opacity="0"/></radialGradient></defs>
+    <g class="pet"><g transform="rotate(${DEG} 100 100)"><ellipse cx="${cx}" cy="${cy}" rx="22" ry="19" fill="url(#${id})"/></g></g>`;
 }
 
 // ---- CRICKET: six legs; tripod gait (3 legs swing while 3 stand), hind-leg jump, wings that rise to chirp ------------------------

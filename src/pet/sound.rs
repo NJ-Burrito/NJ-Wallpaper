@@ -12,13 +12,11 @@ use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFA
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clip {
     FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop,
-    /// One call per animal and feeling (content = the animal's plain voice above).
-    Mood(Species, Feel),
 }
 
 macro_rules! wav { ($n:literal) => { include_bytes!(concat!("../../assets/pets/sfx/", $n, ".wav")) as &[u8] }; }
 
-pub const CLIPS: [(Clip, &str, &[u8]); 28] = [
+pub const CLIPS: [(Clip, &str, &[u8]); 12] = [
     (Clip::FrogCroak, "frog_croak", wav!("frog_croak")),
     (Clip::FrogSnap, "frog_snap", wav!("frog_snap")),
     (Clip::CricketChirp, "cricket_chirp", wav!("cricket_chirp")),
@@ -31,22 +29,6 @@ pub const CLIPS: [(Clip, &str, &[u8]); 28] = [
     (Clip::EatGulp, "eat_gulp", wav!("eat_gulp")),
     (Clip::Pickup, "pickup", wav!("pickup")),
     (Clip::Drop, "drop", wav!("drop")),
-    (Clip::Mood(Species::Frog, Feel::Happy), "frog_happy", wav!("frog_happy")),
-    (Clip::Mood(Species::Frog, Feel::Annoyed), "frog_annoyed", wav!("frog_annoyed")),
-    (Clip::Mood(Species::Frog, Feel::Angry), "frog_angry", wav!("frog_angry")),
-    (Clip::Mood(Species::Frog, Feel::Dizzy), "frog_dizzy", wav!("frog_dizzy")),
-    (Clip::Mood(Species::Penguin, Feel::Happy), "penguin_happy", wav!("penguin_happy")),
-    (Clip::Mood(Species::Penguin, Feel::Annoyed), "penguin_annoyed", wav!("penguin_annoyed")),
-    (Clip::Mood(Species::Penguin, Feel::Angry), "penguin_angry", wav!("penguin_angry")),
-    (Clip::Mood(Species::Penguin, Feel::Dizzy), "penguin_dizzy", wav!("penguin_dizzy")),
-    (Clip::Mood(Species::Lizard, Feel::Happy), "lizard_happy", wav!("lizard_happy")),
-    (Clip::Mood(Species::Lizard, Feel::Annoyed), "lizard_annoyed", wav!("lizard_annoyed")),
-    (Clip::Mood(Species::Lizard, Feel::Angry), "lizard_angry", wav!("lizard_angry")),
-    (Clip::Mood(Species::Lizard, Feel::Dizzy), "lizard_dizzy", wav!("lizard_dizzy")),
-    (Clip::Mood(Species::Cricket, Feel::Happy), "cricket_happy", wav!("cricket_happy")),
-    (Clip::Mood(Species::Cricket, Feel::Annoyed), "cricket_annoyed", wav!("cricket_annoyed")),
-    (Clip::Mood(Species::Cricket, Feel::Angry), "cricket_angry", wav!("cricket_angry")),
-    (Clip::Mood(Species::Cricket, Feel::Dizzy), "cricket_dizzy", wav!("cricket_dizzy")),
 ];
 
 /// The animal's plain voice (also its content sound).
@@ -58,8 +40,8 @@ fn voice(sp: Species) -> Clip {
 pub fn clip_for(sfx: Sfx, sp: Species) -> Option<Clip> {
     Some(match (sfx, sp) {
         (Sfx::Voice, _) => voice(sp),
-        (Sfx::React(Feel::Content) | Sfx::Bubble(Feel::Content), _) => voice(sp),
-        (Sfx::React(f) | Sfx::Bubble(f), _) => Clip::Mood(sp, f),
+        // one voice per animal (Nader 2026-11-30): every mood and every bubble uses it; moods show on the face only
+        (Sfx::React(_) | Sfx::Bubble(_), _) => voice(sp),
         (Sfx::Step, Species::Lizard) => Clip::LizardScuttle,
         (Sfx::Step, Species::Penguin) => Clip::PenguinFlap,
         (Sfx::Step, _) => return None,
@@ -179,9 +161,9 @@ mod tests {
             let secs = samples as f32 / rate as f32;
             assert!((0.1..=1.3).contains(&secs), "{name} is {secs:.2} s");
             total += wav.len();
-            // quiet already: the loudest sample stays under -12 dBFS
+            // quiet already: the loudest sample stays under -12 dBFS (the owner's noot ships exactly as he recorded it, Nader 2026-11-30)
             let peak = wav[r].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).max().unwrap_or(0);
-            assert!(peak < 8200 && peak > 500, "{name} peak {peak}");
+            assert!(peak > 500 && (peak < 8200 || name == "penguin_noot"), "{name} peak {peak}");
         }
         assert!(total < 900_000, "sounds weigh {total} bytes");
     }
@@ -222,18 +204,15 @@ mod tests {
         for (c, name, _) in CLIPS { assert!(used.contains(&c), "{name} is never played"); }
     }
 
-    /// Every animal has its own call for every feeling; content falls back to its plain voice; a bubble sounds like the feeling it is said in.
+    /// One voice per animal (Nader 2026-11-30): every feeling and every bubble plays the animal's own plain call.
     #[test]
-    fn reaction_sounds_map_per_species_and_mood() {
+    fn every_mood_and_bubble_uses_the_animals_one_voice() {
         use Species::*;
-        let feelings = [Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy];
         for sp in [Frog, Cricket, Lizard, Penguin] {
-            let calls: Vec<_> = feelings.iter().map(|&f| clip_for(Sfx::React(f), sp).unwrap()).collect();
-            for i in 0..4 { for j in i + 1..4 { assert_ne!(calls[i], calls[j], "{sp:?}: two feelings share one call"); } }
-            assert!(calls.iter().all(|c| matches!(c, Clip::Mood(s, _) if *s == sp)), "{sp:?} plays another animal's call");
-            assert_eq!(clip_for(Sfx::React(Feel::Content), sp), clip_for(Sfx::Voice, sp), "content = the plain voice");
-            for f in feelings { assert_eq!(clip_for(Sfx::Bubble(f), sp), clip_for(Sfx::React(f), sp)); }
-            assert_eq!(clip_for(Sfx::Bubble(Feel::Content), sp), clip_for(Sfx::Voice, sp));
+            for f in [Feel::Content, Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy] {
+                assert_eq!(clip_for(Sfx::React(f), sp), clip_for(Sfx::Voice, sp), "{sp:?} {f:?}");
+                assert_eq!(clip_for(Sfx::Bubble(f), sp), clip_for(Sfx::Voice, sp), "{sp:?} bubble {f:?}");
+            }
         }
         // the penguin's voice is the owner's own "noot"
         assert_eq!(clip_for(Sfx::Voice, Penguin), Some(Clip::PenguinNoot));
