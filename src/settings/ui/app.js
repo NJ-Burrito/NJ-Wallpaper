@@ -96,7 +96,7 @@ function renderControls() {
 // ---- online: shared card ----
 function onlineCard(source, it) {
   const key = source + ":" + it.id, st = S.used[key] || {};
-  const credit = [licText(it.licence), it.credit].filter(Boolean).join(" · ");
+  const credit = [it.small ? L("small_pic") : "", licText(it.licence), it.credit].filter(Boolean).join(" · ");
   const card = h("div", { class: "item biz", "data-key": key },
     h("div", { class: "th" }, h("img", { src: it.thumb, alt: it.title || "", loading: "lazy", referrerpolicy: "no-referrer" })),
     h("div", { class: "cap" }, h("span", { dir: "auto", style: "overflow:hidden;text-overflow:ellipsis;min-width:0" }, it.title || it.id), h("span", { class: "ltr", style: "flex:none" }, it.res || "")),
@@ -128,7 +128,7 @@ function renderOnline() {
   $("#whpage").textContent = L("page_of", { n: w.page, m: w.last });
   const na = S.nasa, shown = na.own ? na.items : na.items.filter(i => i.pd), hidden = na.items.length - shown.length;
   $("#nasaown").checked = na.own;
-  $("#nasanote").textContent = hidden ? L("nasa_hidden", { n: hidden }) : "";
+  $("#nasanote").textContent = [hidden ? L("nasa_hidden", { n: hidden }) : "", na.state === "ok" && !na.items.some(i => i.pd) ? L("nasa_try_lib") : ""].filter(Boolean).join(" ");
   $("#nasagrid").replaceChildren(...shown.map(i => onlineCard("nasa", i)));
   stateBox($("#nasastate"), shown.length || (hidden && na.state === "ok") ? "" : na.state === "ok" ? "empty" : na.state === "idle" ? "" : na.state, () => loadNasa(), na.err);
   renderOpen();

@@ -103,6 +103,8 @@
   "page_n": {"en": "Page {n}", "ar": "الصفحة {n}"},
   "err_refused": {"en": "The site answered with an error. It may be busy or limiting requests: wait a minute and try again.", "ar": "ردّ الموقع بخطأ. قد يكون مشغولًا أو يحدّ من عدد الطلبات: انتظر دقيقة ثم حاول مجددًا."},
   "err_timeout": {"en": "The site took too long to answer. Try again.", "ar": "تأخّر الموقع في الرد. حاول مجددًا."},
+  "small_pic": {"en": "Smaller than your screen", "ar": "أصغر من شاشتك"},
+  "nasa_try_lib": {"en": "No public-domain picture of the last 30 days here: most pictures of the day belong to their photographers. NASA’s own pictures are under Photos and art, NASA Image Library.", "ar": "لا توجد هنا صورة ملك عام في آخر 30 يومًا، فأغلب صور اليوم ملك لمصوّريها. صور ناسا نفسها في «صور وفنون» ثم «مكتبة صور ناسا»."},
   "anim_title": {"en": "Find animated wallpapers", "ar": "ابحث عن خلفيات متحركة"},
   "anim_help": {"en": "Download a video on the site, then press Add files.", "ar": "نزّل فيديو من الموقع، ثم اضغط «إضافة ملفات»."},
   "anim_open": {"en": "Open in browser", "ar": "فتح في المتصفح"},

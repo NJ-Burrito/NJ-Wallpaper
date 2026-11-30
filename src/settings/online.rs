@@ -68,7 +68,7 @@ fn fetch(url: &str, dest: &Path, secs: u64) -> Result<(), String> {
 /// What the page shows: `refused` (the site answered with an error status), `timeout`, or `net: …`.
 /// The URL moniker reports every HTTP error (404, 429, 503) as 0x800C0008 and cannot say which.
 fn failure(text: &str, code: u32) -> String {
-    if code == 0x800C_0008 { "refused".into() } else { format!("net: {text} (0x{code:08X})") }
+    if code == 0x800C_0008 { "refused".into() } else { format!("net: {text}") }
 }
 
 fn get_text(url: &str, secs: u64) -> Result<String, String> {
@@ -182,11 +182,12 @@ pub fn apod_items(xml: &str, atleast: &str) -> Value {
         if !img_ok("nasa", base) || base.contains("jcr:content") || !matches!(ext.as_str(), "jpg" | "jpeg" | "png") || !page.starts_with("https://science.nasa.gov/") || !safe_name(&date) { return None; }
         let dim = |k: &str| query.split('&').find_map(|p| p.strip_prefix(k)).unwrap_or("").to_string();
         let res = if query.is_empty() { String::new() } else { format!("{}x{}", dim("w="), dim("h=")) };
-        if !fits(dim("w=").parse().unwrap_or(0), dim("h=").parse().unwrap_or(0), at) { return None; }
+        // too small for the screen is flagged, not hidden: the public-domain ones are few and the card shows the size
+        let small = !fits(dim("w=").parse().unwrap_or(0), dim("h=").parse().unwrap_or(0), at);
         let credit = plain(cdata(tag(it, "apod:credit").unwrap_or("")));
         let pd = nasa_credit(&credit);
         Some(json!({"id": date, "thumb": format!("{base}?w=480&h=480&fit=clip"), "full": full, "title": plain(tag(it, "title")?), "res": res,
-            "credit": credit, "licence": if pd { "lic_nasa_pd" } else { "lic_owner" }, "page": page, "pd": pd}))
+            "credit": credit, "licence": if pd { "lic_nasa_pd" } else { "lic_owner" }, "page": page, "pd": pd, "small": small}))
     }).collect();
     json!({"items": items})
 }
@@ -365,8 +366,11 @@ mod tests {
         assert_eq!(s["full"], "https://assets.science.nasa.gov/dynamicimage/assets/science/cds/apod/apod/2026/november/BeaverMoon_Keolin_3200.jpg?w=3200&h=4000&fit=clip");
         assert_eq!(s["res"], "3200x4000");
         assert!(s["thumb"].as_str().unwrap().ends_with("BeaverMoon_Keolin_3200.jpg?w=480&h=480&fit=clip"));
-        // a 982 px wide picture is not offered for a 1920 px screen
-        assert!(apod_items(APOD_FEED_FIXTURE, "1920x1200")["items"].as_array().unwrap().iter().all(|i| i["id"] != "2026-11-05"));
+        // a 982 px wide picture is flagged small for a 1920 px screen, not dropped; the big one is not flagged
+        let for_screen = apod_items(APOD_FEED_FIXTURE, "1920x1200");
+        let flag = |id: &str| for_screen["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["small"].clone();
+        assert_eq!((flag("2026-11-05"), flag("2026-11-30")), (json!(true), json!(false)));
+        assert!(a.iter().all(|i| i["small"] == false));
         assert!(a.iter().all(|i| !i["full"].as_str().unwrap().contains("jcr:content") && i["page"].as_str().unwrap().starts_with("https://science.nasa.gov/")));
     }
 
@@ -516,14 +520,14 @@ mod tests {
     #[test] #[ignore] fn live_nasalib() { live_one("nasalib", "nebula"); }
     #[test] #[ignore] fn live_cleveland() { live_one("cleveland", "landscape"); }
 
-    /// 2026-11-30: the keyed API answers HTTP 429 once DEMO_KEY is used up; the URL moniker must say "refused".
+    /// A 404 is a plain error (0x800C0006) and leaves nothing behind. Observed 2026-11-30: the keyed NASA API's HTTP 429
+    /// came back as 0x800C0008, which is the "refused" case (429 and 5xx cannot be told apart by the URL moniker).
     #[test]
     #[ignore]
-    fn live_probe_rate_limit() {
-        let t = std::env::temp_dir().join("njw-probe.json");
-        let r = download("https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&date=2026-11-28", &t);
-        println!("probe: {r:?}");
-        assert_eq!(r, Err("refused".to_string()));
-        let _ = std::fs::remove_file(&t);
+    fn live_missing() {
+        let t = std::env::temp_dir().join("njw-missing.jpg");
+        let e = download("https://w.wallhaven.cc/full/zz/nope.jpg", &t).unwrap_err();
+        assert!(e.starts_with("net: ") && e.contains("0x800C0006"), "{e}");
+        assert!(!t.exists() && !t.with_extension("jpg.part").exists());
     }
 }
