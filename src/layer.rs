@@ -19,6 +19,10 @@ pub struct Layer {
     sig: u64,
     full: bool,
     pub frames: u64,
+    /// Pixels sent to the screen so far (dev measurement).
+    pub sent_px: u64,
+    /// Whole-layer repaints, and the time spent painting and sending (dev measurement).
+    pub fulls: u64, pub ms_total: f32, pub ms_max: f32,
 }
 
 /// Fingerprint of what is drawn without moving by itself: the nest when it rests, the strokes and costumes with the icons they hang on.
@@ -42,7 +46,7 @@ impl Layer {
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
         unsafe { gfx.device.CreateTexture2D(&desc, None, Some(&mut tex))?; }
-        Ok(Layer { ov, tex: tex.unwrap(), staging: None, size, last: None, sig: 0, full: true, frames: 0 })
+        Ok(Layer { ov, tex: tex.unwrap(), staging: None, size, last: None, sig: 0, full: true, frames: 0, sent_px: 0, fulls: 0, ms_total: 0.0, ms_max: 0.0 })
     }
 
     /// Paint everything again on the next frame (the layer was covered, the pets woke, "back to normal").
@@ -58,6 +62,8 @@ impl Layer {
         if dirty.is_some() { self.last = now; }
         self.sig = sig;
         let Some(d) = dirty else { return Ok(false) };
+        let t0 = std::time::Instant::now();
+        if d == whole { self.fulls += 1; }
         if d.2 <= d.0 || d.3 <= d.1 { return Ok(false); }
         self.full = false;
         painter.draw_scene(&self.tex, scene, k, size, ar, Some(d))?;
@@ -81,6 +87,9 @@ impl Layer {
             gfx.ctx.Unmap(st, 0);
         }
         self.frames += 1;
+        self.sent_px += (w * h) as u64;
+        let ms = t0.elapsed().as_secs_f32() * 1000.0;
+        self.ms_total += ms; self.ms_max = self.ms_max.max(ms);
         Ok(true)
     }
 }

@@ -89,6 +89,14 @@ impl Pet {
     /// The stage ahead of `pick`: a verb with a file, going home, moving the nest, or a tool. None leaves the old pick alone.
     pub(super) fn extra_goal(&mut self, w: &World, m: Mood) -> Option<Goal> {
         if !w.over { return None; }
+        // now and then, whatever else it feels like, it moves house
+        if self.nest_due <= 0.0 && self.nest_of(w).is_some() && w.floor.is_none() {
+            self.nest_due = self.rand(240.0, 480.0);
+            let nest = self.nest_of(w)?;
+            let mut roll = || self.roll();
+            self.nest_to = Some(tools::free_spot(w.items, w.w, w.h, w.k, w.bottom, &[nest], &mut roll));
+            return Some(Goal::MoveNest);
+        }
         let r = self.roll();
         if r % 100 >= if m == Mood::Active { 35 } else { 15 } { return None; }
         let items: &[Item] = if w.floor.is_some() { &[] } else { w.items };
@@ -100,10 +108,9 @@ impl Pet {
         let t = |x: f32| if tools { (x * mis).round() as u32 } else { 0 };
         let r2 = self.roll();
         let pick_of = |v: &[usize], r: u32| v[(r / 11) as usize % v.len()];
-        let table: [(u32, Goal); 7] = [
+        let table: [(u32, Goal); 6] = [
             (if verb_items.is_empty() { 0 } else { 40 }, Goal::Verb(if verb_items.is_empty() { 0 } else { pick_of(&verb_items, r2) })),
-            (if !nest { 0 } else if m == Mood::Active { 3 } else { 14 }, Goal::Home),
-            (if nest { 4 } else { 0 }, Goal::MoveNest),
+            (if !nest { 0 } else if m == Mood::Active { 6 } else { 14 }, Goal::Home),
             (t(14.0), Goal::Play),
             (t(10.0), Goal::Stalk),
             (t(14.0), Goal::Scribble(if any_items.is_empty() || r2 % 3 == 0 { None } else { Some(pick_of(&any_items, r2 / 3)) })),
@@ -115,12 +122,6 @@ impl Pet {
         let g = table.iter().find(|e| if x < e.0 { true } else { x -= e.0; false })?.1;
         if needs_tools(g) { self.tool_cool = 18.0 / mis.max(0.25); }
         match g {
-            Goal::MoveNest => {
-                let nest = self.nest_of(w)?;
-                let mut roll = || self.roll();
-                let to = tools::free_spot(items, w.w, w.h, w.k, w.bottom, &[nest], &mut roll);
-                self.nest_to = Some(to);
-            }
             Goal::Stalk => {
                 // the prey sits a few body lengths away, not on the nest and not off the screen
                 let a = self.rand(0.0, TAU);
@@ -377,3 +378,183 @@ impl<'a> World<'a> {
 }
 
 impl Item { pub(super) fn cy(&self) -> f32 { (self.t + self.b) / 2.0 } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn it(name: &str, kind: Kind, col: f32, row: f32) -> Item { Item { name: name.into(), kind, l: 20.0 + col * 130.0, t: 20.0 + row * 140.0, r: 115.0 + col * 130.0, b: 140.0 + row * 140.0 } }
+    fn desktop() -> Vec<Item> {
+        let f = |e: &str| Kind::File(e.into());
+        vec![it("Holiday", Kind::Folder, 0.0, 0.0), it("Photo.png", f("png"), 0.0, 1.0), it("Clip.mp4", f("mp4"), 0.0, 2.0), it("Song.mp3", f("mp3"), 0.0, 3.0),
+            it("Notes.pdf", f("pdf"), 1.0, 0.0), it("Backup.zip", f("zip"), 1.0, 1.0), it("Tool.exe", f("exe"), 1.0, 2.0), it("Site.lnk", f("lnk"), 1.0, 3.0), it("Recycle Bin", Kind::Bin, 1.0, 4.0)]
+    }
+
+    /// What a pet did over some desktop time: the jobs it started, the asks it made, how far it travelled, the longest stand-still.
+    struct Seen { goals: std::collections::BTreeSet<String>, evs: Vec<Ev>, cells: std::collections::BTreeSet<(i32, i32)>, longest_idle: f32, poses: Vec<Pose> }
+
+    fn simulate(sp: Species, secs: f32, hour: u32, over: bool, tools: bool, seed: u32) -> Seen {
+        let items = desktop();
+        let mut w = World::plain(1920.0, 1200.0, 1.25, hour, &items);
+        w.over = over; w.tools = tools; w.mischief = 2.0; w.bottom = 1160.0; w.nest = over.then_some((1500.0, 800.0)); w.eat = Freq::Rare; w.hunt = false;
+        let mut p = Pet::new(seed, 1920.0, 1200.0);
+        p.species = sp;
+        let mut seen = Seen { goals: Default::default(), evs: vec![], cells: Default::default(), longest_idle: 0.0, poses: vec![] };
+        let (mut idle, mut last) = (0.0f32, (p.x, p.y));
+        let mut nest = w.nest;
+        for n in 0..(secs * 30.0) as usize {
+            let mut w2 = w; w2.nest = nest;
+            p.step(1.0 / 30.0, &w2);
+            for e in p.drain_events() {
+                match &e { Ev::Nest(q) | Ev::NestDropped(q) => nest = Some(*q), _ => {} }
+                seen.evs.push(e);
+            }
+            p.drain_sfx();
+            let g = match &p.act { Act::Do { goal, .. } => Some(*goal), Act::Sleep => { seen.goals.insert("Sleep".into()); None } _ => None };
+            if let Some(g) = g { seen.goals.insert(match g { Goal::Verb(_) => "Verb".into(), Goal::Scribble(_) => "Scribble".into(), Goal::Dress(_) => "Dress".into(), o => format!("{o:?}") }); }
+            seen.cells.insert(((p.x / 100.0) as i32, (p.y / 100.0) as i32));
+            idle = if (p.x - last.0).hypot(p.y - last.1) < 0.5 { idle + 1.0 / 30.0 } else { 0.0 };
+            last = (p.x, p.y);
+            seen.longest_idle = seen.longest_idle.max(idle);
+            if n % 15 == 0 { seen.poses.push(p.pose(&w2)); }
+        }
+        seen
+    }
+
+    const JOBS: [&str; 8] = ["Verb", "Home", "MoveNest", "NestPut", "Play", "Stalk", "Scribble", "Dress"];
+
+    /// Over the icons, with tools on, every animal reaches every job within fifteen minutes and is never stuck: it plays verbs with files,
+    /// goes home, moves its nest, plays, hunts, doodles and dresses icons, and asks for each of them on the overlay.
+    #[test]
+    fn every_animal_does_every_job_and_never_gets_stuck() {
+        for sp in SPECIES {
+            // a busy afternoon, then a tired evening (when it goes home more)
+            let mut s = simulate(sp, 900.0, 12, true, true, 0xBEEF + sp as u32);
+            let eve = simulate(sp, 600.0, 19, true, true, 0xF00D + sp as u32);
+            s.goals.extend(eve.goals);
+            for job in JOBS { assert!(s.goals.contains(job), "{sp:?} never did {job}: {:?}", s.goals); }
+            assert!(s.evs.iter().any(|e| matches!(e, Ev::Stroke(_))) && s.evs.iter().any(|e| matches!(e, Ev::Costume(_))), "{sp:?} drew nothing");
+            assert!(s.evs.iter().any(|e| matches!(e, Ev::NestDropped(_))), "{sp:?} never put its nest down");
+            assert!(s.cells.len() > 15, "{sp:?} hardly moved: {} cells", s.cells.len());
+            assert!(s.longest_idle < 60.0, "{sp:?} stood still for {:.0} s", s.longest_idle);
+        }
+    }
+
+    /// Tools off, or the overlay off, is the old pet: no tool job, no event, and no nest or verb without the overlay.
+    #[test]
+    fn without_the_overlay_or_the_tools_it_is_the_old_pet() {
+        for sp in SPECIES {
+            let behind = simulate(sp, 400.0, 12, false, false, 7);
+            for job in JOBS { assert!(!behind.goals.contains(job), "{sp:?} behind the icons did {job}"); }
+            assert!(behind.evs.is_empty());
+            let no_tools = simulate(sp, 600.0, 12, true, false, 7);
+            for job in ["Play", "Stalk", "Scribble", "Dress"] { assert!(!no_tools.goals.contains(job), "{sp:?} with the tools off did {job}"); }
+            // (a tidy tag from a verb is asked for, but the host drops costumes while the tools are off)
+            assert!(no_tools.evs.iter().all(|e| !matches!(e, Ev::Stroke(_))), "no marker strokes with the tools off");
+            assert!(no_tools.goals.contains("Verb"), "file verbs belong to the overlay, not to the tools");
+        }
+    }
+
+    /// At night the pet walks to its nest and sleeps there; without the overlay it sleeps where it is.
+    #[test]
+    fn at_night_the_pet_sleeps_in_its_nest() {
+        let nest = (1500.0f32, 800.0f32);
+        for sp in SPECIES {
+            let s = simulate(sp, 240.0, 2, true, true, 11);
+            assert!(s.goals.contains("Sleep"), "{sp:?} never slept");
+            let last = s.poses.last().unwrap();
+            assert!((last.x - nest.0).hypot(last.y - (nest.1 + 7.5)) < 40.0, "{sp:?} sleeps at ({:.0}, {:.0}), not in its nest", last.x, last.y);
+            assert!(last.zz, "asleep");
+        }
+        let out = simulate(Species::Frog, 120.0, 2, false, false, 11);
+        assert!(out.goals.contains("Sleep") && !out.goals.contains("Home"));
+    }
+
+    /// An angry pet goes home to cool down, and a stay at home mends its mood.
+    #[test]
+    fn an_angry_pet_goes_home_and_cools_down() {
+        let items = desktop();
+        let mut w = World::plain(1920.0, 1200.0, 1.25, 12, &items);
+        w.over = true; w.nest = Some((1500.0, 800.0)); w.bottom = 1160.0; w.hunt = false;
+        let mut p = Pet::new(3, 1920.0, 1200.0);
+        p.v = -1.0;
+        let mut home_seen = false;
+        for n in 0..(300.0 * 30.0) as usize {
+            p.step(1.0 / 30.0, &w);
+            home_seen |= matches!(p.act, Act::Do { goal: Goal::Home, .. });
+            if std::env::var_os("DBG").is_some() && n % 60 == 0 { eprintln!("{:>5.1}s v={:.2} {:?} at ({:.0},{:.0})", n as f32 / 30.0, p.v, p.act, p.x, p.y); }
+            p.drain_sfx(); p.drain_events();
+            if p.feel() != Feel::Angry && home_seen { break; }
+        }
+        assert!(home_seen, "an angry pet never went home");
+        assert!(p.feel() != Feel::Angry, "still angry after five minutes");
+    }
+
+    /// Hunting makes it hungry and then fed; play makes it happy.
+    #[test]
+    fn a_hunt_works_up_an_appetite_and_play_cheers_it_up() {
+        let items = desktop();
+        let mut w = World::plain(1920.0, 1200.0, 1.25, 12, &items);
+        w.over = true; w.tools = true; w.nest = Some((1500.0, 800.0)); w.bottom = 1160.0; w.hunt = false; w.mischief = 0.0;
+        let run = |g: Goal, sp: Species| {
+            let mut p = Pet::new(5, 1920.0, 1200.0);
+            p.species = sp; p.v = 0.0; p.hunger = 0.1;
+            if g == Goal::Stalk { p.lure_at = Some((p.x + 150.0, p.y)); p.hunger += 0.2; }
+            p.begin(g, &w);
+            let (mut peak, mut v_peak) = (p.hunger, p.v);
+            for _ in 0..(8.0 * 30.0) as usize { p.step(1.0 / 30.0, &w); p.drain_sfx(); p.drain_events(); peak = peak.max(p.hunger); v_peak = v_peak.max(p.v); }
+            (peak, p.hunger, v_peak)
+        };
+        for sp in SPECIES {
+            let (peak, end, _) = run(Goal::Stalk, sp);
+            assert!(peak > 0.25 && end < 0.1, "{sp:?}: the hunt should leave it hungry first ({peak:.2}) and fed after ({end:.2})");
+            let (_, _, v) = run(Goal::Play, sp);
+            assert!(v > 0.4, "{sp:?}: play should make it happy, mood peaked at {v:.2}");
+        }
+    }
+
+    /// Switching the tools off in the middle of a tool job puts the tool down at once; a pet picked up while pushing the nest lets go of it.
+    #[test]
+    fn switching_tools_off_ends_the_job_and_drops_the_toy() {
+        let items = desktop();
+        let mut w = World::plain(1920.0, 1200.0, 1.25, 12, &items);
+        w.over = true; w.tools = true; w.nest = Some((1500.0, 800.0)); w.bottom = 1160.0; w.mischief = 0.0;
+        for g in [Goal::Play, Goal::Scribble(Some(0)), Goal::Dress(1)] {
+            let mut p = Pet::new(5, 1920.0, 1200.0);
+            p.begin(g, &w);
+            for _ in 0..90 { p.step(1.0 / 30.0, &w); }
+            let now = match &p.act { Act::Do { goal, .. } => *goal, Act::Travel { then, .. } => *then, _ => Goal::Wander };
+            assert!(needs_tools(now), "{g:?} had not begun ({:?})", p.act);
+            let mut off = w; off.tools = false;
+            p.step(1.0 / 30.0, &off);
+            assert!(matches!(p.act, Act::Rest(_)) && p.toy.is_none() && p.gear.is_none() && p.lure_at.is_none(), "{g:?}: the tool is still in hand");
+            let pose = p.pose(&off);
+            assert!(pose.prop.is_none() && pose.gear.is_none() && pose.lure.is_none());
+        }
+        let mut p = Pet::new(5, 1920.0, 1200.0);
+        p.nest_to = Some((400.0, 900.0));
+        p.begin(Goal::MoveNest, &w);
+        for _ in 0..(60.0 * 30.0) as usize { p.step(1.0 / 30.0, &w); if p.carrying { break; } }
+        assert!(p.carrying, "never lifted the nest");
+        p.drain_events();
+        let mut held = w; held.drag = Drag::Start((p.x, p.y));
+        p.step(1.0 / 30.0, &held);
+        assert!(!p.carrying && p.drain_events().iter().any(|e| matches!(e, Ev::NestDropped(_))), "a pet that is picked up lets go of the nest");
+    }
+
+    /// Every line of the round-3 jobs belongs to the animal and exists in both languages.
+    #[test]
+    fn the_round_three_lines_belong_to_the_animal() {
+        for sp in SPECIES {
+            for key in ["home", "move", "put", "play", "hunt", "caught", "ink", "dress"] {
+                for ar in [false, true] {
+                    let l = line(sp, key, ar);
+                    assert!(!l.is_empty(), "{sp:?} {key} {ar}");
+                    if sp != Species::Frog { let low = l.to_lowercase(); for bad in ["pond", "lily", "frog", "croak", "ribbit", "بركة", "نيلوفر", "ضفد"] { assert!(!low.contains(bad), "{sp:?} says `{l}`"); } }
+                }
+            }
+        }
+        assert_eq!((toy_of(Species::Frog), toy_of(Species::Cricket), toy_of(Species::Penguin)), (PropKind::Ball, PropKind::Leaf, PropKind::Snowball));
+        assert!(nets(Species::Cricket) && nets(Species::Penguin) && !nets(Species::Frog) && !nets(Species::Lizard), "frog and lizard hunt with the tongue, the others with a net");
+    }
+}

@@ -573,6 +573,11 @@ mod tests {
         assert!(pet("sound", json!(false)).is_some_and(|n| !n.pet.sound));
         assert!(pet("size", json!("big")).is_none() && pet("size", json!(-5)).is_none() && pet("volume", json!(300)).is_none());
         assert!(pet("talk", json!("Never")).is_none());
+        // round 3: walk over icons, tools and mischief; the mischief slider is 0-100, anything else is refused
+        assert!(pet("over_icons", json!(false)).is_some_and(|n| !n.pet.over_icons));
+        assert!(pet("tools", json!(false)).is_some_and(|n| !n.pet.tools), "the \"back to normal\" button sets this");
+        assert_eq!(pet("mischief", json!(80)).unwrap().pet.mischief, 80);
+        assert!(pet("mischief", json!(300)).is_none() && pet("mischief", json!(-1)).is_none() && pet("tools", json!("yes")).is_none());
     }
 
     #[test]

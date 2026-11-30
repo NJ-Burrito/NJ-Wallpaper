@@ -106,7 +106,8 @@ fn frame_stats() {
     T.with(|t| {
         let (last, v) = &mut *t.borrow_mut();
         let now = Instant::now();
-        if let Some(l) = last.replace(now) { v.push((now - l).as_secs_f32() * 1000.0); }
+        // a gap over 120 ms is the pet standing still (nothing was presented), not a late frame
+        if let Some(l) = last.replace(now) { let ms = (now - l).as_secs_f32() * 1000.0; if ms < 120.0 { v.push(ms); } }
         if v.len() >= 300 {
             v.sort_by(f32::total_cmp);
             let q = |p: f32| v[((v.len() - 1) as f32 * p) as usize];
@@ -115,6 +116,28 @@ fn frame_stats() {
         }
     });
 }
+
+/// Dev measurement (`NJW_FRAMESTATS=1`): the overlay's updates and pixels sent, every 10 seconds.
+fn overlay_stats(l: &Layer) {
+    use std::cell::RefCell;
+    thread_local!(static T: RefCell<(Option<Instant>, u64, u64, u64, f32)> = RefCell::new((None, 0, 0, 0, 0.0)));
+    if std::env::var_os("NJW_FRAMESTATS").is_none() { return; }
+    T.with(|t| {
+        let (at, f0, p0, u0, m0) = &mut *t.borrow_mut();
+        let now = Instant::now();
+        let start = *at.get_or_insert(now);
+        if now.duration_since(start).as_secs() >= 10 {
+            let n = (l.frames - *f0).max(1) as f32;
+            log(&format!("overlay: {} updates ({} whole), {} Kpx sent in {:.0} s; paint+send {:.1} ms avg, {:.1} ms worst", l.frames - *f0, l.fulls - *u0, (l.sent_px - *p0) / 1000,
+                now.duration_since(start).as_secs_f32(), (l.ms_total - *m0) / n, l.ms_max));
+            (*at, *f0, *p0, *u0, *m0) = (Some(now), l.frames, l.sent_px, l.fulls, l.ms_total);
+        }
+    });
+}
+
+/// "Back to normal" is the tools being switched off (the tray item, the settings button or the switch): the wallpaper process then
+/// clears every stroke and costume at once.
+fn tools_switched_off(old: &Config, new: &Config) -> bool { old.pet.tools && !new.pet.tools }
 
 /// Same files and fits on every screen (a screen's sound settings are not a visual change).
 fn same_looks(a: &Config, b: &Config) -> bool {
@@ -211,12 +234,12 @@ impl App {
     fn apply_config(&mut self, new: Config) {
         let rebuild = needs_rebuild(&self.cfg, &new);
         if new.start_with_windows != self.cfg.start_with_windows { set_autostart(new.start_with_windows); }
-        let tools_were_on = self.cfg.pet.tools;
+        let back_to_normal = tools_switched_off(&self.cfg, &new);
         self.cfg = new;
         self.ar = self.cfg.lang.is_arabic();
         if rebuild { self.rebuild(); }
         // "back to normal" (the tools switched off): every doodle and costume goes now, even while the wallpaper is paused
-        if tools_were_on && !self.cfg.pet.tools { if let Some(h) = &mut self.pet { h.normal(); } self.repaint_overlay(); }
+        if back_to_normal { if let Some(h) = &mut self.pet { h.normal(); } self.repaint_overlay(); }
         self.probe_pause();
         tray::update(self.hwnd, &self.tip());
     }
@@ -331,6 +354,7 @@ impl App {
         let v = overlay_view(&self.screens[i]);
         let calm = host.step(&v, &self.cfg.pet, self.ar, pause::desktop_in_front());
         self.pet_state.publish(&host.stats(), host.homes(), Instant::now());
+        overlay_stats(layer);
         // the layer takes the click only while the cursor is on a pet, so the icon under the pet does not also get it
         layer.ov.set_capture(host.hover && !self.cfg.pet.click_through);
         match host.render(layer, &self.gfx, v.k, self.ar, false) {
@@ -515,6 +539,14 @@ mod tests {
         assert!(!needs_rebuild(&a, &c));
         c.pet.enabled = false;
         assert!(needs_rebuild(&a, &c), "the still copy under the frog is made in rebuild");
+        // the layer above the icons is made in rebuild; the tools and the mischief level are read live (nothing to rebuild)
+        let mut d = a.clone();
+        d.pet.over_icons = false;
+        assert!(needs_rebuild(&a, &d), "walking over the icons needs the layer made or dropped");
+        d = a.clone();
+        d.pet.tools = false; d.pet.mischief = 100;
+        assert!(!needs_rebuild(&a, &d));
+        assert!(tools_switched_off(&a, &d) && !tools_switched_off(&d, &a) && !tools_switched_off(&a, &a), "only switching the tools off is back to normal");
     }
 
     #[test]

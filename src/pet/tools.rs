@@ -135,8 +135,6 @@ pub fn free_spot(items: &[Item], w: f32, _h: f32, k: f32, bottom: f32, avoid: &[
 pub fn to_frac(p: (f32, f32), w: f32, h: f32) -> (f32, f32) { ((p.0 / w).clamp(0.0, 1.0), (p.1 / h).clamp(0.0, 1.0)) }
 pub fn from_frac(f: (f32, f32), w: f32, h: f32) -> (f32, f32) { (f.0.clamp(0.0, 1.0) * w, f.1.clamp(0.0, 1.0) * h) }
 
-/// The pet is not in the nest's way: how far from the centre a pet stands to be "home".
-pub const HOME_R: f32 = 22.0;
 
 #[cfg(test)]
 mod tests {

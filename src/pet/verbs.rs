@@ -7,6 +7,7 @@ use super::icons::Kind;
 pub enum Class { Folder, Image, Video, Audio, Doc, Archive, Program, Shortcut, Other }
 
 /// The file kinds a verb exists for (the bin and This PC keep their own behaviour).
+#[cfg(test)]
 pub const CLASSES: [Class; 8] = [Class::Folder, Class::Image, Class::Video, Class::Audio, Class::Doc, Class::Archive, Class::Program, Class::Shortcut];
 
 pub fn class_of(k: &Kind) -> Class {

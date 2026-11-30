@@ -24,7 +24,9 @@ pub fn union(a: Option<Rect4>, b: Option<Rect4>) -> Option<Rect4> {
 pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
     let kp = k * p.scale;
     let talk = p.bubble.is_some() || p.eat.is_some() || p.face != crate::pet::brain::Face::Plain;
-    let (hw, up, down) = if p.bubble.is_some() { (270.0 * k, (p.species.body().top + p.species.max_lift()) * kp + 130.0 * k, 70.0 * kp) }
+    // a bubble is as wide as its text (up to 240 units, then it wraps), about 17 units per line, and sits 12 units above the head
+    let bub = p.bubble.as_ref().map(|t| { let n = t.chars().count() as f32; let w = (n * 9.0 + 20.0).min(258.0); (w, ((n * 9.0 / 240.0).ceil().max(1.0)) * 19.0 + 24.0) });
+    let (hw, up, down) = if let Some((bw, bh)) = bub { ((bw / 2.0 + 10.0).max(90.0 * p.scale) * k, (p.species.body().top + p.species.max_lift()) * kp + (bh + 22.0) * k, 70.0 * kp) }
         else if talk { (160.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 50.0 * k, 70.0 * kp) }
         else { (90.0 * kp, (p.species.body().top + p.species.max_lift()) * kp + 24.0 * k, 50.0 * kp) };
     clip_to(((p.x - hw).floor() as i32, (p.y - up).floor() as i32, (p.x + hw).ceil() as i32, (p.y + down).ceil() as i32), size)
@@ -244,12 +246,12 @@ impl Painter {
         dc.FillEllipse(&el(t.x + 2.0 * k, t.y + 9.0 * k, 10.0 * k, 3.5 * k), self.c(0, 0.2));
         match t.kind {
             PropKind::Ball => {
-                dc.FillEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0xE5483A, 1.0));
-                let (s, c) = t.spin.sin_cos();
-                dc.DrawLine(pt(t.x - c * 11.0 * k, t.y - s * 11.0 * k), pt(t.x + c * 11.0 * k, t.y + s * 11.0 * k), self.c(0xFFFFFF, 0.95), 3.0 * k, None);
-                dc.DrawLine(pt(t.x + s * 8.0 * k, t.y - c * 8.0 * k), pt(t.x - s * 8.0 * k, t.y + c * 8.0 * k), self.c(0x2F7BD9, 0.9), 2.2 * k, None);
-                dc.DrawEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0x7A1D14, 1.0), 1.0 * k, None);
-                dc.FillEllipse(&el(t.x - 4.0 * k, t.y - 4.0 * k, 2.6 * k, 2.0 * k), self.c(0xFFFFFF, 0.7));
+                // a rubber ball: warm yellow with two seams that turn as it rolls
+                dc.FillEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0xF2B632, 1.0));
+                dc.FillEllipse(&el(t.x + 2.0 * k, t.y + 3.0 * k, 8.0 * k, 7.0 * k), self.c(0xD9892A, 0.55));
+                for (a, b) in [(t.spin.cos().abs().max(0.12), 1.0f32), (1.0, t.spin.sin().abs().max(0.12))] { dc.DrawEllipse(&el(t.x, t.y, 11.0 * k * a, 11.0 * k * b), self.c(0x8A4A10, 0.85), 1.4 * k, None); }
+                dc.DrawEllipse(&el(t.x, t.y, 11.0 * k, 11.0 * k), self.c(0x7A4A10, 1.0), 1.0 * k, None);
+                dc.FillEllipse(&el(t.x - 4.0 * k, t.y - 4.0 * k, 2.6 * k, 2.0 * k), self.c(0xFFFFFF, 0.75));
             }
             PropKind::Leaf => {
                 if let Ok(g) = self.geo() {

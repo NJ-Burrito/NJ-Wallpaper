@@ -6,7 +6,9 @@ use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
 mod play;
-pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
+pub use play::{Ev, Gear, Lure, PropKind, PropPose};
+#[cfg(test)]
+pub use play::{nets, toy_of};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood { Sleepy, Active, Tired, Asleep }
@@ -527,7 +529,7 @@ pub struct Pet {
     /// Sounds due after a delay (a happy call after a meal).
     later: Vec<(f32, Sfx)>,
     // round 3: toys, prey, marker, verbs, nest
-    fdt: f32, hop_t: f32, tool_cool: f32, doze: bool, did_tag: bool,
+    fdt: f32, hop_t: f32, tool_cool: f32, nest_due: f32, doze: bool, did_tag: bool,
     toy: Option<play::Toy>, lure_at: Option<(f32, f32)>, gear: Option<Gear>, cut: Option<[f32; 4]>, ink: Option<(super::tools::StrokeSpec, (f32, f32))>,
     carrying: bool, carry_off: (f32, f32), nest_now: (f32, f32), nest_to: Option<(f32, f32)>, ev: Vec<Ev>,
 }
@@ -541,7 +543,7 @@ impl Pet {
             sfx: Vec::new(), cur: Anim::Idle,
             v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
             moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new(),
-            fdt: 0.0, hop_t: 0.0, tool_cool: 20.0, doze: false, did_tag: false, toy: None, lure_at: None, gear: None, cut: None, ink: None,
+            fdt: 0.0, hop_t: 0.0, tool_cool: 20.0, nest_due: 120.0 + (seed % 90) as f32, doze: false, did_tag: false, toy: None, lure_at: None, gear: None, cut: None, ink: None,
             carrying: false, carry_off: (0.0, 0.0), nest_now: (0.0, 0.0), nest_to: None, ev: Vec::new() }
     }
 
@@ -692,6 +694,7 @@ impl Pet {
         let m = w.mood();
         self.fdt = dt;
         self.tool_cool = (self.tool_cool - dt).max(0.0);
+        self.nest_due -= dt;
         self.t += dt;
         self.settle = (self.settle + dt).min(10.0);
         self.hunger += dt * HUNGER_PER_S * mul_of(w.eat);
@@ -806,11 +809,11 @@ impl Pet {
                     let f = self.feel();
                     let near = w.cursor.is_some_and(|c| (c.0 - self.x).hypot(c.1 - self.y) < 360.0 * kp);
                     if f == Feel::Angry && near { self.begin(Goal::Avoid, w); }                       // keeps away from the hand
-                    else if f == Feel::Angry && w.over && w.nest.is_some() && r % 2 == 0 { self.begin(Goal::Home, w); }                  // an angry pet goes home
+                    else if f == Feel::Angry && w.over && w.nest.is_some() && r % 3 != 0 { self.begin(Goal::Home, w); }                  // an angry pet goes home
                     else if f == Feel::Angry && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); self.sfx.push(Sfx::React(f)); } // a stomp
                     else if f == Feel::Happy && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); }                                  // a happy hop
                     else {
-                        let extra = if g == Goal::Hunt { None } else { self.extra_goal(w, m) };
+                        let extra = if g == Goal::Hunt || f == Feel::Angry { None } else { self.extra_goal(w, m) };
                         self.begin(extra.unwrap_or(g), w);
                     }
                 }

@@ -154,7 +154,7 @@ fn exe_of(pid: u32) -> Option<String> {
 fn is_ours(exe: &str) -> bool { exe.ends_with("\\nj-wallpaper.exe") }
 
 /// A window of this program (its tray menu or the settings window): not "another app".
-fn is_own(h: HWND) -> bool {
+pub(crate) fn is_own(h: HWND) -> bool {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); }
     pid == unsafe { GetCurrentProcessId() } || exe_of(pid).is_some_and(|e| is_ours(&e))

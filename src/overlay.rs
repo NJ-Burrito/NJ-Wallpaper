@@ -124,6 +124,7 @@ impl Overlay {
         unsafe { let _ = SetWindowPos(self.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     }
 
+    #[cfg(test)]
     pub fn placed_ok(&self) -> bool { placement_ok(&stack(self.hwnd, self.owner).iter().map(|s| s.1).collect::<Vec<_>>()) }
 
     /// Copy `rows` of BGRA premultiplied pixels (`src_stride` bytes per row) into the bitmap at `dirty`'s top-left and push `dirty` to the screen.
@@ -138,13 +139,8 @@ impl Overlay {
         self.push(dirty);
     }
 
-    /// Make the whole bitmap transparent again (every pixel zero).
-    pub fn clear_all(&mut self) {
-        unsafe { std::ptr::write_bytes(self.bits, 0, self.stride() * self.size.1 as usize); }
-        self.push(RECT { left: 0, top: 0, right: self.size.0, bottom: self.size.1 });
-    }
-
     /// Fill a rect with one premultiplied colour (a flat test fill).
+    #[cfg(test)]
     pub fn fill(&mut self, r: RECT, bgra: [u8; 4]) {
         let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
         let row: Vec<u8> = (0..w).flat_map(|_| bgra).collect();
@@ -152,15 +148,26 @@ impl Overlay {
         self.update(r, &all, w * 4);
     }
 
+    /// Send the whole bitmap (the same as the first update, without the show).
+    #[cfg(test)]
+    pub fn push_full(&mut self) {
+        unsafe {
+            let (pos, size, src) = (POINT { x: self.rect.left, y: self.rect.top }, SIZE { cx: self.size.0, cy: self.size.1 }, POINT { x: 0, y: 0 });
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let _ = UpdateLayeredWindow(self.hwnd, HDC::default(), Some(&pos), Some(&size), self.mem, Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
+        }
+    }
+
     fn push(&mut self, dirty: RECT) {
         unsafe {
             let first = !self.shown;
+            // (the position and size are given every time: a dirty-rect update without them is ignored by the window manager, measured)
             let pos = POINT { x: self.rect.left, y: self.rect.top };
             let size = SIZE { cx: self.size.0, cy: self.size.1 };
             let src = POINT { x: 0, y: 0 };
             let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
             let info = UPDATELAYEREDWINDOWINFO { cbSize: std::mem::size_of::<UPDATELAYEREDWINDOWINFO>() as u32, hdcDst: HDC::default(),
-                pptDst: if first { &pos } else { std::ptr::null() }, psize: if first { &size } else { std::ptr::null() }, hdcSrc: self.mem, pptSrc: &src, crKey: COLORREF(0),
+                pptDst: &pos, psize: &size, hdcSrc: self.mem, pptSrc: &src, crKey: COLORREF(0),
                 pblend: &blend, dwFlags: ULW_ALPHA, prcDirty: if first { std::ptr::null() } else { &dirty } };
             let _ = UpdateLayeredWindowIndirect(self.hwnd, &info);
             if first {
@@ -184,7 +191,6 @@ impl Overlay {
         }
     }
 
-    pub fn capturing(&self) -> bool { self.capture }
 }
 
 impl Drop for Overlay {
@@ -233,7 +239,7 @@ mod tests {
         assert_eq!(icon_host(None, false, None), None);
     }
 
-    /// Live spike (`cargo test live_overlay -- --ignored --nocapture`): the layer over the real desktop, under a notepad we start and close.
+    /// Live spike (`cargo test live_overlay -- --ignored --nocapture`): the layer over the real desktop, under a plain window of our own.
     #[test]
     #[ignore]
     fn live_overlay() {
@@ -249,20 +255,65 @@ mod tests {
             let top: Vec<String> = st.iter().take_while(|s| s.1 != Role::Desktop).filter(|s| matches!(s.1, Role::App | Role::Overlay)).map(|s| format!("{:?}:{}", s.1, name(s.0))).collect();
             println!("{label}: apps and overlay above the desktop, front to back: {}  ok={}", top.join(" > "), ov.placed_ok());
         };
+        // a dirty update after the first one must show in a window-only capture too (PrintWindow)
+        let grab = |ov: &Overlay, x: i32, y: i32| -> [u8; 4] {
+            use windows::Win32::Graphics::Gdi::*;
+            let (w, h) = ov.size;
+            unsafe {
+                let mem = CreateCompatibleDC(None);
+                let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
+                let mut bits = std::ptr::null_mut();
+                let dib = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+                let old = SelectObject(mem, dib);
+                let _ = windows::Win32::Storage::Xps::PrintWindow(ov.hwnd, mem, windows::Win32::Storage::Xps::PRINT_WINDOW_FLAGS(2));
+                let a = *((bits as *const u8).add((y as usize * w as usize + x as usize) * 4) as *const [u8; 4]);
+                SelectObject(mem, old); let _ = DeleteObject(dib); let _ = DeleteDC(mem);
+                a
+            }
+        };
+        println!("capture BGRA: first fill {:?}, empty spot {:?}", grab(&ov, 500, 450), grab(&ov, 1000, 450));
+        ov.fill(RECT { left: 900, top: 300, right: 1100, bottom: 600 }, [0, 128, 0, 128]); // a dirty update
+        pump(300);
+        println!("capture BGRA: after a dirty update, the new rect {:?}", grab(&ov, 1000, 450));
+        ov.push_full();
+        pump(300);
+        println!("capture BGRA: after a FULL update, the new rect {:?}", grab(&ov, 1000, 450));
         show("overlay only", &ov);
         assert!(ov.placed_ok(), "above the desktop with no app");
         let at = |x: i32, y: i32| unsafe { WindowFromPoint(POINT { x, y }) };
         println!("click-through: window at (500,450) is {} (overlay is {})", name(at(500, 450)), name(ov.hwnd));
         assert_ne!(at(500, 450), ov.hwnd, "the layer is transparent to the mouse");
-        let mut np = std::process::Command::new("notepad.exe").spawn().expect("notepad");
-        pump(1500);
-        show("with notepad", &ov);
+        // Click-through, measured: the layer is put on top of everything for a moment (so no app hides the answer), the point under a
+        // painted pixel must still belong to what is below it; with capture on, a painted pixel is the layer's and an empty pixel is not.
+        let below = at(500, 450);
+        unsafe { let _ = SetWindowPos(ov.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+        pump(200);
+        println!("on top of everything: the point under a painted pixel is {} (below it: {})", name(at(500, 450)), name(below));
+        assert_ne!(at(500, 450), ov.hwnd, "painted pixels still let the click through");
+        assert_eq!(at(500, 450), below, "the click reaches what is under the layer");
+        ov.set_capture(true);
+        pump(200);
+        let (on_paint, on_empty) = (at(500, 450), at(1500, 1100));
+        println!("capture on: painted pixel -> {}, empty pixel -> {}", name(on_paint), name(on_empty));
+        assert_eq!(on_paint, ov.hwnd, "a painted pixel takes the click while capturing");
+        assert_ne!(on_empty, ov.hwnd, "an empty pixel never takes a click");
+        ov.set_capture(false);
+        pump(200);
+        assert_ne!(at(500, 450), ov.hwnd, "back to click-through");
+        unsafe { let _ = SetWindowPos(ov.hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+        ov.restack();
+        pump(200);
+        assert!(ov.placed_ok(), "back under the apps");
+        assert!(crate::pause::is_own(ov.hwnd), "the playback rules never count our own overlay as another app");
+        // a plain top-level window of our own stands in for an app: it must cover the overlay
+        let app = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("NJ-Wallpaper test window"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 400, 300, 700, 400, None, None, None, None) }.expect("test window");
+        pump(500);
+        show("with an app window", &ov);
         assert!(ov.placed_ok(), "a normal window covers the overlay");
         ov.restack();
         show("after restack", &ov);
         assert!(ov.placed_ok());
-        let _ = np.kill();
-        let _ = np.wait();
+        unsafe { let _ = DestroyWindow(app); }
         pump(300);
         let hw = ov.hwnd;
         drop(ov);
