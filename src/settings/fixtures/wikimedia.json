@@ -1,0 +1,176 @@
+{
+ "batchcomplete": "",
+ "continue": {
+  "gsroffset": 12,
+  "continue": "gsroffset||"
+ },
+ "query": {
+  "pages": {
+   "125216708": {
+    "pageid": 125216708,
+    "ns": 6,
+    "title": "File:Himalayas, Ama Dablam, Nepal.jpg",
+    "index": 1,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 7665281,
+      "width": 4032,
+      "height": 2688,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Himalayas%2C_Ama_Dablam%2C_Nepal.jpg/500px-Himalayas%2C_Ama_Dablam%2C_Nepal.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 480,
+      "thumbheight": 320,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Himalayas%2C_Ama_Dablam%2C_Nepal.jpg/960px-Himalayas%2C_Ama_Dablam%2C_Nepal.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Himalayas%2C_Ama_Dablam%2C_Nepal.jpg/500px-Himalayas%2C_Ama_Dablam%2C_Nepal.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 480,
+       "height": 320,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Himalayas%2C_Ama_Dablam%2C_Nepal.jpg/960px-Himalayas%2C_Ama_Dablam%2C_Nepal.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/2/29/Himalayas%2C_Ama_Dablam%2C_Nepal.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Himalayas,_Ama_Dablam,_Nepal.jpg",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/125216708",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Himalayas, Ama Dablam, Nepal",
+        "source": "mediawiki-metadata"
+       },
+       "Credit": {
+        "value": "<span class=\"int-own-work\" lang=\"en\">Own work</span>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<a href=\"//commons.wikimedia.org/wiki/User:Argenberg\" title=\"User:Argenberg\">Vyacheslav Argenberg</a>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution 4.0",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "image/jpeg"
+     }
+    ]
+   },
+   "113030211": {
+    "pageid": 113030211,
+    "ns": 6,
+    "title": "File:Mountains of Wadi Shawka denoised.jpg",
+    "index": 7,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 6567346,
+      "width": 5184,
+      "height": 3888,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Mountains_of_Wadi_Shawka_denoised.jpg/500px-Mountains_of_Wadi_Shawka_denoised.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 480,
+      "thumbheight": 360,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Mountains_of_Wadi_Shawka_denoised.jpg/960px-Mountains_of_Wadi_Shawka_denoised.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Mountains_of_Wadi_Shawka_denoised.jpg/500px-Mountains_of_Wadi_Shawka_denoised.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 480,
+       "height": 360,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Mountains_of_Wadi_Shawka_denoised.jpg/960px-Mountains_of_Wadi_Shawka_denoised.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/5/59/Mountains_of_Wadi_Shawka_denoised.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Mountains_of_Wadi_Shawka_denoised.jpg",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/113030211",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Mountains of Wadi Shawka denoised",
+        "source": "mediawiki-metadata"
+       },
+       "Credit": {
+        "value": "This file was derived from:  <a href=\"//commons.wikimedia.org/wiki/File:Mountains_of_Wadi_Shawka.jpg\" title=\"File:Mountains of Wadi Shawka.jpg\">Mountains of Wadi Shawka.jpg</a><br>",
+        "source": "commons-desc-page"
+       },
+       "Artist": {
+        "value": "<ul><li><b>Original: </b> <a href=\"//commons.wikimedia.org/w/index.php?title=User:Florian_Kriechbaumer&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Florian Kriechbaumer (page does not exist)\">Florian Kriechbaumer</a></li>\n<li><b>Derivative work: </b> <a href=\"//commons.wikimedia.org/wiki/User:Aristeas\" title=\"User:Aristeas\">Aristeas</a></li></ul>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "CC BY-SA 4.0",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Creative Commons Attribution-Share Alike 4.0",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "image/jpeg"
+     }
+    ]
+   },
+   "29493": {
+    "pageid": 29493,
+    "ns": 6,
+    "title": "File:Ansel Adams - Farm workers and Mt. Williamson.jpg",
+    "index": 12,
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 1618375,
+      "width": 2000,
+      "height": 1500,
+      "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg/500px-Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "thumbwidth": 480,
+      "thumbheight": 360,
+      "responsiveUrls": {
+       "2": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg/960px-Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+      },
+      "thumbattribs": {
+       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg/500px-Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+       "decoding": "async",
+       "loading": "lazy",
+       "width": 480,
+       "height": 360,
+       "srcset": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg/960px-Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail 2x"
+      },
+      "url": "https://upload.wikimedia.org/wikipedia/commons/9/94/Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "descriptionurl": "https://commons.wikimedia.org/wiki/File:Ansel_Adams_-_Farm_workers_and_Mt._Williamson.jpg",
+      "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/29493",
+      "extmetadata": {
+       "ObjectName": {
+        "value": "Ansel Adams - Farm workers and Mt. Williamson",
+        "source": "mediawiki-metadata"
+       },
+       "Artist": {
+        "value": "<bdi><a href=\"https://en.wikipedia.org/wiki/en:Ansel_Adams\" class=\"extiw\" title=\"w:en:Ansel Adams\"><span title=\"American photographer and environmentalist (1902–1984)\">Ansel Adams</span></a></bdi>",
+        "source": "commons-desc-page"
+       },
+       "Credit": {
+        "value": "This image  is available from the United States <a href=\"//commons.wikimedia.org/wiki/Library_of_Congress\" title=\"Library of Congress\">Library of Congress</a>'s <a rel=\"nofollow\" class=\"external text\" href=\"//www.loc.gov/rr/print/\">Prints and Photographs division</a><br> under the digital ID <a rel=\"nofollow\" class=\"external text\" href=\"https://hdl.loc.gov/loc.pnp/ppprs.00370\">ppprs.00370</a>.<br><small>This tag does not indicate the copyright status of the attached work. <span style=\"white-space:nowrap\">A normal <a href=\"//commons.wikimedia.org/wiki/Special:MyLanguage/Commons:Copyright_tags\" title=\"Special:MyLanguage/Commons:Copyright tags\">copyright tag</a> is still required.</span> <span style=\"white-space:nowrap\">See <a href=\"//commons.wikimedia.org/wiki/Special:MyLanguage/Commons:Licensing\" title=\"Special:MyLanguage/Commons:Licensing\">Commons:Licensing</a>.</span></small>",
+        "source": "commons-desc-page"
+       },
+       "LicenseShortName": {
+        "value": "Public domain",
+        "source": "commons-desc-page",
+        "hidden": ""
+       },
+       "UsageTerms": {
+        "value": "Public domain",
+        "source": "commons-desc-page"
+       }
+      },
+      "mime": "image/jpeg"
+     }
+    ]
+   }
+  }
+ }
+}

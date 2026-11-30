@@ -164,3 +164,11 @@ Not recommended: Unsplash, Pexels photos and videos (wallpaper-app prohibition),
 - Re-verify Reddit official terms; the tooling could not fetch reddit.com.
 - Never ship API keys inside the MIT binary; per-user keys or a proxy.
 - Show per-item credit and source link for every integrated item; save only to a user-chosen folder, never re-host.
+
+## Update 2026-11-30 (online crew): what is integrated now, verified with real requests
+
+- **NASA APOD:** the keyed API (`api.nasa.gov/planetary/apod`) returned a placeholder logo for every date and for `count`, hosted on `science.nasa.gov`, and answers HTTP 429 once DEMO_KEY (10/h) is used. The app reads the public feed `https://science.nasa.gov/feed/apod-basic/` instead (no key, 30 days, real `hdurl` on `assets.science.nasa.gov`). The feed gives the credit line only (copyright field repeats it), so a picture counts as public domain only when its credit names NASA-side parties and nobody else.
+- **Wikimedia Commons** (`commons.wikimedia.org/w/api.php`, featured pictures, size filter in the query): licence and author per file (mostly CC BY / CC BY-SA, some public domain); the app saves them in a `.credit.txt` beside the picture.
+- **NASA Image Library** (`images-api.nasa.gov/search`, no key): NASA media, generally public domain; original size is known for some items only.
+- **Cleveland Museum of Art open access** (`openaccess-api.clevelandart.org`, `cc0=1`, paintings): CC0.
+- **Not integrated:** Art Institute of Chicago (CC0, but its IIIF image host answers 403 to non-browser clients and caps usable sizes at 843 px); Unsplash and Pexels (their API rules forbid wallpaper apps, see above); Bing daily image (terms not confirmed).

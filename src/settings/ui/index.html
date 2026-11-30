@@ -60,6 +60,7 @@
     <nav class="tabs" id="onsub" role="tablist" style="padding:0 0 10px">
       <button class="tab" role="tab" data-sub="wallhaven" data-i="on_wallhaven"></button>
       <button class="tab" role="tab" data-sub="nasa" data-i="on_nasa"></button>
+      <button class="tab" role="tab" data-sub="open" data-i="on_open"></button>
       <button class="tab" role="tab" data-sub="anim" data-i="on_anim"></button>
       <button class="tab" role="tab" data-sub="we" data-i="on_we"></button>
     </nav>
@@ -74,12 +75,23 @@
     <div class="card" id="o-nasa" hidden>
       <div class="row sp"><h2 style="margin:0" data-i="on_nasa"></h2><button class="btn" id="nasamore" data-i="nasa_more"></button></div>
       <p class="mut" data-i="nasa_credit" style="margin:6px 0 12px"></p>
+      <label class="tog" style="margin-bottom:8px"><input type="checkbox" id="nasaown"><span class="sw"></span><span><b data-i="nasa_owned"></b><small data-i="nasa_owned_d"></small></span></label>
+      <p class="mut" id="nasanote" style="margin:0 0 12px"></p>
       <div class="grid" id="nasagrid"></div>
       <div id="nasastate"></div>
-      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
-        <label class="row"><span data-i="nasa_key"></span><input type="text" id="nasakey" class="ltr" placeholder="DEMO_KEY" autocomplete="off" spellcheck="false"></label>
-        <p class="mut" data-i="nasa_key_d" style="margin:6px 0 0"></p>
+    </div>
+    <div class="card" id="o-open" hidden>
+      <div class="seg" id="opensrc" role="group" style="flex-wrap:wrap;margin-bottom:12px">
+        <button type="button" data-v="wikimedia" data-i="src_wikimedia"></button>
+        <button type="button" data-v="nasalib" data-i="src_nasalib"></button>
+        <button type="button" data-v="cleveland" data-i="src_cleveland"></button>
       </div>
+      <form class="row" id="openform"><input type="search" id="openq" data-ph="wh_search" aria-label="Search"><button class="btn pri" data-i="wh_go"></button></form>
+      <p class="mut" id="opennote" style="margin:8px 0 12px"></p>
+      <div class="grid" id="opengrid"></div>
+      <div id="openstate"></div>
+      <div class="pager" id="openpager" hidden><button class="btn" id="openprev" data-i="prev"></button><span class="mut" id="openpage"></span><button class="btn" id="opennext" data-i="next"></button></div>
+      <p class="mut" id="openlegal"></p>
     </div>
     <div class="card" id="o-anim" hidden>
       <div class="row sp"><div><h2 style="margin:0" data-i="anim_title"></h2><p class="mut" data-i="anim_help" style="margin:4px 0 0"></p></div><button class="btn pri" id="b-add3" data-i="anim_add"></button></div>

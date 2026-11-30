@@ -1,0 +1,104 @@
+{
+ "info": {
+  "total": 1595,
+  "parameters": {
+   "skip": 0,
+   "limit": 3,
+   "q": "landscape",
+   "cc0": "1",
+   "has_image": "1",
+   "select": "accession_number,accession_number_sortable,cover_accession_number,department,department,collection,classification_type,gallery",
+   "search": "landscape"
+  }
+ },
+ "data": [
+  {
+   "id": 147016,
+   "share_license_status": "CC0",
+   "title": "Virgin and Child in a Landscape",
+   "url": "https://clevelandart.org/art/1972.47",
+   "images": {
+    "web": {
+     "url": "https://openaccess-cdn.clevelandart.org/1972.47/1972.47_web.jpg",
+     "width": "778",
+     "height": "893",
+     "filesize": "564008",
+     "filename": "1972.47_web.jpg"
+    },
+    "print": {
+     "url": "https://openaccess-cdn.clevelandart.org/1972.47/1972.47_print.jpg",
+     "width": "1536",
+     "height": "1931",
+     "filesize": "2639784",
+     "filename": "1972.47_print.jpg"
+    }
+   },
+   "creators": [
+    {
+     "description": "Jan Gossaert (Flemish, c. 1475/78–1532)",
+     "role": "artist"
+    },
+    {
+     "description": "Anonymous Landscape Painter (Flemish)",
+     "role": "artist"
+    }
+   ]
+  },
+  {
+   "id": 152006,
+   "share_license_status": "CC0",
+   "title": "Rocky, Wooded Landscape with a Dell and Weir",
+   "url": "https://clevelandart.org/art/1984.59",
+   "images": {
+    "web": {
+     "url": "https://openaccess-cdn.clevelandart.org/1984.59/1984.59_web.jpg",
+     "width": "1166",
+     "height": "893",
+     "filesize": "638460",
+     "filename": "1984.59_web.jpg"
+    },
+    "print": {
+     "url": "https://openaccess-cdn.clevelandart.org/1984.59/1984.59_print.jpg",
+     "width": "3400",
+     "height": "2603",
+     "filesize": "5403198",
+     "filename": "1984.59_print.jpg"
+    }
+   },
+   "creators": [
+    {
+     "description": "Thomas Gainsborough (British, 1727–1788)",
+     "role": "artist"
+    }
+   ]
+  },
+  {
+   "id": 151298,
+   "share_license_status": "CC0",
+   "title": "Prater Landscape",
+   "url": "https://clevelandart.org/art/1983.155",
+   "images": {
+    "web": {
+     "url": "https://openaccess-cdn.clevelandart.org/1983.155/1983.155_web.jpg",
+     "width": "1106",
+     "height": "893",
+     "filesize": "943673",
+     "filename": "1983.155_web.jpg"
+    },
+    "print": {
+     "url": "https://openaccess-cdn.clevelandart.org/1983.155/1983.155_print.jpg",
+     "width": "1902",
+     "height": "1536",
+     "filesize": "2730291",
+     "filename": "1983.155_print.jpg"
+    }
+   },
+   "creators": [
+    {
+     "description": "Ferdinand Georg Waldmüller (Austrian, 1793–1865)",
+     "role": "artist"
+    }
+   ]
+  }
+ ]
+}

@@ -192,10 +192,16 @@ fn handle(ctx: &Ctx, m: Value) {
             std::thread::spawn(move || push(&p, reply("wh", online::wallhaven(&q, page, &at))));
         }
         "apod" => {
-            let p = p.clone();
+            let (p, at) = (p.clone(), str_of(&m, "atleast").to_string());
+            std::thread::spawn(move || push(&p, reply("apod", online::apod(&at))));
+        }
+        "src" => {
+            let (p, src, q, page, at, seq) = (p.clone(), str_of(&m, "source").to_string(), str_of(&m, "q").to_string(), m["page"].as_u64().unwrap_or(1) as u32, str_of(&m, "atleast").to_string(), m["seq"].clone());
             std::thread::spawn(move || {
-                let key = load_strict().map(|c| c.online.nasa_key).unwrap_or_default();
-                push(&p, reply("apod", online::apod(key.trim())));
+                let mut r = reply("src", online::search(&src, &q, page, &at));
+                r["source"] = json!(src);
+                r["seq"] = seq;
+                push(&p, r);
             });
         }
         "we" => {
@@ -204,8 +210,10 @@ fn handle(ctx: &Ctx, m: Value) {
         }
         "use" => {
             let (p, src, id, url, screen) = (p.clone(), str_of(&m, "source").to_string(), str_of(&m, "id").to_string(), str_of(&m, "url").to_string(), str_of(&m, "screen").to_string());
+            // title, credit, licence and page go beside the picture as a small credit note
+            let note: Vec<String> = ["title", "credit", "licence", "page"].iter().map(|k| str_of(&m, k).to_string()).collect();
             std::thread::spawn(move || {
-                let r = use_online(&p, &src, &id, &url, &screen);
+                let r = use_online(&p, &src, &id, &url, &screen, &note);
                 push(&p, json!({"type": "used", "source": src, "id": id, "ok": r.is_ok(), "error": r.err().unwrap_or_default()}));
             });
         }
@@ -234,10 +242,11 @@ fn add_files(p: &Proxy, files: Vec<PathBuf>) {
 }
 
 /// Download one online image into `<library>\Online` and make it the wallpaper of `screen`.
-fn use_online(p: &Proxy, source: &str, id: &str, url: &str, screen: &str) -> std::result::Result<(), String> {
+fn use_online(p: &Proxy, source: &str, id: &str, url: &str, screen: &str, note: &[String]) -> std::result::Result<(), String> {
     let c = load_strict().ok_or("config")?;
     let dest = online::target(source, id, url, &c.library).ok_or("not allowed")?;
     if !dest.is_file() { online::download(url, &dest)?; }
+    online::write_credit(&dest, note);
     if !screen.is_empty() {
         let c = update(|c| { c.screens.entry(screen.to_string()).or_default().file = Some(dest.clone()); }).ok_or("config")?;
         push_cfg(p, &c);
