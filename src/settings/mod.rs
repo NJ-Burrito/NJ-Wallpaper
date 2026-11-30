@@ -1,6 +1,7 @@
 //! `NJ-Wallpaper.exe /settings`: a short-lived WebView2 window. Every control writes `config.toml`
 //! (the wallpaper process re-reads it every 500 ms); the only other things it does are thumbnails,
 //! file copies and the online sources, all on background threads.
+mod library;
 mod online;
 mod thumbs;
 mod we;
@@ -8,6 +9,7 @@ mod we;
 use crate::config::{self, Config};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -75,25 +77,6 @@ fn set_path(c: &Config, path: &[String], value: Value) -> Option<Config> {
 
 fn is_media(p: &Path) -> bool { crate::media::kind(p).is_some() }
 
-/// Library files: the folder itself and its subfolders one level down (`Online`).
-fn list_files(lib: &Path) -> Vec<Value> {
-    let mut out: Vec<(String, Value)> = Vec::new();
-    let mut scan = |dir: &Path, sub: bool| {
-        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() && !sub { continue; }
-            if p.is_file() && is_media(&p) {
-                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                out.push((name.to_lowercase(), json!({"path": p, "name": name, "kind": crate::media::kind(&p), "online": sub})));
-            }
-        }
-    };
-    scan(lib, false);
-    for e in std::fs::read_dir(lib).into_iter().flatten().flatten() { if e.path().is_dir() { scan(&e.path(), true); } }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
-    out.into_iter().map(|x| x.1).collect()
-}
-
 /// Copy picked/dropped files into the library under a free name; returns how many.
 fn copy_in(files: &[PathBuf], lib: &Path) -> usize {
     let _ = std::fs::create_dir_all(lib);
@@ -110,6 +93,115 @@ fn copy_in(files: &[PathBuf], lib: &Path) -> usize {
     n
 }
 
+// ---- library commands from the page: files, folders, Recycle Bin ----
+
+/// Seed of the Random sort: kept for the session so the grid does not reshuffle on every repaint.
+static SEED: AtomicU64 = AtomicU64::new(0x4e4a_5741);
+fn seed() -> u64 { SEED.load(Ordering::Relaxed) }
+fn reshuffle() { SEED.store(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1), Ordering::Relaxed); }
+
+fn paths_of(m: &Value) -> Vec<PathBuf> { m["paths"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(PathBuf::from)).collect() }
+
+/// Stop videos that `pred` selects from playing (a playing video holds its file open): their screens go
+/// blank in config.toml and the wallpaper process lets go within its 500 ms poll. Returns (screen, file) to restore.
+fn release_videos(pred: impl Fn(&Path) -> bool) -> Vec<(String, PathBuf)> {
+    let mut blanked = Vec::new();
+    update(|c| for (id, s) in c.screens.iter_mut() {
+        if let Some(f) = s.file.clone().filter(|f| crate::media::kind(f) == Some("video") && pred(f)) { s.file = None; blanked.push((id.clone(), f)); }
+    });
+    if !blanked.is_empty() { std::thread::sleep(std::time::Duration::from_millis(900)); }
+    blanked
+}
+
+/// Point every screen at the new place of its file (`map` = None leaves it), and put back the screens `release_videos` blanked.
+fn repoint(blanked: Vec<(String, PathBuf)>, map: &dyn Fn(&Path) -> Option<PathBuf>) {
+    update(|c| {
+        for (id, f) in blanked { c.screens.entry(id).or_default().file = Some(map(&f).unwrap_or(f)); }
+        library::remap(c, map);
+    });
+}
+
+type Op = std::result::Result<(usize, usize), &'static str>;
+
+fn op_move(c: &Config, m: &Value) -> Op {
+    let (paths, folder) = (paths_of(m), str_of(m, "folder"));
+    if m["create"].as_bool() == Some(true) && !folder.is_empty() {
+        match library::make_folder(&c.library, folder) { Ok(_) | Err("lib_err_exists") => {}, Err(e) => return Err(e) }
+    }
+    let blanked = release_videos(|f| paths.iter().any(|p| crate::install::same_path(p, f)));
+    let (done, failed) = library::move_files(&c.library, &paths, folder);
+    repoint(blanked, &|f| done.iter().find(|(a, _)| crate::install::same_path(a, f)).map(|(_, b)| b.clone()));
+    if done.is_empty() && failed > 0 { Err("lib_err_move") } else { Ok((done.len(), failed)) }
+}
+
+fn op_rename(c: &Config, m: &Value) -> Op {
+    let old = PathBuf::from(str_of(m, "path"));
+    let blanked = release_videos(|f| crate::install::same_path(&old, f));
+    let r = library::rename_file(&c.library, &old, str_of(m, "name"));
+    let new = r.as_ref().ok().cloned();
+    repoint(blanked, &|f| new.clone().filter(|_| crate::install::same_path(&old, f)));
+    r.map(|_| (1, 0))
+}
+
+fn op_remove(c: &Config, m: &Value) -> Op {
+    let all = paths_of(m);
+    let paths = library::removable(&c.library, &all);
+    let order: Vec<PathBuf> = library::list(&c.library, c.lib_sort, seed()).into_iter().map(|e| e.path).collect();
+    // a screen showing a removed file moves on first; a video is let go before the file is touched
+    let mut video = false;
+    update(|c| for (_, s) in c.screens.iter_mut() {
+        if let Some(f) = s.file.clone().filter(|f| paths.iter().any(|p| crate::install::same_path(p, f))) {
+            video |= crate::media::kind(&f) == Some("video");
+            s.file = library::fallback(&order, &paths, &f);
+        }
+    });
+    if video { std::thread::sleep(std::time::Duration::from_millis(900)); }
+    let ok = paths.iter().filter(|p| library::recycle_retry(p).is_ok()).count();
+    if ok == 0 && !all.is_empty() { Err("lib_err_remove") } else { Ok((ok, all.len() - ok)) }
+}
+
+fn op_folder(c: &Config, m: &Value) -> Op {
+    match str_of(m, "cmd") {
+        "mkdir" => library::make_folder(&c.library, str_of(m, "name")).map(|_| (1, 0)),
+        "rmdir" => library::remove_folder(&c.library, str_of(m, "name")).map(|_| (1, 0)),
+        _ => {
+            let (from, to) = (str_of(m, "from"), str_of(m, "to"));
+            let (old, new) = (c.library.join(from), c.library.join(to));
+            let blanked = release_videos(|f| f.parent().is_some_and(|d| crate::install::same_path(d, &old)));
+            let r = library::rename_folder(&c.library, from, to);
+            let moved = r.is_ok();
+            repoint(blanked, &|f| (moved && f.parent().is_some_and(|d| crate::install::same_path(d, &old))).then(|| new.join(f.file_name().unwrap_or_default())));
+            r.map(|_| (1, 0))
+        }
+    }
+}
+
+/// Run one library command off the UI thread, then tell the page what happened and send the fresh list.
+fn lib_cmd(p: &Proxy, m: Value) {
+    let p = p.clone();
+    std::thread::spawn(move || {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+        let cmd = str_of(&m, "cmd").to_string();
+        let Some(c) = load_strict() else { return };
+        let r = match cmd.as_str() { "move" => op_move(&c, &m), "rename" => op_rename(&c, &m), "remove" => op_remove(&c, &m), _ => op_folder(&c, &m) };
+        let key = format!("lib_msg_{cmd}");
+        push(&p, match r {
+            Ok((n, failed)) => json!({"type": "libop", "ok": true, "key": key, "n": n, "failed": failed}),
+            Err(e) => json!({"type": "libop", "ok": false, "key": e}),
+        });
+        if let Some(c) = load_strict() { push_cfg(&p, &c); }
+    });
+}
+
+/// Show one library file in Explorer (only files inside the library).
+fn reveal(c: &Config, path: &str) {
+    use std::os::windows::process::CommandExt;
+    let f = PathBuf::from(path);
+    if library::in_library(&c.library, &f) && f.is_file() {
+        let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", f.display())).spawn();
+    }
+}
+
 // ---- state sent to the page ----
 
 fn screens() -> Value {
@@ -124,11 +216,15 @@ fn screens() -> Value {
 fn running() -> bool { unsafe { FindWindowW(w!("NJWallpaperHost"), None).is_ok() } }
 
 fn state(cfg: &Config) -> Value {
+    let (files, folders) = library::payload(cfg, seed());
     json!({"type": "init", "cfg": cfg, "screens": screens(), "autoAr": Config::default().lang.is_arabic(), "running": running(),
-           "version": env!("CARGO_PKG_VERSION"), "files": list_files(&cfg.library)})
+           "version": env!("CARGO_PKG_VERSION"), "files": files, "folders": folders})
 }
 
-fn push_cfg(p: &Proxy, c: &Config) { push(p, json!({"type": "cfg", "cfg": c, "files": list_files(&c.library)})); }
+fn push_cfg(p: &Proxy, c: &Config) {
+    let (files, folders) = library::payload(c, seed());
+    push(p, json!({"type": "cfg", "cfg": c, "files": files, "folders": folders}));
+}
 
 // ---- native dialogs (run on the window's thread, owned by it) ----
 
@@ -172,6 +268,7 @@ fn handle(ctx: &Ctx, m: Value) {
             let path: Vec<String> = m["path"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
             if path.is_empty() { return; }
             // a value that no longer fits the config shape is refused, the file stays as it was
+            if path.len() == 2 && path[0] == "lib_sort" && path[1] == "key" && m["value"] == "Random" { reshuffle(); }
             let mut ok = false;
             let c = update(|c| if let Some(n) = set_path(c, &path, m["value"].clone()) { *c = n; ok = true; });
             if let (Some(c), true) = (c, ok) { push_cfg(p, &c); }
@@ -221,6 +318,8 @@ fn handle(ctx: &Ctx, m: Value) {
         "ready" if ctx.dev => {
             if let Some(js) = std::env::var_os("NJW_TEST").and_then(|f| std::fs::read_to_string(f).ok()) { let _ = p.send_event(Ev::Js(js)); }
         }
+        "move" | "rename" | "remove" | "mkdir" | "rmdir" | "mvdir" => lib_cmd(p, m),
+        "reveal" => if let Some(c) = load_strict() { reveal(&c, str_of(&m, "path")); },
         "open" => open_url(str_of(&m, "url")),
         "quit" => { crate::install::stop_running(); let _ = p.send_event(Ev::Exit); }
         "close" => { let _ = p.send_event(Ev::Exit); }
@@ -427,7 +526,7 @@ mod tests {
         std::fs::write(lib.join("notes.txt"), b"x").unwrap();
         std::fs::write(lib.join("Online").join("a.png"), b"x").unwrap();
         std::fs::write(lib.join("Online").join("c.png.part"), b"x").unwrap();
-        let names: Vec<String> = list_files(&lib).iter().map(|v| v["name"].as_str().unwrap().to_string()).collect();
+        let names: Vec<String> = library::list(&lib, config::LibSort::default(), 0).iter().map(|e| e.name.clone()).collect();
         assert_eq!(names, ["a.png", "b.jpg"]);
         std::fs::write(src.join("b.jpg"), b"new").unwrap();
         std::fs::write(src.join("clip.mp4"), b"v").unwrap();

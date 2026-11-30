@@ -1,7 +1,7 @@
 "use strict";
 // NJ-Wallpaper settings page. State lives in Rust (config.toml); every control sends one "set" and the
 // window repaints from the config Rust sends back.
-const S = { cfg: null, screens: [], files: [], autoAr: false, running: false, sel: null, sec: "library", sub: "wallhaven",
+const S = { cfg: null, screens: [], files: [], folders: [], folder: "*", q: "", picked: new Set(), last: -1, libmsg: "", autoAr: false, running: false, sel: null, sec: "library", sub: "wallhaven",
   thumbs: {}, asked: new Set(), wh: { q: "", page: 1, last: 1, items: [], state: "idle" }, nasa: { items: [], state: "idle", own: false }, open: { src: "wikimedia", by: {}, seq: 0 }, we: { data: null, state: "idle" }, used: {} };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -51,22 +51,52 @@ function renderSections() {
   for (const n of ["wallhaven", "nasa", "open", "anim", "we"]) $("#o-" + n).hidden = S.sub !== n;
 }
 
-// ---- library ----
+// ---- library: folders, sort, search, selection, right-click menu ----
+const FITS = ["Fill", "Fit", "Stretch", "Center", "Tile", "Span"];
+const ANCHORS = ["TopLeft", "Top", "TopRight", "Left", "Center", "Right", "BottomLeft", "Bottom", "BottomRight"];
+const SORTS = ["Name", "Added", "Modified", "Size", "Type", "Random"];
 let gridSig = "";
 function currentFile() { const s = screen(); return s && S.cfg.screens[s.id] && S.cfg.screens[s.id].file; }
+function visibleFiles() {
+  const q = S.q.trim().toLowerCase();
+  return S.files.filter(f => (S.folder === "*" || f.folder === S.folder) && (!q || f.name.toLowerCase().includes(q)));
+}
+function renderLibBar() {
+  const counts = {}; S.files.forEach(f => { counts[f.folder] = (counts[f.folder] || 0) + 1; });
+  const chip = (v, label, n) => h("button", { type: "button", class: "tab", "aria-selected": String(S.folder === v), onclick: () => { S.folder = v; S.picked.clear(); gridSig = ""; render(); } }, label, h("small", {}, String(n)));
+  const real = S.folder !== "*" && S.folder !== "", cur = S.folders.find(x => x.name === S.folder);
+  $("#folders").replaceChildren(...[chip("*", L("f_all"), S.files.length), chip("", L("f_root"), counts[""] || 0), ...S.folders.map(x => chip(x.name, x.name, x.n)),
+    h("button", { type: "button", class: "btn", onclick: newFolder }, "+ " + L("f_new")),
+    real ? h("button", { type: "button", class: "btn", onclick: renameFolder }, L("f_rename")) : null,
+    real ? h("button", { type: "button", class: "btn", disabled: cur && cur.n ? "" : null, onclick: deleteFolder }, L("f_delete")) : null].filter(Boolean));
+  const so = S.cfg.lib_sort || { key: "Name", desc: false };
+  $("#sortkey").replaceChildren(...SORTS.map(v => h("option", { value: v }, L("sort_" + v))));
+  $("#sortkey").value = so.key;
+  $("#sortdir").textContent = L(so.key === "Random" ? "sort_shuffle" : so.desc ? "sort_desc" : "sort_asc");
+  const n = S.picked.size, bar = $("#selbar");
+  bar.hidden = !n;
+  if (n) bar.replaceChildren(h("b", {}, L("sel_count", { n })),
+    h("button", { type: "button", class: "btn", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); moveMenu([...S.picked], r.left, r.bottom); } }, L("sel_move")),
+    h("button", { type: "button", class: "btn danger", onclick: () => removeFiles([...S.picked]) }, L("sel_remove")),
+    h("button", { type: "button", class: "btn ghost", onclick: () => { S.picked.clear(); gridSig = ""; render(); } }, L("sel_clear")));
+  $("#libmsg").textContent = S.libmsg;
+}
 function renderGrid() {
-  const cur = currentFile() || "";
-  const sig = S.files.map(f => f.path).join("|") + "#" + cur + "#" + S.cfg.lang;
+  const cur = currentFile() || "", list = visibleFiles();
+  S.picked.forEach(p => { if (!S.files.some(f => f.path === p)) S.picked.delete(p); });
+  if (S.folder !== "*" && S.folder !== "" && !S.folders.some(x => x.name === S.folder)) S.folder = "*";
+  const sig = list.map(f => f.path).join("|") + "#" + cur + "#" + S.cfg.lang + "#" + [...S.picked].join("|");
   $("#libpath").textContent = S.cfg.library;
   $("#empty").hidden = S.files.length > 0;
-  $("#grid").hidden = S.files.length === 0;
+  $("#libbar").hidden = $("#folders").hidden = S.files.length === 0 && !S.folders.length;
+  $("#grid").hidden = list.length === 0;
+  $("#nomatch").hidden = !(S.files.length > 0 && list.length === 0);
   if (sig === gridSig) return;
   gridSig = sig;
-  const cards = S.files.map(f => {
+  const cards = list.map(f => {
     const th = h("div", { class: "th" }, S.thumbs[f.path] ? h("img", { src: S.thumbs[f.path], alt: "" }) : f.kind === "video" ? "▶" : "▣");
-    const b = h("button", { class: "item", "data-path": f.path, "aria-pressed": String(same(f.path, cur)), title: f.name, onclick: () => applyFile(f) },
+    return h("button", { class: "item" + (S.picked.has(f.path) ? " sel" : ""), "data-path": f.path, "aria-pressed": String(same(f.path, cur)), title: f.name, onclick: e => clickItem(e, f, list) },
       th, h("div", { class: "cap" }, h("span", {}, f.name), h("span", {}, f.kind === "video" ? "▶" : "")));
-    return b;
   });
   $("#grid").replaceChildren(...cards);
   cards.forEach(c => io.observe(c));
@@ -76,15 +106,110 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   const p = e.target.dataset.path; io.unobserve(e.target);
   if (!S.thumbs[p] && !S.asked.has(p)) { S.asked.add(p); send({ cmd: "thumb", path: p }); }
 }), { root: null, rootMargin: "200px" });
-function applyFile(f) { const s = screen(); if (s) setCfg(["screens", s.id, "file"], f.path); }
+// a screen in Span mode shares one picture with the other Span screens
+function useOn(id, path) {
+  const fitOf = x => (S.cfg.screens[x] || {}).fit;
+  if (fitOf(id) === "Span") S.screens.filter(x => fitOf(x.id) === "Span").forEach(x => setCfg(["screens", x.id, "file"], path));
+  else setCfg(["screens", id, "file"], path);
+}
+function applyFile(f) { const s = screen(); if (s) useOn(s.id, f.path); }
+// plain click uses the wallpaper; ctrl toggles, shift selects a range; a click while something is selected clears the selection
+function clickItem(e, f, list) {
+  const i = list.indexOf(f);
+  if (e.shiftKey && S.last >= 0 && list[S.last]) {
+    if (!(e.ctrlKey || e.metaKey)) S.picked.clear();
+    list.slice(Math.min(S.last, i), Math.max(S.last, i) + 1).forEach(x => S.picked.add(x.path));
+  } else if (e.ctrlKey || e.metaKey || e.shiftKey) {
+    if (S.picked.has(f.path)) S.picked.delete(f.path); else S.picked.add(f.path);
+    S.last = i;
+  } else if (S.picked.size) { S.picked.clear(); }
+  else { applyFile(f); return; }
+  gridSig = ""; render();
+}
+function removeFiles(paths) { hideMenu(); S.picked.clear(); gridSig = ""; send({ cmd: "remove", paths }); }
+
+// our own right-click menu (the browser's "Save image as…" menu is suppressed everywhere but in text boxes)
+const ctx = $("#ctx");
+function hideMenu() { ctx.hidden = true; ctx.replaceChildren(); }
+function showMenu(items, x, y) {
+  ctx.replaceChildren(...items.map(it => it === "-" ? h("hr") : h("button", { type: "button", role: "menuitem", class: "btn ghost" + (it.danger ? " danger" : ""), onclick: it.run }, it.label)));
+  ctx.hidden = false;
+  const r = ctx.getBoundingClientRect();
+  ctx.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+  ctx.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
+  const b = ctx.querySelector("button"); if (b) b.focus();
+}
+function itemMenu(f, targets, x, y) {
+  const one = targets.length === 1, items = [];
+  if (one) S.screens.forEach(s => items.push({ label: L("m_use", { screen: screenName(s) }), run: () => { hideMenu(); useOn(s.id, f.path); } }));
+  if (one) items.push({ label: L("m_rename"), run: () => { hideMenu(); renameFile(f); } });
+  items.push({ label: L("m_move"), run: () => moveMenu(targets, x, y) });
+  if (one) items.push({ label: L("m_reveal"), run: () => { hideMenu(); send({ cmd: "reveal", path: f.path }); } });
+  items.push("-", { label: L("m_remove") + (one ? "" : " (" + targets.length + ")"), danger: true, run: () => removeFiles(targets) });
+  showMenu(items, x, y);
+}
+function moveMenu(targets, x, y) {
+  const first = S.files.find(f => f.path === targets[0]), here = targets.length === 1 && first ? first.folder : null;
+  const to = folder => () => { hideMenu(); S.picked.clear(); gridSig = ""; send({ cmd: "move", paths: targets, folder }); };
+  const items = [];
+  if (here !== "") items.push({ label: L("m_root"), run: to("") });
+  S.folders.filter(d => d.name !== here).forEach(d => items.push({ label: d.name, run: to(d.name) }));
+  items.push("-", { label: L("m_newfolder"), run: async () => { hideMenu(); const n = await ask(L("dlg_newfolder"), ""); if (n) { S.picked.clear(); gridSig = ""; send({ cmd: "move", paths: targets, folder: n, create: true }); } } });
+  showMenu(items, x, y);
+}
+document.addEventListener("contextmenu", e => {
+  if (e.target.closest("input[type=text],input[type=search],textarea")) return;
+  e.preventDefault();
+  const it = e.target.closest("#grid .item"), f = it && S.files.find(x => x.path === it.dataset.path);
+  if (!f) { hideMenu(); return; }
+  const r = it.getBoundingClientRect(), x = e.clientX || r.left + 12, y = e.clientY || r.top + 12;
+  itemMenu(f, S.picked.has(f.path) ? [...S.picked] : [f.path], x, y);
+});
+document.addEventListener("click", e => { if (!ctx.hidden && !ctx.contains(e.target)) hideMenu(); });
+addEventListener("blur", hideMenu); addEventListener("resize", hideMenu);
+$("#main").addEventListener("scroll", hideMenu);
+
+// a small name dialog (window.prompt is not styled and not translated)
+function ask(title, value) {
+  return new Promise(res => {
+    const d = $("#dlg"), i = $("#dlgin");
+    $("#dlgt").textContent = title; i.value = value || ""; d.returnValue = "";
+    d.onclose = () => res(d.returnValue === "ok" ? i.value.trim() : null);
+    d.showModal(); i.focus(); i.select();
+  });
+}
+$("#dlgno").onclick = () => $("#dlg").close("cancel");
+async function renameFile(f) {
+  const stem = f.name.replace(/\.[^.]*$/, ""), n = await ask(L("dlg_rename"), stem);
+  if (n && n !== stem) send({ cmd: "rename", path: f.path, name: n });
+}
+async function newFolder() { const n = await ask(L("dlg_newfolder"), ""); if (n) send({ cmd: "mkdir", name: n }); }
+async function renameFolder() {
+  const n = await ask(L("dlg_renamefolder"), S.folder);
+  if (n && n !== S.folder) { send({ cmd: "mvdir", from: S.folder, to: n }); S.folder = n; }
+}
+function deleteFolder() { send({ cmd: "rmdir", name: S.folder }); S.folder = "*"; }
 
 function renderControls() {
   const s = screen(), cfg = S.cfg, f = currentFile();
   $("#nowon").textContent = L("now_on", { screen: s ? screenName(s) : "" }) + " · " + (cfg.paused ? L("paused") : f ? f.split(/[\\/]/).pop() : L("now_none"));
   $("#b-pause").textContent = L(cfg.paused ? "resume" : "pause");
-  const fit = $("#fit"), cur = s && cfg.screens[s.id] ? cfg.screens[s.id].fit || "Fill" : "Fill";
-  fit.replaceChildren(...["Fill", "Fit", "Stretch", "Center"].map(v => h("option", { value: v }, L("fit_" + v))));
+  const fit = $("#fit"), sc = (s && cfg.screens[s.id]) || {}, cur = sc.fit || "Fill";
+  fit.replaceChildren(...FITS.map(v => h("option", { value: v }, L("fit_" + v))));
   fit.value = cur;
+  // the options that mean something for this mode
+  $("#f-anchor").hidden = cur === "Stretch" || cur === "Span";
+  $("#f-zoom").hidden = cur !== "Fill";
+  $("#f-bg").hidden = cur !== "Fit" && cur !== "Center";
+  $("#spannote").hidden = cur !== "Span";
+  const anc = sc.anchor || "Center";
+  $("#anchor").replaceChildren(...ANCHORS.map(v => h("button", { type: "button", title: L("anc_" + v), "aria-label": L("anc_" + v), "aria-pressed": String(v === anc), onclick: () => s && setCfg(["screens", s.id, "anchor"], v) })));
+  const z = sc.zoom || 100;
+  if (document.activeElement !== $("#zoom")) $("#zoom").value = z;
+  $("#zoomv").textContent = z + "%";
+  $("#bgc").value = /^#[0-9a-f]{6}$/i.test(sc.bg || "") ? sc.bg : "#000000";
+  $("#blur").checked = !!sc.blur;
+  $("#bgc").disabled = !!sc.blur;
   const q = $("#quality");
   q.replaceChildren(...["Low", "Balanced", "High"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.quality === v), onclick: () => setCfg(["quality"], v) }, L("q_" + v))));
   $$("input[data-k]").forEach(i => { i.checked = !!getK(cfg, i.dataset.k); });
@@ -195,15 +320,20 @@ function renderLinks() {
 function render() {
   if (!S.cfg) return;
   if (!S.screens.some(s => s.id === S.sel)) S.sel = (S.screens[0] || {}).id;
-  applyStatic(); renderSections(); renderScreens(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks();
+  applyStatic(); renderSections(); renderScreens(); renderLibBar(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks();
 }
 
 // ---- messages from Rust ----
 window.njw = {
   recv(m) {
     switch (m.type) {
-      case "init": Object.assign(S, { cfg: m.cfg, screens: m.screens, files: m.files, autoAr: m.autoAr, running: m.running, version: m.version }); render(); send({ cmd: "ready" }); break;
-      case "cfg": S.cfg = m.cfg; S.files = m.files; render(); break;
+      case "init": Object.assign(S, { cfg: m.cfg, screens: m.screens, files: m.files, folders: m.folders || [], autoAr: m.autoAr, running: m.running, version: m.version }); render(); send({ cmd: "ready" }); break;
+      case "cfg": S.cfg = m.cfg; S.files = m.files; S.folders = m.folders || []; gridSig = ""; render(); break;
+      case "libop": {
+        S.libmsg = m.ok ? L(m.key, { n: m.n }) + (m.failed ? " · " + L("lib_msg_failed", { n: m.failed }) : "") : L(m.key);
+        $("#libmsg").textContent = S.libmsg; $("#libmsg").classList.toggle("err", !m.ok);
+        clearTimeout(S.libmsgT); S.libmsgT = setTimeout(() => { S.libmsg = ""; $("#libmsg").textContent = ""; }, 8000); break;
+      }
       case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => c.querySelector(".th").replaceChildren(h("img", { src: m.url, alt: "" }))); } break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else Object.assign(S.wh, { state: "err", err: m.error }); renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else Object.assign(S.nasa, { state: "err", err: m.error }); renderOnline(); break;
@@ -234,7 +364,18 @@ function onlineOpened() {
 for (const id of ["b-folder", "b-folder2"]) $("#" + id).onclick = () => send({ cmd: "pickFolder", ar: isAr() });
 for (const id of ["b-add", "b-add2", "b-add3"]) $("#" + id).onclick = () => send({ cmd: "addFiles", ar: isAr() });
 $("#b-pause").onclick = () => setCfg(["paused"], !S.cfg.paused);
-$("#fit").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "fit"], e.target.value); };
+$("#libq").oninput = e => { S.q = e.target.value; renderGrid(); };
+$("#sortkey").onchange = e => setCfg(["lib_sort", "key"], e.target.value);
+$("#sortdir").onclick = () => { const so = S.cfg.lib_sort; if (so.key === "Random") setCfg(["lib_sort", "key"], "Random"); else setCfg(["lib_sort", "desc"], !so.desc); };
+$("#fit").onchange = e => {
+  const s = screen(), v = e.target.value; if (!s) return;
+  if (v === "Span") { const f = currentFile(); S.screens.forEach(x => { setCfg(["screens", x.id, "fit"], "Span"); if (f) setCfg(["screens", x.id, "file"], f); }); }
+  else setCfg(["screens", s.id, "fit"], v);
+};
+$("#zoom").oninput = e => { $("#zoomv").textContent = e.target.value + "%"; };
+$("#zoom").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "zoom"], Number(e.target.value)); };
+$("#bgc").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "bg"], e.target.value); };
+$("#blur").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "blur"], e.target.checked); };
 $$("input[data-k]").forEach(i => i.addEventListener("change", () => setCfg(i.dataset.k.split("."), i.checked)));
 $("#whform").onsubmit = e => { e.preventDefault(); S.wh.q = $("#whq").value.trim(); S.wh.page = 1; loadWh(); };
 $("#whprev").onclick = () => { S.wh.page = Math.max(1, S.wh.page - 1); loadWh(); $("#main").scrollTop = 0; };
@@ -251,7 +392,13 @@ $("#b-close").onclick = () => send({ cmd: "close" });
 
 // keyboard: Esc closes; arrows move through the grid (Enter/Space press the focused card)
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { send({ cmd: "close" }); return; }
+  if (e.key === "Escape") { if (!ctx.hidden) hideMenu(); else if (!$("#dlg").open) send({ cmd: "close" }); return; }
+  if (e.key === "Delete" && !e.target.closest("input,select,textarea,dialog")) {
+    const it = document.activeElement && document.activeElement.closest && document.activeElement.closest("#grid .item");
+    const paths = S.picked.size ? [...S.picked] : it ? [it.dataset.path] : [];
+    if (paths.length) { removeFiles(paths); e.preventDefault(); }
+    return;
+  }
   const it = document.activeElement && document.activeElement.closest && document.activeElement.closest(".item:not(.biz)");
   if (!it || !e.key.startsWith("Arrow")) return;
   const all = $$("#grid .item"), i = all.indexOf(it);

@@ -32,6 +32,11 @@ pub fn virtual_origin() -> POINT {
     unsafe { POINT { x: GetSystemMetrics(SM_XVIRTUALSCREEN), y: GetSystemMetrics(SM_YVIRTUALSCREEN) } }
 }
 
+/// Size of the virtual screen (all monitors together).
+pub fn virtual_size() -> (i32, i32) {
+    unsafe { (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)) }
+}
+
 /// The desktop WorkerW's client area starts at the virtual-screen origin.
 pub fn to_parent(r: RECT, origin: POINT) -> RECT {
     RECT { left: r.left - origin.x, top: r.top - origin.y, right: r.right - origin.x, bottom: r.bottom - origin.y }
