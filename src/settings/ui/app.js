@@ -1,7 +1,7 @@
 "use strict";
 // NJ-Wallpaper settings page. State lives in Rust (config.toml); every control sends one "set" and the
 // window repaints from the config Rust sends back.
-const S = { cfg: null, screens: [], files: [], folders: [], folder: "*", q: "", picked: new Set(), last: -1, libmsg: "", autoAr: false, running: false, sel: null, sec: "library", sub: "wallhaven",
+const S = { cfg: null, screens: [], files: [], folders: [], folder: "*", q: "", picked: new Set(), last: -1, libmsg: "", autoAr: false, running: false, sel: null, sec: "library", sub: "wallhaven", upd: null,
   thumbs: {}, asked: new Set(), wh: { q: "", page: 1, last: 1, items: [], state: "idle" }, nasa: { items: [], state: "idle", own: false }, open: { src: "wikimedia", by: {}, seq: 0 }, we: { data: null, state: "idle" }, used: {} };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -24,6 +24,19 @@ const screenName = s => L("screen", { n: s.n });
 const setCfg = (path, value) => send({ cmd: "set", path, value });
 const getK = (o, k) => k.split(".").reduce((x, p) => x && x[p], o);
 
+// ---- icons (the sprite lives in index.html) ----
+function ic(name, cls) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="i ${cls == null ? "sm" : cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  return t.content.firstChild;
+}
+const SECS = ["library", "online", "playback", "pet", "about"];
+const compact = () => matchMedia("(max-width:820px)").matches;
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+const extOf = n => (n.split(".").pop() || "").toUpperCase();
+// the filled part of a slider is drawn from --p
+function fillRange(i) { i.style.setProperty("--p", ((i.value - i.min) / (i.max - i.min || 1) * 100) + "%"); }
+
 // ---- static text ----
 function applyStatic() {
   const ar = isAr();
@@ -31,24 +44,40 @@ function applyStatic() {
   document.documentElement.lang = ar ? "ar" : "en";
   $$("[data-i]").forEach(e => { e.textContent = L(e.dataset.i); });
   $$("[data-ph]").forEach(e => { e.placeholder = L(e.dataset.ph); });
+  $$("[data-ial]").forEach(e => { e.setAttribute("aria-label", L(e.dataset.ial)); });
   $$("#lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S.cfg.lang));
-  $("#pill").textContent = L(S.running ? "pill_run" : "pill_off");
+  $("#pilltxt").textContent = L(S.running ? "pill_run" : "pill_off");
   $("#pill").classList.toggle("off", !S.running);
   $("#ver").textContent = "v" + S.version;
+  $("#aboutver").textContent = L("about_version") + " " + S.version;
+  $("#h-title").textContent = L("sec_" + S.sec);
+  $("#h-sub").textContent = L("hsub_" + S.sec);
+  document.title = "NJ-Wallpaper · " + L("sec_" + S.sec);
+  $$("#sections button").forEach(b => { const t = L("sec_" + b.dataset.sec); b.title = t; b.setAttribute("aria-label", t); });
+  renderUpdate();
 }
 
 // ---- screens, sections ----
+// the screen switcher is a toolbar under the title: on Library and Playback, and on Online only when there is a choice to make
 function renderScreens() {
-  const box = $("#screens");
-  box.hidden = S.sec === "pet";
-  box.replaceChildren(...S.screens.map(s => h("button", { class: "tab", role: "tab", "aria-selected": String(s.id === S.sel), onclick: () => { S.sel = s.id; S.wh.state = "idle"; S.nasa.state = "idle"; S.open.by = {}; render(); if (S.sec === "online") onlineOpened(); } },
-    screenName(s), h("small", { class: "ltr" }, `${s.w}×${s.h}`), s.primary && S.screens.length > 1 ? h("small", {}, "· " + L("screen_main")) : null)));
+  const show = S.sec === "library" || S.sec === "playback" || (S.sec === "online" && S.screens.length > 1);
+  $("#tools").hidden = !show;
+  $("#head").classList.toggle("has-tools", show);
+  $("#screens").replaceChildren(...S.screens.map(s => h("button", { type: "button", role: "tab", "aria-selected": String(s.id === S.sel), onclick: () => { S.sel = s.id; S.wh.state = "idle"; S.nasa.state = "idle"; S.open.by = {}; render(); if (S.sec === "online") onlineOpened(); } },
+    screenName(s), h("small", { class: "ltr mono" }, `${s.w}×${s.h}`), s.primary && S.screens.length > 1 ? h("small", {}, "· " + L("screen_main")) : null)));
 }
 function renderSections() {
-  $$("#sections .tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sec === S.sec)));
-  for (const n of ["library", "online", "pet"]) $("#s-" + n).hidden = S.sec !== n;
-  $$("#onsub .tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sub === S.sub)));
+  $$("#sections button").forEach(b => { b.setAttribute("aria-selected", String(b.dataset.sec === S.sec)); b.tabIndex = b.dataset.sec === S.sec ? 0 : -1; });
+  for (const n of SECS) $("#s-" + n).hidden = S.sec !== n;
+  $$("#onsub button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.sub === S.sub)));
   for (const n of ["wallhaven", "nasa", "open", "anim", "we"]) $("#o-" + n).hidden = S.sub !== n;
+}
+function renderUpdate() {
+  const u = S.upd, box = $("#updmsg");
+  // codes from update.rs: 0 none, 1 latest, 2 installing, 3 failed, 4 available
+  box.className = "sub upd" + (!u || u.busy ? "" : u.code === 3 ? " bad" : u.code === 4 ? " warn" : " ok");
+  $("#updtxt").textContent = !u ? L("upd_idle") : u.busy ? L("upd_checking") : u.text;
+  $("#b-upd").disabled = !!(u && u.busy);
 }
 
 // ---- library: folders, sort, search, selection, right-click menu ----
@@ -63,12 +92,12 @@ function visibleFiles() {
 }
 function renderLibBar() {
   const counts = {}; S.files.forEach(f => { counts[f.folder] = (counts[f.folder] || 0) + 1; });
-  const chip = (v, label, n) => h("button", { type: "button", class: "tab", "aria-selected": String(S.folder === v), onclick: () => { S.folder = v; S.picked.clear(); gridSig = ""; render(); } }, label, h("small", {}, String(n)));
+  const chip = (v, label, n) => h("button", { type: "button", class: "fchip", "aria-pressed": String(S.folder === v), onclick: () => { S.folder = v; S.picked.clear(); gridSig = ""; render(); } }, label, h("small", {}, String(n)));
   const real = S.folder !== "*" && S.folder !== "", cur = S.folders.find(x => x.name === S.folder);
   $("#folders").replaceChildren(...[chip("*", L("f_all"), S.files.length), chip("", L("f_root"), counts[""] || 0), ...S.folders.map(x => chip(x.name, x.name, x.n)),
-    h("button", { type: "button", class: "btn", onclick: newFolder }, "+ " + L("f_new")),
-    real ? h("button", { type: "button", class: "btn", onclick: renameFolder }, L("f_rename")) : null,
-    real ? h("button", { type: "button", class: "btn", disabled: cur && cur.n ? "" : null, onclick: deleteFolder }, L("f_delete")) : null].filter(Boolean));
+    h("button", { type: "button", class: "btn sm", onclick: newFolder }, ic("plus"), L("f_new")),
+    real ? h("button", { type: "button", class: "btn sm", onclick: renameFolder }, L("f_rename")) : null,
+    real ? h("button", { type: "button", class: "btn sm", disabled: cur && cur.n ? "" : null, onclick: deleteFolder }, L("f_delete")) : null].filter(Boolean));
   const so = S.cfg.lib_sort || { key: "Name", desc: false };
   $("#sortkey").replaceChildren(...SORTS.map(v => h("option", { value: v }, L("sort_" + v))));
   $("#sortkey").value = so.key;
@@ -76,9 +105,9 @@ function renderLibBar() {
   const n = S.picked.size, bar = $("#selbar");
   bar.hidden = !n;
   if (n) bar.replaceChildren(h("b", {}, L("sel_count", { n })),
-    h("button", { type: "button", class: "btn", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); moveMenu([...S.picked], r.left, r.bottom); } }, L("sel_move")),
-    h("button", { type: "button", class: "btn danger", onclick: () => removeFiles([...S.picked]) }, L("sel_remove")),
-    h("button", { type: "button", class: "btn ghost", onclick: () => { S.picked.clear(); gridSig = ""; render(); } }, L("sel_clear")));
+    h("button", { type: "button", class: "btn sm", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); moveMenu([...S.picked], r.left, r.bottom); } }, L("sel_move")),
+    h("button", { type: "button", class: "btn sm danger", onclick: () => removeFiles([...S.picked]) }, L("sel_remove")),
+    h("button", { type: "button", class: "btn sm ghost", onclick: () => { S.picked.clear(); gridSig = ""; render(); } }, L("sel_clear")));
   $("#libmsg").textContent = S.libmsg;
 }
 function renderGrid() {
@@ -94,9 +123,11 @@ function renderGrid() {
   if (sig === gridSig) return;
   gridSig = sig;
   const cards = list.map(f => {
-    const th = h("div", { class: "th" }, S.thumbs[f.path] ? h("img", { src: S.thumbs[f.path], alt: "" }) : f.kind === "video" ? "▶" : "▣");
-    return h("button", { class: "item" + (S.picked.has(f.path) ? " sel" : ""), "data-path": f.path, "aria-pressed": String(same(f.path, cur)), title: f.name, onclick: e => clickItem(e, f, list) },
-      th, h("div", { class: "cap" }, h("span", {}, f.name), h("span", {}, f.kind === "video" ? "▶" : "")));
+    const th = h("div", { class: "th" }, S.thumbs[f.path] ? h("img", { src: S.thumbs[f.path], alt: "" }) : ic(f.kind === "video" ? "play" : "img", ""),
+      h("span", { class: "badge-ok" }, ic("check", "")), S.picked.has(f.path) ? h("span", { class: "badge-sel" }, ic("check", "")) : null,
+      f.kind === "video" ? h("span", { class: "badge-v" }, ic("play-fill", ""), extOf(f.name)) : null);
+    return h("button", { type: "button", class: "item" + (S.picked.has(f.path) ? " sel" : ""), "data-path": f.path, "aria-pressed": String(same(f.path, cur)), title: f.name, onclick: e => clickItem(e, f, list) },
+      th, h("div", { class: "cap" }, h("span", { class: "ltr" }, f.name), h("span", { class: "ltr mono" }, f.size != null ? fmtSize(f.size) : "")));
   });
   $("#grid").replaceChildren(...cards);
   cards.forEach(c => io.observe(c));
@@ -192,8 +223,7 @@ function deleteFolder() { send({ cmd: "rmdir", name: S.folder }); S.folder = "*"
 
 function renderControls() {
   const s = screen(), cfg = S.cfg, f = currentFile();
-  $("#nowon").textContent = L("now_on", { screen: s ? screenName(s) : "" }) + " · " + (cfg.paused ? L("paused") : f ? f.split(/[\\/]/).pop() : L("now_none"));
-  $("#b-pause").textContent = L(cfg.paused ? "resume" : "pause");
+  renderHero();
   const fit = $("#fit"), sc = (s && cfg.screens[s.id]) || {}, cur = sc.fit || "Fill";
   fit.replaceChildren(...FITS.map(v => h("option", { value: v }, L("fit_" + v))));
   fit.value = cur;
@@ -237,6 +267,22 @@ function renderControls() {
     const o = document.querySelector(`output[data-for="${i.dataset.num}"]`);
     if (o) o.textContent = i.dataset.num === "pet.count" ? String(v) : v + "%";
   });
+  $$("input[type=range]").forEach(fillRange);
+}
+// the "now on screen" hero: picture, name, state, size, pause
+function renderHero() {
+  const s = screen(), cfg = S.cfg, f = currentFile(), file = f && S.files.find(x => same(x.path, f));
+  $("#nowon").textContent = L("now_on", { screen: s ? screenName(s) : "" });
+  $("#nowname").textContent = f ? f.split(/[\\/]/).pop() : L("now_none");
+  $("#nowname").classList.toggle("ltr", !!f);
+  const thumb = f && S.thumbs[f];
+  $("#herothumb").replaceChildren(thumb ? h("img", { src: thumb, alt: "" }) : ic(file && file.kind === "video" ? "play" : "img", ""));
+  if (f && !thumb && !S.asked.has(f)) { S.asked.add(f); send({ cmd: "thumb", path: f }); }
+  $("#nowchips").replaceChildren(...(f ? [
+    h("span", { class: "chip" + (cfg.paused ? "" : " live") }, cfg.paused ? L("paused") : L("playing")),
+    file ? h("span", { class: "chip ltr mono" }, extOf(file.name)) : null,
+    file && file.size != null ? h("span", { class: "chip ltr mono" }, fmtSize(file.size)) : null] : []).filter(Boolean));
+  $("#b-pause").replaceChildren(ic(cfg.paused ? "play" : "pause"), L(cfg.paused ? "resume" : "pause"));
 }
 
 // ---- online: shared card ----
@@ -245,13 +291,12 @@ function onlineCard(source, it) {
   const credit = [it.small ? L("small_pic") : "", licText(it.licence), it.credit].filter(Boolean).join(" · ");
   const card = h("div", { class: "item biz", "data-key": key },
     h("div", { class: "th" }, h("img", { src: it.thumb, alt: it.title || "", loading: "lazy", referrerpolicy: "no-referrer" })),
-    h("div", { class: "cap" }, h("span", { dir: "auto", style: "overflow:hidden;text-overflow:ellipsis;min-width:0" }, it.title || it.id), h("span", { class: "ltr", style: "flex:none" }, it.res || "")),
-    credit ? h("div", { class: "mut", dir: "auto", title: credit, style: "padding:0 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, credit) : null,
+    h("div", { class: "cap" }, h("span", { dir: "auto" }, it.title || it.id), h("span", { class: "ltr mono" }, it.res || "")),
+    credit ? h("div", { class: "credit", dir: "auto", title: credit }, credit) : null,
     h("div", { class: "acts" },
-      h("button", { class: "btn pri", disabled: st.busy ? "" : null, onclick: () => useOnline(source, it) }, L(st.busy ? "using" : st.ok ? "in_library" : "use")),
-      h("a", { onclick: () => send({ cmd: "open", url: it.page }) }, L("open_page") + " ↗")),
+      h("button", { type: "button", class: "btn sm" + (st.ok ? "" : " acc"), disabled: st.busy ? "" : null, onclick: () => useOnline(source, it) }, st.ok ? ic("check") : null, L(st.busy ? "using" : st.ok ? "in_library" : "use")),
+      h("button", { type: "button", class: "lnk", onclick: () => send({ cmd: "open", url: it.page }) }, L("open_page"), ic("ext"))),
     st.err ? h("div", { class: "err" }, L("err_dl")) : null);
-  if (st.ok) $("button", card).classList.remove("pri");
   return card;
 }
 const licText = l => (l && l.startsWith("lic_") ? L(l) : l || "");
@@ -262,7 +307,7 @@ function useOnline(source, it) {
 }
 const errKey = c => (c === "timeout" ? "err_timeout" : c === "refused" ? "err_refused" : "err_net");
 function stateBox(el, st, retry, code) {
-  el.replaceChildren(...(st === "loading" ? [h("div", { class: "msg" }, L("loading"))] : st === "err" ? [h("div", { class: "msg bad" }, L(errKey(code)), h("div", { style: "margin-top:10px" }, h("button", { class: "btn", onclick: retry }, L("retry"))))] : st === "empty" ? [h("div", { class: "msg" }, L("no_results"))] : []));
+  el.replaceChildren(...(st === "loading" ? [h("div", { class: "msg" }, L("loading"))] : st === "err" ? [h("div", { class: "msg bad" }, ic("warn", ""), L(errKey(code)), h("button", { type: "button", class: "btn", onclick: retry }, ic("refresh"), L("retry")))] : st === "empty" ? [h("div", { class: "msg" }, ic("search", ""), L("no_results"))] : []));
 }
 function renderOnline() {
   const w = S.wh, s = screen();
@@ -305,12 +350,12 @@ function loadWh() {
 // ---- Wallpaper Engine: the owner's own subscribed videos, listed read-only and used in place ----
 function weCard(it) {
   const src = it.preview || it.path, cur = currentFile() || "", on = same(it.path, cur);
-  const th = h("div", { class: "th" }, S.thumbs[src] ? h("img", { src: S.thumbs[src], alt: "" }) : "▶");
+  const th = h("div", { class: "th" }, S.thumbs[src] ? h("img", { src: S.thumbs[src], alt: "" }) : ic("play", ""), h("span", { class: "badge-ok" }, ic("check", "")));
   const card = h("div", { class: "item biz", "data-path": src, "aria-pressed": String(on) }, th,
     h("div", { class: "cap", title: it.title }, h("span", {}, it.title)),
     h("div", { class: "acts" },
-      h("button", { class: on ? "btn" : "btn pri", onclick: () => { const s = screen(); if (s) setCfg(["screens", s.id, "file"], it.path); } }, L(on ? "we_in_use" : "use")),
-      h("a", { onclick: () => send({ cmd: "open", url: it.page }) }, L("open_page") + " ↗")));
+      h("button", { type: "button", class: on ? "btn sm" : "btn sm acc", onclick: () => { const s = screen(); if (s) setCfg(["screens", s.id, "file"], it.path); } }, on ? ic("check") : null, L(on ? "we_in_use" : "use")),
+      h("button", { type: "button", class: "lnk", onclick: () => send({ cmd: "open", url: it.page }) }, L("open_page"), ic("ext"))));
   io.observe(card);
   return card;
 }
@@ -334,8 +379,8 @@ const LINKS = [
   ["Coverr", "d_stock", "https://coverr.co/"],
   ["Pexels Videos", "d_stock", "https://www.pexels.com/videos/"]];
 function renderLinks() {
-  $("#links").replaceChildren(...LINKS.map(([n, d, u]) => h("button", { class: "link", onclick: () => send({ cmd: "open", url: u }) },
-    h("b", { class: "ltr" }, n), h("span", {}, L(d)), h("em", {}, L("anim_open") + " ↗"))));
+  $("#links").replaceChildren(...LINKS.map(([n, d, u]) => h("button", { type: "button", class: "link", onclick: () => send({ cmd: "open", url: u }) },
+    h("b", { class: "ltr" }, n), h("span", {}, L(d)), h("em", {}, L("anim_open"), ic("ext")))));
 }
 
 function render() {
@@ -355,7 +400,8 @@ window.njw = {
         $("#libmsg").textContent = S.libmsg; $("#libmsg").classList.toggle("err", !m.ok);
         clearTimeout(S.libmsgT); S.libmsgT = setTimeout(() => { S.libmsg = ""; $("#libmsg").textContent = ""; }, 8000); break;
       }
-      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => c.querySelector(".th").replaceChildren(h("img", { src: m.url, alt: "" }))); } break;
+      case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => { const t = c.querySelector(".th"); t.querySelectorAll("svg.i:not(.sm)").forEach(x => { if (x.parentNode === t) x.remove(); }); t.prepend(h("img", { src: m.url, alt: "" })); }); renderHero(); } break;
+      case "update": S.upd = { code: m.code, text: m.text }; renderUpdate(); break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else Object.assign(S.wh, { state: "err", err: m.error }); renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else Object.assign(S.nasa, { state: "err", err: m.error }); renderOnline(); break;
       case "src": { const o = S.open.by[m.source]; if (!o || m.seq !== S.open.seq) break; // a later search replaced this one
@@ -369,13 +415,23 @@ window.njw = {
 };
 
 // ---- wiring ----
-$("#lang").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setCfg(["lang"], b.dataset.v); });
-$("#sections").addEventListener("click", e => {
-  const b = e.target.closest("[data-sec]"); if (!b) return;
-  S.sec = b.dataset.sec; render();
-  if (S.sec === "online") onlineOpened();
+// compact rail: only the current language shows, so a press moves on to the next one
+$("#lang").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const order = ["Auto", "En", "Ar"];
+  setCfg(["lang"], compact() ? order[(order.indexOf(S.cfg.lang) + 1) % order.length] : b.dataset.v);
+});
+function openSection(sec) { S.sec = sec; render(); if (sec === "online") onlineOpened(); $("#main").scrollTop = 0; }
+$("#sections").addEventListener("click", e => { const b = e.target.closest("[data-sec]"); if (b) openSection(b.dataset.sec); });
+// rail keys: Up / Down move and select, Home / End jump
+$("#sections").addEventListener("keydown", e => {
+  const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], i = SECS.indexOf(S.sec);
+  const n = d ? (i + d + SECS.length) % SECS.length : e.key === "Home" ? 0 : e.key === "End" ? SECS.length - 1 : -1;
+  if (n < 0) return;
+  e.preventDefault(); openSection(SECS[n]); $("#sections [data-sec=" + SECS[n] + "]").focus();
 });
 $("#onsub").addEventListener("click", e => { const b = e.target.closest("[data-sub]"); if (b) { S.sub = b.dataset.sub; render(); onlineOpened(); } });
+$("#b-upd").onclick = () => { S.upd = { busy: true }; renderUpdate(); send({ type: "check_update" }); };
 function onlineOpened() {
   if (S.sub === "wallhaven" && S.wh.state === "idle") loadWh();
   if (S.sub === "nasa" && S.nasa.state === "idle") loadNasa();
@@ -394,6 +450,7 @@ $("#fit").onchange = e => {
   else setCfg(["screens", s.id, "fit"], v);
 };
 $("#zoom").oninput = e => { $("#zoomv").textContent = e.target.value + "%"; };
+document.addEventListener("input", e => { if (e.target.matches("input[type=range]")) fillRange(e.target); });
 $("#zoom").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "zoom"], Number(e.target.value)); };
 $("#bgc").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "bg"], e.target.value); };
 $("#blur").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "blur"], e.target.checked); };
@@ -440,7 +497,7 @@ document.addEventListener("keydown", e => {
   const d = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
   if (all[i + d]) { all[i + d].focus(); e.preventDefault(); }
 });
-["dragenter", "dragover"].forEach(t => document.addEventListener(t, () => document.body.classList.add("drop")));
-["dragleave", "drop"].forEach(t => document.addEventListener(t, () => document.body.classList.remove("drop")));
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, () => document.body.classList.add("dragover")));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, () => document.body.classList.remove("dragover")));
 
 send({ cmd: "get" });
