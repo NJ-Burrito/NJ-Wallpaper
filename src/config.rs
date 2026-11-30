@@ -29,15 +29,97 @@ impl Lang {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
-pub struct ScreenCfg { pub file: Option<PathBuf>, pub fit: Fit }
+pub struct ScreenCfg {
+    pub file: Option<PathBuf>, pub fit: Fit,
+    /// This screen's own sound; `volume` None follows the global volume.
+    pub muted: bool, pub volume: Option<u8>,
+}
 
+/// What a playback rule does while its condition holds. Ordered by strength: the strongest rule wins.
+/// Pause keeps the last frame and resumes where it stopped; Stop also releases the video and starts over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Default)]
+pub enum Act { #[default] Keep, Mute, Pause, Stop }
+
+impl<'de> Deserialize<'de> for Act {
+    /// Old configs held `true`/`false` per rule: true = Pause, false = Keep.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        enum Name { Keep, Mute, Pause, Stop }
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum In { Flag(bool), Name(Name) }
+        Ok(match In::deserialize(d)? {
+            In::Flag(true) | In::Name(Name::Pause) => Act::Pause,
+            In::Flag(false) | In::Name(Name::Keep) => Act::Keep,
+            In::Name(Name::Mute) => Act::Mute,
+            In::Name(Name::Stop) => Act::Stop,
+        })
+    }
+}
+
+/// The playback rules (each: Keep / Mute / Pause / Stop). The first three keep their old auto-pause names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct AutoPause { pub fullscreen: bool, pub covered: bool, pub battery: bool }
+pub struct AutoPause {
+    pub fullscreen: Act, pub covered: Act, pub battery: Act,
+    /// Another app plays sound.
+    pub audio: Act,
+    /// Another app has the focus.
+    pub focus: Act,
+    pub saver: Act,
+    /// Screen locked or a remote session.
+    pub locked: Act,
+}
 
 impl Default for AutoPause {
-    // battery off by default (Nader 2026-11-29)
-    fn default() -> Self { AutoPause { fullscreen: true, covered: true, battery: false } }
+    // battery off by default (Nader 2026-11-29); a locked screen always paused before it became a rule
+    fn default() -> Self {
+        AutoPause { fullscreen: Act::Pause, covered: Act::Pause, battery: Act::Keep, audio: Act::Mute, focus: Act::Keep, saver: Act::Keep, locked: Act::Pause }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule { Audio, Focus, Covered, Fullscreen, Battery, Saver, Locked }
+
+impl Rule {
+    pub const ALL: [Rule; 7] = [Rule::Audio, Rule::Focus, Rule::Covered, Rule::Fullscreen, Rule::Battery, Rule::Saver, Rule::Locked];
+}
+
+impl AutoPause {
+    pub fn get(&self, r: Rule) -> Act {
+        match r { Rule::Audio => self.audio, Rule::Focus => self.focus, Rule::Covered => self.covered, Rule::Fullscreen => self.fullscreen,
+            Rule::Battery => self.battery, Rule::Saver => self.saver, Rule::Locked => self.locked }
+    }
+    /// Quick on/off from the tray: Keep <-> the usual action (Mute for sound, Pause for the rest).
+    pub fn toggle(&mut self, r: Rule) {
+        let on = if r == Rule::Audio { Act::Mute } else { Act::Pause };
+        let new = if self.get(r) == Act::Keep { on } else { Act::Keep };
+        match r { Rule::Audio => self.audio = new, Rule::Focus => self.focus = new, Rule::Covered => self.covered = new, Rule::Fullscreen => self.fullscreen = new,
+            Rule::Battery => self.battery = new, Rule::Saver => self.saver = new, Rule::Locked => self.locked = new }
+    }
+}
+
+/// Sound of the video wallpapers. Silent on first run; the volume is remembered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioCfg {
+    pub volume: u8, pub muted: bool,
+    /// Programs whose sound never counts as "another app plays sound" (part of the exe path, any case):
+    /// audio processors like FxSound play back everything they hear, ours included, which would make the rule chase its own tail.
+    pub ignore: Vec<String>,
+}
+
+impl Default for AudioCfg {
+    fn default() -> Self { AudioCfg { volume: 50, muted: true, ignore: vec!["fxsound".into(), "voicemeeter".into()] } }
+}
+
+/// Update checks: once a day when the wallpaper starts (silent unless a newer release exists).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateCfg { pub check_on_start: bool }
+
+impl Default for UpdateCfg {
+    fn default() -> Self { UpdateCfg { check_on_start: true } }
 }
 
 /// Which pet walks the desktop. Auto follows the season (Jordan): Dec–Feb penguin, Mar–May frog,
@@ -90,6 +172,8 @@ pub struct Config {
     pub pet: PetCfg,
     pub online: OnlineCfg,
     pub window: WindowCfg,
+    pub audio: AudioCfg,
+    pub update: UpdateCfg,
     pub screens: BTreeMap<String, ScreenCfg>,
 }
 
@@ -99,9 +183,18 @@ impl Default for Config {
         Config {
             quality: Quality::default(), paused: false, auto_pause: AutoPause::default(),
             library: pics.join("NJ-Wallpaper"), lang: Lang::default(), start_with_windows: false, pet: PetCfg::default(),
-            online: OnlineCfg::default(), window: WindowCfg::default(),
+            online: OnlineCfg::default(), window: WindowCfg::default(), audio: AudioCfg::default(), update: UpdateCfg::default(),
             screens: BTreeMap::new(),
         }
+    }
+}
+
+impl Config {
+    /// Volume (0..1) screen `id` plays at when no rule mutes it; 0 when it or everything is muted.
+    pub fn volume_for(&self, id: &str) -> f32 {
+        let sc = self.screens.get(id);
+        if self.audio.muted || sc.is_some_and(|s| s.muted) { return 0.0; }
+        sc.and_then(|s| s.volume).unwrap_or(self.audio.volume).min(100) as f32 / 100.0
     }
 }
 
@@ -145,7 +238,9 @@ mod tests {
     fn defaults() {
         let c = Config::default();
         assert_eq!(c.quality, Quality::Balanced);
-        assert_eq!(c.auto_pause, AutoPause { fullscreen: true, covered: true, battery: false });
+        assert_eq!(c.auto_pause, AutoPause { fullscreen: Act::Pause, covered: Act::Pause, battery: Act::Keep, audio: Act::Mute, focus: Act::Keep, saver: Act::Keep, locked: Act::Pause });
+        assert_eq!((c.audio.volume, c.audio.muted), (50, true), "silent on first run");
+        assert!(c.update.check_on_start);
         assert!(!c.paused);
         assert_eq!(c.lang, Lang::Auto);
         assert_eq!(c.pet, PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto });
@@ -174,9 +269,57 @@ mod tests {
         let mut c = Config::default();
         c.quality = Quality::High;
         c.lang = Lang::Ar;
-        c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Fit });
+        c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Fit, muted: true, volume: Some(30) });
         save_at(&p, &c).unwrap();
         assert_eq!(load_or_keep_at(&p, None), c);
+    }
+
+    /// A config written before the playback rules existed: bools become actions, nothing else is lost.
+    #[test]
+    fn old_config_still_loads() {
+        let p = tmpdir("old").join("config.toml");
+        std::fs::write(&p, r#"quality = "High"
+paused = true
+[auto_pause]
+fullscreen = false
+covered = true
+battery = true
+
+[screens.'\\.\DISPLAY1']
+file = 'C:\w\rain.mp4'
+fit = "Fit"
+"#).unwrap();
+        let c = load_or_keep_at(&p, None);
+        assert_eq!((c.quality, c.paused), (Quality::High, true));
+        assert_eq!((c.auto_pause.fullscreen, c.auto_pause.covered, c.auto_pause.battery), (Act::Keep, Act::Pause, Act::Pause));
+        assert_eq!((c.auto_pause.audio, c.auto_pause.locked), (Act::Mute, Act::Pause), "new rules take their defaults");
+        let s = &c.screens[r"\\.\DISPLAY1"];
+        assert_eq!((s.file.as_deref(), s.fit, s.muted, s.volume), (Some(Path::new(r"C:\w\rain.mp4")), Fit::Fit, false, None));
+        assert_eq!(c.audio, AudioCfg::default());
+    }
+
+    #[test]
+    fn volume_follows_global_screen_and_mute() {
+        let mut c = Config::default();
+        assert_eq!(c.volume_for("A"), 0.0, "muted on first run");
+        c.audio.muted = false;
+        assert_eq!(c.volume_for("A"), 0.5);
+        c.screens.insert("A".into(), ScreenCfg { volume: Some(20), ..Default::default() });
+        assert_eq!((c.volume_for("A"), c.volume_for("B")), (0.2, 0.5));
+        c.screens.get_mut("A").unwrap().muted = true;
+        assert_eq!((c.volume_for("A"), c.volume_for("B")), (0.0, 0.5));
+        c.audio.volume = 250;
+        assert_eq!(c.volume_for("B"), 1.0);
+    }
+
+    #[test]
+    fn rule_toggle_flips_between_keep_and_the_usual_action() {
+        let mut a = AutoPause::default();
+        a.toggle(Rule::Audio);
+        a.toggle(Rule::Battery);
+        a.toggle(Rule::Fullscreen);
+        assert_eq!((a.audio, a.battery, a.fullscreen), (Act::Keep, Act::Pause, Act::Keep));
+        assert!(Act::Keep < Act::Mute && Act::Mute < Act::Pause && Act::Pause < Act::Stop);
     }
 
     #[test]

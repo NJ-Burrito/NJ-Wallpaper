@@ -88,6 +88,17 @@ function renderControls() {
   const q = $("#quality");
   q.replaceChildren(...["Low", "Balanced", "High"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.quality === v), onclick: () => setCfg(["quality"], v) }, L("q_" + v))));
   $$("input[data-k]").forEach(i => { i.checked = !!getK(cfg, i.dataset.k); });
+  $$("select[data-act]").forEach(sel => {
+    sel.replaceChildren(...["Keep", "Mute", "Pause", "Stop"].map(v => h("option", { value: v }, L("act_" + v))));
+    sel.value = getK(cfg, sel.dataset.act);
+  });
+  const vol = $("#vol"), sv = $("#svol"), sc = (s && cfg.screens[s.id]) || {};
+  if (document.activeElement !== vol) vol.value = cfg.audio.volume;
+  $("#volv").textContent = vol.value + "%";
+  $("#scrname").textContent = L("au_screen", { screen: s ? screenName(s) : "" });
+  $("#smute").checked = !!sc.muted;
+  if (document.activeElement !== sv) sv.value = sc.volume == null ? cfg.audio.volume : sc.volume;
+  $("#svolv").textContent = sc.volume == null ? L("au_follow") : sv.value + "%";
   $("#petkind").replaceChildren(...["Auto", "Frog", "Penguin", "Lizard", "Cricket"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.pet.kind === v), onclick: () => setCfg(["pet", "kind"], v) }, L("pet_" + v))));
   $$("#s-pet .tog input").forEach(i => { if (i.dataset.k !== "pet.enabled") i.closest(".tog").classList.toggle("dis", !cfg.pet.enabled); });
   $("#petkind").closest(".tog").classList.toggle("dis", !cfg.pet.enabled);
@@ -204,6 +215,13 @@ function onlineOpened() {
 for (const id of ["b-folder", "b-folder2"]) $("#" + id).onclick = () => send({ cmd: "pickFolder", ar: isAr() });
 for (const id of ["b-add", "b-add2", "b-add3"]) $("#" + id).onclick = () => send({ cmd: "addFiles", ar: isAr() });
 $("#b-pause").onclick = () => setCfg(["paused"], !S.cfg.paused);
+$$("select[data-act]").forEach(sel => { sel.onchange = () => setCfg(sel.dataset.act.split("."), sel.value); });
+$("#vol").oninput = e => { $("#volv").textContent = e.target.value + "%"; };
+$("#vol").onchange = e => setCfg(["audio", "volume"], +e.target.value);
+$("#smute").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "muted"], e.target.checked); };
+$("#svol").oninput = e => { $("#svolv").textContent = e.target.value + "%"; };
+$("#svol").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "volume"], +e.target.value); };
+$("#svolf").onclick = () => { const s = screen(); if (s) setCfg(["screens", s.id, "volume"], null); };
 $("#fit").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "fit"], e.target.value); };
 $$("input[data-k]").forEach(i => i.addEventListener("change", () => setCfg(i.dataset.k.split("."), i.checked)));
 $("#whform").onsubmit = e => { e.preventDefault(); S.wh.q = $("#whq").value.trim(); S.wh.page = 1; loadWh(); };

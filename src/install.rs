@@ -1,13 +1,18 @@
 //! Self-install like NJ-Flush / NJ-Sort: run from anywhere, live in %LOCALAPPDATA%\NJ-Wallpaper.
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use windows::core::w;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 
 pub fn dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("NJ-Wallpaper")
 }
+
+/// NJW_DEV: a dev run must not meet the installed copy (mutex, host window), so it gets its own names.
+pub fn dev() -> bool { std::env::var_os("NJW_DEV").is_some() }
+
+pub fn host_class() -> PCWSTR { if dev() { w!("NJWallpaperHostDev") } else { w!("NJWallpaperHost") } }
 
 pub fn installed_exe() -> PathBuf { dir().join("NJ-Wallpaper.exe") }
 
@@ -23,7 +28,7 @@ pub fn same_file(a: &Path, b: &Path) -> bool {
 /// Ask a running wallpaper process to quit (its hidden host window handles WM_CLOSE).
 pub fn stop_running() -> bool {
     unsafe {
-        match FindWindowW(w!("NJWallpaperHost"), None) {
+        match FindWindowW(host_class(), None) {
             Ok(h) => PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok(),
             Err(_) => false,
         }

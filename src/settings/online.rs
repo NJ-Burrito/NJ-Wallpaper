@@ -24,7 +24,7 @@ pub fn download(url: &str, dest: &Path) -> Result<(), String> {
     Err(match r { Err(e) => format!("{e}"), Ok(_) => "empty download".into() })
 }
 
-fn get_json(url: &str) -> Result<Value, String> {
+pub fn get_json(url: &str) -> Result<Value, String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let tmp = std::env::temp_dir().join(format!("njw-{}-{nanos}.json", std::process::id()));
     download(url, &tmp)?;

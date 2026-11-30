@@ -48,8 +48,12 @@ impl Player {
             Player::Sw(p) => p.tick(gfx, s, fit),
         }
     }
-    pub fn set_paused(&mut self, paused: bool) {
-        if let Player::Hw(p) = self { p.set_paused(paused) }
+    pub fn set_paused(&mut self, paused: bool, stop: bool) {
+        if let Player::Hw(p) = self { p.set_paused(paused, stop) }
+    }
+    /// 0..1, faded. The no-GPU fallback has no sound.
+    pub fn set_volume(&mut self, v: f32) {
+        if let Player::Hw(p) = self { p.set_volume(v) }
     }
 }
 

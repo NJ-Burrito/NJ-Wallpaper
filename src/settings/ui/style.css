@@ -98,3 +98,5 @@ footer .q:hover{text-decoration:underline}
 .drop::before{content:"";position:fixed;inset:8px;border:2px dashed var(--acc);border-radius:16px;pointer-events:none;z-index:9}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.tog.rule{cursor:default;align-items:center;justify-content:space-between}
+input[type=range]{accent-color:var(--acc);min-width:120px}
