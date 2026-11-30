@@ -28,6 +28,22 @@ pub fn wallpaper_parent() -> Result<HWND> {
     }
 }
 
+/// The top-level window that holds the desktop icons (SHELLDLL_DefView): Progman on 24H2+, else a WorkerW. The pets' overlay is owned by it.
+pub fn icons_owner() -> Result<HWND> {
+    unsafe {
+        let progman = FindWindowW(w!("Progman"), None).ok();
+        let has_view = progman.is_some_and(|p| FindWindowExW(p, None, w!("SHELLDLL_DefView"), None).is_ok());
+        let mut found = HWND::default();
+        unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> BOOL {
+            if FindWindowExW(h, None, w!("SHELLDLL_DefView"), None).is_ok() { *(l.0 as *mut HWND) = h; }
+            TRUE
+        }
+        if !has_view { let _ = EnumWindows(Some(cb), LPARAM(&mut found as *mut _ as isize)); }
+        let w = crate::overlay::icon_host(progman.map(|p| p.0 as isize), has_view, (!found.0.is_null()).then_some(found.0 as isize));
+        w.map(|h| HWND(h as *mut _)).ok_or_else(|| Error::new(E_FAIL, "no window holds the desktop icons"))
+    }
+}
+
 /// True when explorer restarted and our parent is gone.
 pub fn needs_reattach(parent: HWND) -> bool {
     unsafe { !IsWindow(parent).as_bool() }

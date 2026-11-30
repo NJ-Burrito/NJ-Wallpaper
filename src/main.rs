@@ -6,6 +6,7 @@ mod gfx;
 mod install;
 mod media;
 mod monitors;
+mod overlay;
 mod pause;
 mod pet;
 mod pet_state;
