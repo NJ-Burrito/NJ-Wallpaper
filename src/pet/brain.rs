@@ -58,9 +58,11 @@ impl Species {
             Species::Frog => Body { r: 40.0, top: 50.0, gait: Gait::Leap { max: 130.0 }, walk: None },
             Species::Penguin => Body { r: 28.0, top: 72.0, gait: Gait::Waddle { speed: 45.0, stride: 22.0 }, walk: None },
             Species::Lizard => Body { r: 34.0, top: 46.0, gait: Gait::Scurry { speed: 240.0, stride: 44.6 }, walk: None },
-            Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
+            Species::Cricket => Body { r: 32.0, top: 52.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
         }
     }
+    /// How far to the side of its food the animal stands to eat it (logical units): the cricket close enough for its mandibles to hold the leaf.
+    pub fn food_gap(self) -> f32 { if self == Species::Cricket { 39.0 } else { 60.0 } }
     /// Highest the body ever rises above the ground.
     pub fn max_lift(self) -> f32 {
         match self.body().gait { Gait::Leap { max } => (max / 4.0).max(JUMP).max(HELD_LIFT), _ => JUMP.max(HELD_LIFT) }
@@ -621,7 +623,7 @@ impl Pet {
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
             Goal::Fly => self.fly.map(|(fx, fy)| {
                 // where the feet stand so the mouth reaches the food: the penguin's beak, bent down in the dip, reaches ~40 px out and ~27 px up
-                let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (60.0 * w.kp(), 20.0 * w.k) };
+                let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (self.species.food_gap() * w.kp(), 20.0 * w.k) };
                 (fx - (fx - self.x).signum() * dx, fy + dy)
             }).unwrap_or((self.x, self.y)),
         };
@@ -1017,7 +1019,8 @@ mod tests {
     fn penguin_stands_a_beak_from_the_fish() {
         let items = [item("a.pdf", Kind::File("pdf".into()), 300.0)];
         let w = world(&items, 12);
-        for (sp, dx, dy) in [(Species::Penguin, 48.0, 27.0), (Species::Frog, 60.0, 20.0), (Species::Lizard, 60.0, 20.0), (Species::Cricket, 60.0, 20.0)] {
+        // the cricket stands closer: its mandibles hold the leaf (cricket fix crew, checked in draw.rs cricket_sheet)
+        for (sp, dx, dy) in [(Species::Penguin, 48.0, 27.0), (Species::Frog, 60.0, 20.0), (Species::Lizard, 60.0, 20.0), (Species::Cricket, 39.0, 20.0)] {
             for side in [-1.0f32, 1.0] {
                 let mut p = Pet::new(9, 1920.0, 1200.0);
                 p.species = sp; p.x = 900.0 + side * 300.0; p.y = 600.0;

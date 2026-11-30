@@ -60,8 +60,8 @@ pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
             eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 1.4) },
-        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 7, size: 120.0, stand: false,
-            eyes: &[(82.0, 48.0), (118.0, 48.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 70.0, shadow: (34.0, 22.0, 2.0) },
+        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 8, size: 120.0, stand: false,
+            eyes: &[(82.0, 43.0), (118.0, 43.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 8, size: 120.0, stand: true,
@@ -83,6 +83,9 @@ const LIZARD_SHADOW: [(f32, f32); 16] = [(6.0, 2.0), (12.0, 15.0), (20.0, 28.0),
     (106.0, 54.0), (124.0, 52.0), (140.0, 40.0), (152.0, 24.0), (162.0, 15.0), (180.0, 11.0), (198.0, 7.0), (216.0, 2.0)];
 /// The art is moved by this much down the cell so its mass sits on the pivot (`LDY` in `pets.html`).
 const LIZARD_DY: f32 = 0.6;
+/// The cricket's bite: where the leaf in its mandibles is bitten (the crumbs start there), as art units from the cell centre,
+/// forward along the body and to its right. The sprite's body centre is the cell centre (pets.html `dy: -5`).
+const BITE: (f32, f32) = (103.0, 10.0);
 
 /// Eye socket of the penguin seen from the side.
 const SIDE_EYE: (f32, f32) = (128.0, 90.0);
@@ -107,12 +110,12 @@ pub fn row_of(p: &Pose) -> u32 {
             Anim::Eat(_) => if p.eat.is_some_and(|e| tongue_ext(e.t) > 0.0) { 5 } else { 0 },
             _ => 0,
         },
-        // idle, tripA, tripB, crouch, air, nibble, chirp
+        // idle, tripA, tripB, crouch, air, nibble, chirp, nibble2 (the jaws shut: the leaf stays in the picture between bites)
         Species::Cricket => match p.anim {
             Anim::Walk => [1, 0, 2, 0][step4()],
             Anim::Crouch | Anim::Land => 3, Anim::Launch | Anim::Air => 4,
             Anim::Held => if alt(10.0) { 1 } else { 2 },
-            Anim::Eat(_) => if alt(5.0) { 5 } else { 0 },
+            Anim::Eat(_) => if alt(5.0) { 5 } else { 7 },
             Anim::Chirp => 6,
             _ => 0,
         },
@@ -413,7 +416,9 @@ impl Painter {
         dc.SetTransform(&id);
         // the penguin's fish is in its beak from the toss on (the side-view toss paints it there)
         let in_beak = p.species == Species::Penguin && p.eat.is_some_and(|e| e.t >= TOSS_AT);
-        if let (Some((fx, fy)), false) = (p.fly, in_beak) { self.food(p.species, fx, fy, kp); }
+        // the cricket's leaf is in its mandibles once it eats (the painted one), so the loose one is not drawn on top of it
+        let in_jaws = p.species == Species::Cricket && p.eat.is_some();
+        if let (Some((fx, fy)), false) = (p.fly, in_beak || in_jaws) { self.food(p.species, fx, fy, kp); }
 
         // ground shadow
         if a.stand {
@@ -535,7 +540,8 @@ impl Painter {
                 // crumbs fly off a nibbled leaf
                 EatKind::Nibble => for i in 0..4 {
                     let ph = (e.t * 2.5 + i as f32 * 0.27) % 1.0;
-                    let (bx, by) = (lay.mouth.0 + ((i as f32 * 2.1).sin() * 9.0 + (i as f32 - 1.5) * 3.0) * kp, lay.mouth.1 + (ph * 16.0 - 2.0) * kp);
+                    let bite = (lay.at.0 + (cs * BITE.0 - sn * BITE.1) * lay.u, lay.at.1 + (sn * BITE.0 + cs * BITE.1) * lay.u);
+                    let (bx, by) = (bite.0 + ((i as f32 * 2.1).sin() * 6.0 + (i as f32 - 1.5) * 2.0) * kp, bite.1 + (ph * 16.0 - 2.0) * kp);
                     dc.FillEllipse(&el(bx, by, 1.8 * kp, 1.5 * kp), self.c(0x6FC25A, 1.0 - ph));
                 },
                 EatKind::Bite | EatKind::Swallow => {}
@@ -1126,6 +1132,173 @@ mod tests {
             assert!((behind - a.shadow.2).abs() < 0.3, "row {row}: the body's centre is {behind:.2} behind the sprite's, the shadow is shifted {:.2}", a.shadow.2);
         }
     }
+
+    /// The cricket fix crew's sheet checks, in their own module: their helpers share names with the frog's.
+    mod cricket_sheet {
+        use super::*;
+        // ---- the cricket's sprite sheet: registration, gutter, connectivity, overlay anchors (Nader 2026-11-30, per-pet fix crews) ----
+
+        /// The cricket sheet as premultiplied BGRA bytes (the way the painter sees it), `w` x `h`.
+        fn cricket_pixels() -> (Vec<u8>, usize, usize) {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+                let stream = wic.CreateStream().unwrap();
+                stream.InitializeFromMemory(art(Species::Cricket).png).unwrap();
+                let frame = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad).unwrap().GetFrame(0).unwrap();
+                let conv = wic.CreateFormatConverter().unwrap();
+                conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).unwrap();
+                let (mut w, mut h) = (0u32, 0u32);
+                conv.GetSize(&mut w, &mut h).unwrap();
+                let mut buf = vec![0u8; (w * h * 4) as usize];
+                conv.CopyPixels(std::ptr::null(), w * 4, &mut buf).unwrap();
+                (buf, w as usize, h as usize)
+            }
+        }
+
+        /// One pixel (b, g, r, a) of cell (`row`, `col`).
+        fn px(sheet: &(Vec<u8>, usize, usize), row: usize, col: usize, x: usize, y: usize) -> [u8; 4] {
+            let i = ((row * CELL as usize + y) * sheet.1 + col * CELL as usize + x) * 4;
+            [sheet.0[i], sheet.0[i + 1], sheet.0[i + 2], sheet.0[i + 3]]
+        }
+
+        /// Cell pixels per art unit, and an art point (head up) in the cell after the heading column `col` turned the sprite clockwise.
+        const K: f32 = CELL / UNITS;
+        fn art_px(col: usize, p: (f32, f32)) -> (f32, f32) {
+            let (x, y) = ((p.0 - 100.0) * K, (p.1 - 100.0) * K);
+            let t = col as f32 * FRAC_PI_2 / 2.0;
+            (CELL / 2.0 + x * t.cos() - y * t.sin(), CELL / 2.0 + x * t.sin() + y * t.cos())
+        }
+
+        /// No pose of the cricket touches its cell's edge: the 4 px gutter all round is fully transparent, and the sheet has all its rows.
+        #[test]
+        fn cricket_cells_keep_a_transparent_gutter() {
+            let sheet = cricket_pixels();
+            let cell = CELL as usize;
+            assert_eq!((sheet.1, sheet.2), (8 * cell, art(Species::Cricket).rows as usize * cell));
+            for row in 0..art(Species::Cricket).rows as usize { for col in 0..8 {
+                for y in 0..cell { for x in 0..cell {
+                    if x >= 4 && x < cell - 4 && y >= 4 && y < cell - 4 { continue; }
+                    assert_eq!(px(&sheet, row, col, x, y)[3], 0, "row {row} col {col}: paint in the gutter at ({x}, {y})");
+                } }
+            } }
+        }
+
+        /// The body does not move between the frames of a gait (or rest, crouch, the air, a bite): over the body's own area every frame
+        /// lines up with the idle frame to within 1 px at every heading. (The chirp row raises the wings, so it is not compared.)
+        #[test]
+        fn cricket_body_does_not_drift_between_frames() {
+            let sheet = cricket_pixels();
+            let lum = |row: usize, col: usize, x: usize, y: usize| { let c = px(&sheet, row, col, x, y); (c[2] as f32 * 0.3 + c[1] as f32 * 0.59 + c[0] as f32 * 0.11) * c[3] as f32 / 255.0 };
+            for col in 0..8usize {
+                let t = col as f32 * FRAC_PI_2 / 2.0;
+                let c = art_px(col, (100.0, 100.0));
+                // the body's inner ellipse: 26 units across, 66 along
+                let win: Vec<(usize, usize)> = (8..152usize).flat_map(|y| (8..152usize).map(move |x| (x, y))).filter(|&(x, y)| {
+                    let (dx, dy) = (x as f32 - c.0, y as f32 - c.1);
+                    let (u, v) = (dx * t.cos() + dy * t.sin(), -dx * t.sin() + dy * t.cos());
+                    (u / (26.0 * K)).powi(2) + (v / (66.0 * K)).powi(2) <= 1.0
+                }).collect();
+                for row in [1usize, 2, 3, 4, 5, 7] {
+                    let ssd = |dx: i32, dy: i32| win.iter().map(|&(x, y)| {
+                        let (sx, sy) = ((x as i32 - dx) as usize, (y as i32 - dy) as usize);
+                        (lum(0, col, x, y) - lum(row, col, sx, sy)).powi(2)
+                    }).sum::<f32>() / win.len() as f32;
+                    let mut best = (0i32, 0i32, f32::MAX);
+                    for dy in -3..=3 { for dx in -3..=3 { let e = ssd(dx, dy); if e < best.2 { best = (dx, dy, e); } } }
+                    let par = |m: f32, z: f32, p: f32| { let d = m - 2.0 * z + p; if d <= 1e-9 { 0.0 } else { 0.5 * (m - p) / d } };
+                    let sx = if best.0.abs() < 3 { par(ssd(best.0 - 1, best.1), best.2, ssd(best.0 + 1, best.1)) } else { 0.0 };
+                    let sy = if best.1.abs() < 3 { par(ssd(best.0, best.1 - 1), best.2, ssd(best.0, best.1 + 1)) } else { 0.0 };
+                    let (ox, oy) = (best.0 as f32 + sx, best.1 as f32 + sy);
+                    assert!(ox.abs() <= 1.0 && oy.abs() <= 1.0, "row {row} col {col}: the body drifted ({ox:.2}, {oy:.2}) px from the idle frame");
+                }
+            }
+        }
+
+        /// The body's own centre is the pivot the app turns the sprite about (the cell centre): measured on the idle frame, the body's
+        /// ends along its axis are as far from the centre one way as the other, the snout is where the art table says, and the ground
+        /// shadow is the body's length and width, centred on it.
+        #[test]
+        fn cricket_turns_about_its_body_centre() {
+            let sheet = cricket_pixels();
+            // heading 0, down the centre column: only the body is there (legs and feelers are off to the sides)
+            let ys: Vec<usize> = (0..160).filter(|&y| px(&sheet, 0, 0, 80, y)[3] > 128).collect();
+            let (top, bottom) = (*ys.first().unwrap() as f32, *ys.last().unwrap() as f32 + 1.0);
+            let centre = (top + bottom) / 2.0;
+            assert!((centre - 80.0).abs() <= 1.0, "the body's centre is {centre} px down the cell, not 80");
+            let a = art(Species::Cricket);
+            assert!(((80.0 - top) / K - a.snout).abs() <= 2.0, "snout {} vs the head tip {} art units from the centre", a.snout, (80.0 - top) / K);
+            let u = a.size / UNITS; // logical units per art unit
+            let (hl, hw, shift) = a.shadow;
+            assert!(shift.abs() <= 0.5, "the shadow is shifted {shift} from the pivot, the body is not");
+            assert!((1.0..=1.1).contains(&(hl / (75.0 * u))), "shadow half length {hl} vs the body's {}", 75.0 * u);
+            assert!((1.0..=1.25).contains(&(hw / (36.0 * u))), "shadow half width {hw} vs the body's {}", 36.0 * u);
+        }
+
+        /// The legs and feelers are part of the body in every frame: one connected piece of paint per cell (nothing floats free).
+        #[test]
+        fn cricket_has_no_loose_pieces() {
+            let sheet = cricket_pixels();
+            let cell = CELL as usize;
+            for row in 0..art(Species::Cricket).rows as usize { for col in 0..8 {
+                let mut seen = vec![false; cell * cell];
+                let mut pieces = Vec::new();
+                for sy in 0..cell { for sx in 0..cell {
+                    if seen[sy * cell + sx] || px(&sheet, row, col, sx, sy)[3] <= 20 { continue; }
+                    let (mut n, mut stack) = (0, vec![(sx, sy)]);
+                    seen[sy * cell + sx] = true;
+                    while let Some((x, y)) = stack.pop() {
+                        n += 1;
+                        for (dx, dy) in [(-1i32, -1i32), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+                            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                            if nx < 0 || ny < 0 || nx >= cell as i32 || ny >= cell as i32 { continue; }
+                            let (nx, ny) = (nx as usize, ny as usize);
+                            if !seen[ny * cell + nx] && px(&sheet, row, col, nx, ny)[3] > 20 { seen[ny * cell + nx] = true; stack.push((nx, ny)); }
+                        }
+                    }
+                    pieces.push(n);
+                } }
+                assert_eq!(pieces.len(), 1, "row {row} col {col}: loose pieces of paint {pieces:?}");
+            } }
+        }
+
+        /// The live overlays land on the painted sprite in every pose and heading: both eye sockets (the pupils, lids and spiral eyes are
+        /// drawn there) are on the cream ring of the painted eye, the mouth point is on the head, and in the nibble poses the bite point is
+        /// on the edge of the leaf in the jaws.
+        #[test]
+        fn cricket_overlay_anchors_fall_on_the_painted_parts() {
+            let sheet = cricket_pixels();
+            let a = art(Species::Cricket);
+            let ring = |c: [u8; 4]| c[3] == 255 && c[2] >= 225 && c[1] >= 225 && c[0] >= 175; // #f1f6cc: the cream eye ring, nothing else is that light
+            for row in 0..a.rows as usize { for col in 0..8usize {
+                for &e in a.eyes {
+                    // the socket is only about 7 px across: its middle (the pupil's own range is 2.6 units) is the ring colour
+                    for (fx, fy) in [(0.0f32, 0.0f32), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
+                        let (x, y) = art_px(col, (e.0 + fx * 8.6 * a.eye_s, e.1 + fy * 9.4 * a.eye_s));
+                        let c = px(&sheet, row, col, x.round() as usize, y.round() as usize);
+                        assert!(ring(c), "row {row} col {col}: socket point ({fx}, {fy}) of eye {e:?} is not eye ring: {c:?}");
+                    }
+                }
+                // the mouth: the surprised mouth is drawn at 0.93 of the snout; that and a point a little behind it are head
+                for f in [0.93f32, 0.8] {
+                    let (x, y) = art_px(col, (100.0, 100.0 - a.snout * f));
+                    assert!(px(&sheet, row, col, x.round() as usize, y.round() as usize)[3] >= 240, "row {row} col {col}: the mouth at {f} of the snout is off the head");
+                }
+                if row == 5 || row == 7 {
+                    let (x, y) = art_px(col, (100.0 + BITE.1, 100.0 - BITE.0));
+                    let (x, y) = (x.round() as i32, y.round() as i32);
+                    let alphas: Vec<u8> = (-3..=3).flat_map(|dy| (-3..=3).map(move |dx| (dx, dy))).map(|(dx, dy)| px(&sheet, row, col, (x + dx) as usize, (y + dy) as usize)[3]).collect();
+                    assert!(alphas.iter().any(|&v| v == 255) && alphas.iter().any(|&v| v < 40), "row {row} col {col}: the bite point is not on the leaf's edge");
+                }
+            } }
+            // the cricket stands where its mandibles reach the leaf it is after
+            let reach = BITE.0 * a.size / UNITS;
+            let g = Species::Cricket.food_gap();
+            assert!(((g * g + 20.0 * 20.0).sqrt() - reach).abs() < 1.5, "gap {g} puts the leaf {} away, the bite is {reach} away", (g * g + 400.0).sqrt());
+        }
+    }
+
 }
 
 #[cfg(test)]

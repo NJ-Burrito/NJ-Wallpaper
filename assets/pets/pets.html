@@ -52,7 +52,7 @@
 // The penguin: front, side, back = columns, one pose per row.
 const LAYOUT = {
   frog:    { rows: ["idle", "crouch", "launch", "air", "land", "mouth"] },
-  cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp"] },
+  cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp", "nibble2"] },
   lizard:  { rows: ["idle", "walkA", "walkB", "walkC", "walkD", "bite"] },
   penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"], stand: true },
   // the frog's two rump cheeks: their own sheet, drawn over the frog's body and made to jiggle by the app (see CHEEK_AT in draw.rs)
@@ -153,39 +153,47 @@ function frogcheeks(row) {
 
 // ---- CRICKET: six legs; tripod gait (3 legs swing while 3 stand), hind-leg jump, wings that rise to chirp ------------------------
 const CRICKET = { base: "#a2cc4a", glow: "#f3f7a8", shade: "#33511a", line: "#22330d", ring: "#f1f6cc", leg: "#84ad3a", wing: "#d6ea8c" };
-// left-side leg points: attach, knee, foot. The right side is mirrored.
-const CLEG = {
-  f: { fwd: [[80, 66], [60, 52], [44, 40]], back: [[80, 66], [62, 68], [48, 86]], tuck: [[80, 66], [64, 56], [54, 46]], rest: [[80, 66], [62, 60], [48, 56]] },
-  m: { fwd: [[78, 90], [56, 86], [42, 74]], back: [[78, 90], [56, 98], [44, 118]], rest: [[78, 90], [54, 92], [42, 100]] },
-  h: { rest: [[78, 122], [38, 96], [28, 168]], fwd: [[78, 122], [40, 110], [30, 150]], back: [[78, 122], [44, 126], [38, 180]],
-       crouch: [[78, 124], [28, 82], [32, 160]], air: [[80, 132], [54, 166], [42, 214]] },
+// Legs are rigid: a leg has one hip point and two fixed segment lengths, and a pose only turns them (angles in degrees: 180 = straight
+// out to the left, 270 = forward, 90 = back), so no leg stretches between frames. Left side; the right side is mirrored.
+// The poses are chosen so that on one side the front, middle and hind legs never cross or pile up in any state of the gait.
+const CHIP = { f: [80, 66], m: [78, 90], h: [78, 122] };
+const CLEN = { f: [19, 17], m: [23, 18], h: [42, 62] };
+const CANG = {
+  f: { rest: [198, 200], tuck: [212, 228], fwd: [218, 225], back: [191, 148] },
+  m: { rest: [183, 165], fwd: [174, 207], back: [175, 133] },
+  h: { rest: [196, 97], fwd: [182, 100], back: [172, 92], crouch: [198, 102], air: [139, 93] },
 };
 function cricket(row) {
   const pal = CRICKET;
   // [left front, left mid, left hind, right front, right mid, right hind]
   const st = {
-    idle: ["rest", "rest", "rest", "rest", "rest", "rest"], nibble: ["tuck", "rest", "rest", "tuck", "rest", "rest"], chirp: ["rest", "rest", "rest", "rest", "rest", "rest"],
+    idle: ["rest", "rest", "rest", "rest", "rest", "rest"], nibble: ["tuck", "rest", "rest", "tuck", "rest", "rest"], nibble2: ["tuck", "rest", "rest", "tuck", "rest", "rest"],
+    chirp: ["rest", "rest", "rest", "rest", "rest", "rest"],
     tripA: ["fwd", "back", "fwd", "back", "fwd", "back"], tripB: ["back", "fwd", "back", "fwd", "back", "fwd"],
     crouch: ["rest", "rest", "crouch", "rest", "rest", "crouch"], air: ["tuck", "back", "air", "tuck", "back", "air"],
   }[row];
   const leg = (kind, which, right) => {
-    const pts = CLEG[kind][which] || CLEG[kind].rest;
+    const [a1, a2] = CANG[kind][which], [l1, l2] = CLEN[kind], h = CHIP[kind], rad = d => d * Math.PI / 180;
+    const knee = [h[0] + l1 * Math.cos(rad(a1)), h[1] + l1 * Math.sin(rad(a1))];
+    const pts = [h, knee, [knee[0] + l2 * Math.cos(rad(a2)), knee[1] + l2 * Math.sin(rad(a2))]];
     const q = right ? pts.map(mirX) : pts;
     return tube(`M${P2(q[0])} L${P2(q[1])} L${P2(q[2])}`, kind === "h" ? 8 : 5.8, pal.leg, pal.line);
   };
   const legs = ["f", "m", "h"].map((k, i) => leg(k, st[i], false)).join("") + ["f", "m", "h"].map((k, i) => leg(k, st[3 + i], true)).join("");
   // feelers: they twitch a little frame to frame, and sweep forward when it nibbles
-  const sway = { idle: 0, tripA: 5, tripB: -5, crouch: -3, air: 6, nibble: 10, chirp: 0 }[row];
+  const sway = { idle: 0, tripA: 5, tripB: -5, crouch: -3, air: 6, nibble: 10, nibble2: 8, chirp: 0 }[row];
   const feeler = right => { const d = right ? mirOnly : x => x;
-    return d(ln(`M92 38 C${84 + sway} 18 ${66 + sway * 1.5} 8 ${50 + sway * 2} 12`, pal.line, 1.9) + `<circle cx="${50 + sway * 2}" cy="12" r="3" fill="${pal.line}"/>`); };
+    return d(ln(`M92 38 C${84 + sway} 18 ${66 + sway * 1.5} 8 ${50 + sway * 2} 12`, pal.line, 2.4) + `<circle cx="${50 + sway * 2}" cy="12" r="3.2" fill="${pal.line}"/>`); };
   const wings = row === "chirp"
     ? [-1, 1].map(s => `<g transform="rotate(${s * 26} 100 96)">` + `<path d="${oval(100, 112, 22, 52)}" fill="#eef7c4" opacity=".72"/>` + ln(oval(100, 112, 22, 52), pal.line, 1.6, 0.75) + ln("M100 66 L100 164", pal.line, 1.2, 0.6) + ln("M90 84 q-6 30 0 62 M110 84 q6 30 0 62", pal.line, 1, 0.55) + "</g>").join("")
     : `<path d="${oval(100, 130, 25, 46)}" fill="${pal.wing}" opacity=".85"/>` + ln(oval(100, 130, 25, 46), pal.line, 1.6, 0.7) + ln("M100 86 L100 176", pal.line, 1.8) +
       ln("M88 100 q-7 34 2 64", pal.line, 1.2, 0.7) + ln("M112 100 q7 34 -2 64", pal.line, 1.2, 0.7);
-  // mandibles and a bitten leaf when it nibbles
-  const nib = row === "nibble"
-    ? ln("M93 31 q-4 -7 2 -10 M107 31 q4 -7 -2 -10", pal.line, 2.6) + shape("M90 14 C94 4 106 4 110 14 C106 22 94 22 90 14 Z", "#6fc25a", pal.line, 2) + ln("M100 6 L100 20", pal.line, 1.2, 0.6) : "";
-  return critter({ pal,
+  // nibbling: the mandibles hold a leaf in front of the head and take a bite out of it (the bite is the app's crumb origin, BITE in draw.rs);
+  // two frames, jaws open with the leaf pushed out, jaws shut with the leaf drawn back, so the leaf never blinks away between them
+  const open = row === "nibble", nib = open || row === "nibble2"
+    ? `<g transform="translate(0 ${open ? 0 : 3}) translate(100 30) scale(1.5) translate(-100 -30)">` + shape("M100 -2 C108 0 111 5 109 8 Q104 8 106 12 Q102 12 103 16 C103 21 102 25 100 30 C88 20 88 6 100 -2 Z", "#6fc25a", pal.line, 1.5) + ln("M100 2 L100 26", pal.line, 0.9, 0.6) + "</g>" +
+      (open ? ln("M92 34 q-8 -6 -2 -15 M108 34 q8 -6 2 -15", pal.line, 2.8) : ln("M93 34 q-1 -9 7 -13 M107 34 q1 -9 -7 -13", pal.line, 2.8)) : "";
+  return critter({ pal, dy: -5, // the body's centre (y 105) sits on the cell's centre: the app turns the sprite about it
     body: "M100 30 C84 30 74 42 76 56 C78 66 72 72 70 84 C64 110 68 152 84 172 C92 180 108 180 116 172 C132 152 136 110 130 84 C128 72 122 66 124 56 C126 42 116 30 100 30 Z",
     behind: feeler(false) + feeler(true) + legs,
     inside: (row === "chirp" ? "" : wings) + ln("M74 76 q26 10 52 0", pal.line, 1.6, 0.8),
