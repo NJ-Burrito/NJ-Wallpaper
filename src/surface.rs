@@ -54,12 +54,16 @@ impl Surface {
 
     pub fn backbuffer(&self) -> Result<ID3D11Texture2D> { unsafe { self.swap.GetBuffer(0) } }
 
-    pub fn clear(&self, gfx: &Gfx) -> Result<()> {
+    pub fn clear(&self, gfx: &Gfx) -> Result<()> { self.clear_rgb(gfx, [0; 3]) }
+
+    /// Fill the backbuffer with one colour (the letterbox colour).
+    pub fn clear_rgb(&self, gfx: &Gfx, rgb: [u8; 3]) -> Result<()> {
         unsafe {
             let bb = self.backbuffer()?;
             let mut rtv = None;
             gfx.device.CreateRenderTargetView(&bb, None, Some(&mut rtv))?;
-            gfx.ctx.ClearRenderTargetView(&rtv.unwrap(), &[0.0, 0.0, 0.0, 1.0]);
+            let c = |v: u8| v as f32 / 255.0;
+            gfx.ctx.ClearRenderTargetView(&rtv.unwrap(), &[c(rgb[0]), c(rgb[1]), c(rgb[2]), 1.0]);
         }
         Ok(())
     }

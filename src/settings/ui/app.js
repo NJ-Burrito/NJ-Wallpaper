@@ -52,6 +52,8 @@ function renderSections() {
 }
 
 // ---- library: folders, sort, search, selection, right-click menu ----
+const FITS = ["Fill", "Fit", "Stretch", "Center", "Tile", "Span"];
+const ANCHORS = ["TopLeft", "Top", "TopRight", "Left", "Center", "Right", "BottomLeft", "Bottom", "BottomRight"];
 const SORTS = ["Name", "Added", "Modified", "Size", "Type", "Random"];
 let gridSig = "";
 function currentFile() { const s = screen(); return s && S.cfg.screens[s.id] && S.cfg.screens[s.id].file; }
@@ -104,7 +106,13 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   const p = e.target.dataset.path; io.unobserve(e.target);
   if (!S.thumbs[p] && !S.asked.has(p)) { S.asked.add(p); send({ cmd: "thumb", path: p }); }
 }), { root: null, rootMargin: "200px" });
-function applyFile(f) { const s = screen(); if (s) setCfg(["screens", s.id, "file"], f.path); }
+// a screen in Span mode shares one picture with the other Span screens
+function useOn(id, path) {
+  const fitOf = x => (S.cfg.screens[x] || {}).fit;
+  if (fitOf(id) === "Span") S.screens.filter(x => fitOf(x.id) === "Span").forEach(x => setCfg(["screens", x.id, "file"], path));
+  else setCfg(["screens", id, "file"], path);
+}
+function applyFile(f) { const s = screen(); if (s) useOn(s.id, f.path); }
 // plain click uses the wallpaper; ctrl toggles, shift selects a range; a click while something is selected clears the selection
 function clickItem(e, f, list) {
   const i = list.indexOf(f);
@@ -133,7 +141,7 @@ function showMenu(items, x, y) {
 }
 function itemMenu(f, targets, x, y) {
   const one = targets.length === 1, items = [];
-  if (one) S.screens.forEach(s => items.push({ label: L("m_use", { screen: screenName(s) }), run: () => { hideMenu(); setCfg(["screens", s.id, "file"], f.path); } }));
+  if (one) S.screens.forEach(s => items.push({ label: L("m_use", { screen: screenName(s) }), run: () => { hideMenu(); useOn(s.id, f.path); } }));
   if (one) items.push({ label: L("m_rename"), run: () => { hideMenu(); renameFile(f); } });
   items.push({ label: L("m_move"), run: () => moveMenu(targets, x, y) });
   if (one) items.push({ label: L("m_reveal"), run: () => { hideMenu(); send({ cmd: "reveal", path: f.path }); } });
@@ -186,9 +194,22 @@ function renderControls() {
   const s = screen(), cfg = S.cfg, f = currentFile();
   $("#nowon").textContent = L("now_on", { screen: s ? screenName(s) : "" }) + " · " + (cfg.paused ? L("paused") : f ? f.split(/[\\/]/).pop() : L("now_none"));
   $("#b-pause").textContent = L(cfg.paused ? "resume" : "pause");
-  const fit = $("#fit"), cur = s && cfg.screens[s.id] ? cfg.screens[s.id].fit || "Fill" : "Fill";
-  fit.replaceChildren(...["Fill", "Fit", "Stretch", "Center"].map(v => h("option", { value: v }, L("fit_" + v))));
+  const fit = $("#fit"), sc = (s && cfg.screens[s.id]) || {}, cur = sc.fit || "Fill";
+  fit.replaceChildren(...FITS.map(v => h("option", { value: v }, L("fit_" + v))));
   fit.value = cur;
+  // the options that mean something for this mode
+  $("#f-anchor").hidden = cur === "Stretch" || cur === "Span";
+  $("#f-zoom").hidden = cur !== "Fill";
+  $("#f-bg").hidden = cur !== "Fit" && cur !== "Center";
+  $("#spannote").hidden = cur !== "Span";
+  const anc = sc.anchor || "Center";
+  $("#anchor").replaceChildren(...ANCHORS.map(v => h("button", { type: "button", title: L("anc_" + v), "aria-label": L("anc_" + v), "aria-pressed": String(v === anc), onclick: () => s && setCfg(["screens", s.id, "anchor"], v) })));
+  const z = sc.zoom || 100;
+  if (document.activeElement !== $("#zoom")) $("#zoom").value = z;
+  $("#zoomv").textContent = z + "%";
+  $("#bgc").value = /^#[0-9a-f]{6}$/i.test(sc.bg || "") ? sc.bg : "#000000";
+  $("#blur").checked = !!sc.blur;
+  $("#bgc").disabled = !!sc.blur;
   const q = $("#quality");
   q.replaceChildren(...["Low", "Balanced", "High"].map(v => h("button", { type: "button", "aria-pressed": String(cfg.quality === v), onclick: () => setCfg(["quality"], v) }, L("q_" + v))));
   $$("input[data-k]").forEach(i => { i.checked = !!getK(cfg, i.dataset.k); });
@@ -316,7 +337,15 @@ $("#b-pause").onclick = () => setCfg(["paused"], !S.cfg.paused);
 $("#libq").oninput = e => { S.q = e.target.value; renderGrid(); };
 $("#sortkey").onchange = e => setCfg(["lib_sort", "key"], e.target.value);
 $("#sortdir").onclick = () => { const so = S.cfg.lib_sort; if (so.key === "Random") setCfg(["lib_sort", "key"], "Random"); else setCfg(["lib_sort", "desc"], !so.desc); };
-$("#fit").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "fit"], e.target.value); };
+$("#fit").onchange = e => {
+  const s = screen(), v = e.target.value; if (!s) return;
+  if (v === "Span") { const f = currentFile(); S.screens.forEach(x => { setCfg(["screens", x.id, "fit"], "Span"); if (f) setCfg(["screens", x.id, "file"], f); }); }
+  else setCfg(["screens", s.id, "fit"], v);
+};
+$("#zoom").oninput = e => { $("#zoomv").textContent = e.target.value + "%"; };
+$("#zoom").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "zoom"], Number(e.target.value)); };
+$("#bgc").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "bg"], e.target.value); };
+$("#blur").onchange = e => { const s = screen(); if (s) setCfg(["screens", s.id, "blur"], e.target.checked); };
 $$("input[data-k]").forEach(i => i.addEventListener("change", () => setCfg(i.dataset.k.split("."), i.checked)));
 $("#whform").onsubmit = e => { e.preventDefault(); S.wh.q = $("#whq").value.trim(); S.wh.page = 1; loadWh(); };
 $("#whprev").onclick = () => { S.wh.page = Math.max(1, S.wh.page - 1); loadWh(); $("#main").scrollTop = 0; };

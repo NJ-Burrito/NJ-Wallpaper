@@ -41,7 +41,7 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     LRESULT(0)
 }
 
-struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: config::Fit, paused: bool, reason: Option<pause::Reason>,
+struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: Option<String>, fit: media::fit::FitOpts, paused: bool, reason: Option<pause::Reason>,
     /// The still under the frog (primary screen, frog on, not a video).
     cache: Option<ID3D11Texture2D> }
 
@@ -90,7 +90,9 @@ impl App {
             let surface = match Surface::new(&self.gfx, self.parent, rect, self.cfg.quality.scale()) {
                 Ok(s) => s, Err(e) => { log(&format!("surface {}: {e}", mon.id)); continue; }
             };
-            let content = sc.file.as_ref().and_then(|f| match media::open(&self.gfx, &surface, f, sc.fit) {
+            let span = media::fit::span_for(mon.rect, (origin.x, origin.y), monitors::virtual_size(), self.cfg.quality.scale());
+            let fit = media::fit::FitOpts::from_cfg(&sc, self.cfg.quality.scale(), Some(span));
+            let content = sc.file.as_ref().and_then(|f| match media::open(&self.gfx, &surface, f, &fit) {
                 Ok(c) => Some(c),
                 Err(e) => { log(&format!("can't play {}: {e}", f.display())); None }
             });
@@ -101,7 +103,7 @@ impl App {
             } else { None };
             if !video { let _ = surface.present(0); }
             let file = sc.file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
-            self.screens.push(Screen { mon, surface, content, file, fit: sc.fit, paused: false, reason: None, cache });
+            self.screens.push(Screen { mon, surface, content, file, fit, paused: false, reason: None, cache });
         }
         // the frog lives in App, so its state survives a rebuild
         if !self.cfg.pet.enabled { self.pet = None; }
@@ -167,7 +169,7 @@ impl App {
         for s in &mut self.screens {
             if s.paused { continue; }
             if let Some(Content::Video(v)) = &mut s.content {
-                if v.tick(&self.gfx, &s.surface, s.fit) {
+                if v.tick(&self.gfx, &s.surface, &s.fit) {
                     if let (true, Some(host), Ok(bb)) = (s.mon.primary, &self.pet, s.surface.backbuffer()) { host.draw(&bb, &view(s, scale), self.ar); }
                     let _ = s.surface.present(0);
                 }

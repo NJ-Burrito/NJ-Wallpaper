@@ -10,8 +10,23 @@ impl Quality {
     pub fn scale(&self) -> f32 { match self { Quality::Low => 2.0 / 3.0, _ => 1.0 } }
 }
 
+/// How a picture or video meets the screen. Old files only hold the first four; they load unchanged.
+/// Fill = cover and crop, Fit = contain with a letterbox, Stretch = ignore the aspect, Center = actual size,
+/// Tile = repeat at actual size, Span = one picture across all screens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Fit { #[default] Fill, Fit, Stretch, Center }
+pub enum Fit { #[default] Fill, Fit, Stretch, Center, Tile, Span }
+
+/// Where the picture sits when it does not fill the screen exactly (the 9-point anchor).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Anchor { TopLeft, Top, TopRight, Left, #[default] Center, Right, BottomLeft, Bottom, BottomRight }
+
+impl Anchor {
+    /// (horizontal, vertical) position as 0.0 = start, 0.5 = middle, 1.0 = end.
+    pub fn xy(self) -> (f64, f64) {
+        let i = self as usize;
+        ((i % 3) as f64 / 2.0, (i / 3) as f64 / 2.0)
+    }
+}
 
 /// How the library grid is ordered (kept between runs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -35,9 +50,15 @@ impl Lang {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+/// One screen: its wallpaper and how it is fitted. `zoom` is a percent (100..300, Fill only); `bg` is the
+/// letterbox colour `#rrggbb` and `blur` swaps it for a blurred copy of the picture (Fit and Center).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ScreenCfg { pub file: Option<PathBuf>, pub fit: Fit }
+pub struct ScreenCfg { pub file: Option<PathBuf>, pub fit: Fit, pub anchor: Anchor, pub zoom: u32, pub bg: String, pub blur: bool }
+
+impl Default for ScreenCfg {
+    fn default() -> Self { ScreenCfg { file: None, fit: Fit::default(), anchor: Anchor::default(), zoom: 100, bg: "#000000".into(), blur: false } }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -183,7 +204,7 @@ mod tests {
         let mut c = Config::default();
         c.quality = Quality::High;
         c.lang = Lang::Ar;
-        c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Fit });
+        c.screens.insert(r"\\.\DISPLAY1".into(), ScreenCfg { file: Some("C:\\w\\rain.mp4".into()), fit: Fit::Tile, anchor: Anchor::TopLeft, zoom: 140, bg: "#112233".into(), blur: true });
         save_at(&p, &c).unwrap();
         assert_eq!(load_or_keep_at(&p, None), c);
     }
@@ -193,8 +214,18 @@ mod tests {
         let c: Config = toml::from_str("quality = 'High'\n[screens.A]\nfit = 'Fit'\n").unwrap();
         assert_eq!(c.lib_sort, LibSort { key: SortKey::Name, desc: false });
         assert_eq!(c.screens["A"].fit, Fit::Fit);
+        assert_eq!((c.screens["A"].anchor, c.screens["A"].zoom, c.screens["A"].bg.as_str(), c.screens["A"].blur), (Anchor::Center, 100, "#000000", false));
         let c: Config = toml::from_str("[lib_sort]\nkey = 'Size'\ndesc = true\n").unwrap();
         assert_eq!(c.lib_sort, LibSort { key: SortKey::Size, desc: true });
+    }
+
+    #[test]
+    fn anchor_points() {
+        assert_eq!(Anchor::TopLeft.xy(), (0.0, 0.0));
+        assert_eq!(Anchor::Center.xy(), (0.5, 0.5));
+        assert_eq!(Anchor::Right.xy(), (1.0, 0.5));
+        assert_eq!(Anchor::BottomRight.xy(), (1.0, 1.0));
+        assert_eq!(Anchor::Top.xy(), (0.5, 0.0));
     }
 
     #[test]

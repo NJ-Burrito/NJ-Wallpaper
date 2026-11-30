@@ -142,5 +142,21 @@
   "lib_err_busy": {"en": "The file is in use. Try again in a moment.", "ar": "الملف قيد الاستخدام. حاول بعد قليل."},
   "lib_err_not_empty": {"en": "The folder is not empty.", "ar": "المجلد ليس فارغًا."},
   "lib_err_move": {"en": "Nothing could be moved.", "ar": "تعذّر نقل أي ملف."},
-  "lib_err_remove": {"en": "Nothing could be removed.", "ar": "تعذّرت إزالة أي ملف."}
+  "lib_err_remove": {"en": "Nothing could be removed.", "ar": "تعذّرت إزالة أي ملف."},
+  "fit_Tile": {"en": "Tile", "ar": "تكرار"},
+  "fit_Span": {"en": "Span all screens", "ar": "امتداد على كل الشاشات"},
+  "fit_anchor": {"en": "Position", "ar": "الموضع"},
+  "fit_zoom": {"en": "Zoom", "ar": "التكبير"},
+  "fit_bg": {"en": "Background", "ar": "لون الخلفية"},
+  "fit_blur": {"en": "Blurred copy instead", "ar": "نسخة ضبابية بدلًا منه"},
+  "fit_span_note": {"en": "One picture across all your screens: it applies to every screen.", "ar": "صورة واحدة تمتد على كل شاشاتك، وتنطبق على كل الشاشات."},
+  "anc_TopLeft": {"en": "Top left", "ar": "أعلى اليسار"},
+  "anc_Top": {"en": "Top", "ar": "أعلى"},
+  "anc_TopRight": {"en": "Top right", "ar": "أعلى اليمين"},
+  "anc_Left": {"en": "Left", "ar": "اليسار"},
+  "anc_Center": {"en": "Center", "ar": "الوسط"},
+  "anc_Right": {"en": "Right", "ar": "اليمين"},
+  "anc_BottomLeft": {"en": "Bottom left", "ar": "أسفل اليسار"},
+  "anc_Bottom": {"en": "Bottom", "ar": "أسفل"},
+  "anc_BottomRight": {"en": "Bottom right", "ar": "أسفل اليمين"}
 }
