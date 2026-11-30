@@ -2,81 +2,70 @@
 
 NJ-Wallpaper: a very light Rust live wallpaper for Windows, built for Nader's laptop
 (i5-1334U, Iris Xe, 1920×1200 @125 %, Windows 26H2).
-- One self-installing `NJ-Wallpaper.exe`, a tray icon, the NJ family look, Arabic and English.
-- On screen: only the wallpaper layer behind the icons, plus a desktop pet (pretend-only).
-- Wallpapers are **never generated**: they come from online sources or Nader's own files (Nader 2026-11-29).
-- Pets by season: frog = spring, cricket = summer, lizard = autumn, penguin = winter; `pet.kind = Auto` follows the month.
+- One self-installing `NJ-Wallpaper.exe`, a tray icon, Arabic and English.
+- On screen: the wallpaper layer behind the icons, plus a desktop pet (pretend-only).
+- Wallpapers are **never generated**: online sources or Nader's own files.
+- Pets by season: frog = spring, cricket = summer, lizard = autumn, penguin = winter.
+- Public on GitHub for updates only (Nader 2026-11-30): repo `NJ-Burrito/NJ-Wallpaper`, releases carry
+  `NJ-Wallpaper.exe`; the app checks `releases/latest`. **Website: later**, not started.
 
-Specs, in order: `docs/superpowers/specs/2026-11-29-nj-wallpaper-design.md`, `…-frog-pet-design.md`
-(read its "Artwork" section first), `…-settings-ux-brief.md`, `docs/research/2026-11-29-wallpaper-sources.md`,
-`measurements/2026-11-29-phase1.md`.
+Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Horizon), `docs/research/2026-11-29-wallpaper-sources.md`.
 
 ## current state
 
-- **Repo:** branch `main`, no remote. 42 tests pass, release build clean. Anti-sabotage: PASS with accepted
-  items (two iterator `.skip`, and the deletion of two superseded preview pages).
-- ✅ **Settings window** (`src/settings/`, WebView2 via `wry`): screen tabs, library grid, Add files, Change
-  folder, Fit, Quality, Pause, auto-pause, autostart, language, pet section. Online tab: Wallhaven (SFW,
-  verified with a real download), NASA APOD, Wallpaper Engine (read-only list of his subscribed video
-  wallpapers, played in place), link cards for animated sites. Screenshots: `measurements/ui/`.
-- ✅ **Pets are painted sprites now.** One art source, `assets/pets/pets.html`; `tools/make-sprites.ps1` renders
-  `assets/pets/{frog,cricket,lizard,penguin}.png`; `src/pet/draw.rs` draws them. Frog, cricket and lizard are
-  seen from above (8 headings × rest / moving / eyes closed); the penguin stands upright (front / side / back)
-  and wiggles as it walks. Movement physics unchanged (`src/pet/brain.rs`).
-- **Nader's art decisions (2026-11-29):** painted look approved ("i love it"); less grain and cleaner; camera
-  from above; frog rump cheeks barely hinted; penguin stands and wiggles. He has **not yet seen** the last
-  version (cheeks toned down, standing penguin) nor any pet moving on the real desktop.
-- **Not verified:** everything live on the desktop (pets, settings window, wallpaper switching); the NASA tab
-  with real images (NASA's API returned a placeholder); the folder dialog; real drag-and-drop; the Quit button;
-  Wallpaper Engine against a real Steam install (**Steam was not found on this machine**; only a fake folder
-  was tested).
-- **Exe copies:** `Desktop\NJ-Wallpaper.exe` is the current build (2.4 MB). The installed copy in
-  `%LOCALAPPDATA%\NJ-Wallpaper` is still the old frog build.
-- **Preview for Nader:** `Desktop\NJ-Wallpaper-pet-styles.html` = a copy of `assets/pets/pets.html`.
-- **Running:** one `NJ-Wallpaper.exe` (installed copy, PID 43648 at 21:00), not started by any session here.
-  Leave it alone.
-- Not registered with nj-rank: not client work.
+- **v0.2.0 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.0
+  (exe 4,606,464 B, SHA-256 A9EF6FA7…0458140). Same file at `Desktop\NJ-Wallpaper.exe`.
+- `main` pushed to `origin`. 115 tests pass, 7 ignored (network/live). Anti-sabotage: PASS, 2 accepted
+  (`online.rs` `.skip(1)` over feed preamble; README prose line).
+- Done in the 18-item session of 2026-11-30 (crew of 6 Sonnet agents in worktrees, merged by hand):
+  per-species pet diets/lines, new pet poses and gaits, 12 licensed SFX (`assets/pets/sfx/CREDITS.md`),
+  pet settings, pick-up/drag; library remove (Recycle Bin), folders, sort, search, context menu; fit
+  modes Fill/Fit/Stretch/Center/Tile/Span + anchor/zoom/bg/blur; NASA fixed (public feed), Wikimedia,
+  NASA Image Library, Cleveland CC0; video sound + volume/mute + fade; playback rules (other audio,
+  focus, maximised, full-screen, battery, saver, lock/remote) Keep/Mute/Pause/Stop; tray right-click
+  menu; update check; new logo/icon (`assets/logo.svg`, `app.ico`); settings redesign; footer fix
+  (webview resized with the window).
+- Dev runs now use their own mutex and window class (`install::host_class`), so they never meet the
+  installed copy.
+- **Nader's installed copy stopped** during the session (PID 25976, not by this session's own commands;
+  probably an agent's dev settings window "Quit" before the dev class split). The installed exe is still
+  the old 0.1.0 build.
 
 ## files in flight
 
-None mid-edit.
+None.
 
 ## changed
 
-This session: `src/config.rs`, `src/main.rs`, `src/app.rs`, `src/tray.rs`, `src/pet/{brain,draw,host}.rs`,
-`src/pet_checks.rs`, `src/settings/**` (new, incl. `we.rs`), `Cargo.toml`, `assets/pets/**` (new),
-`tools/make-sprites.ps1` (new), `README.md`, the pet spec, `measurements/ui/*.png`.
+This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settings/library.rs`,
+`pet/sound.rs`, `update.rs`, `settings/fixtures/`), `assets/` (logo, app.ico, pet sheets, sfx),
+`docs/design/`, `tools/make-logo.py`, `tools/make-design-shots.ps1`, README, LICENSE (MIT), Cargo 0.2.0.
 
 ## failed attempts
 
-- **Pet art:** (1) flat ellipse stacks: 2/10. (2) Glossy kawaii vector, big eyes, thick outlines: 2/10.
-  (3) Painted but heavy speckle grain: "less grain, cleaner". What worked: painted, lumpy, tiny eyes, firm ink
-  line, soft form shadow and rim light, bright clean colour. Do not go back to clean geometric vector shapes.
-- Seen from above, the penguin read as a hat with a target on it; Nader asked for it standing.
-- Never copy a specific existing character or wallpaper; mimic the idea only.
-- A bash heredoc holding Python with quotes breaks quoting: write the script or the file with the Write tool,
-  then run or copy it. The Write tool also refuses a file changed on disk since it was read: write a new file
-  and copy it over.
-- windows 0.58: `CreatePathGeometry` returns `ID2D1PathGeometry1`; `ID2D1DeviceContext::DrawBitmap` takes 6
-  arguments with `D2D1_INTERPOLATION_MODE`.
-- Running a build from outside the install folder self-installs and stops the running copy: always set
-  `NJW_DEV=1` and `NJW_CONFIG=<scratch file>` for dev runs (`NJW_STEAM=<folder>` fakes a Steam library).
-- Headless Edge needs `--default-background-color=00000000` for transparent sprite sheets.
-- Earlier notes still valid: `FindWindowW(string, IntPtr.Zero)` from PowerShell; D3D11 WARP + VIDEO_SUPPORT
-  fails; Media Engine needs a DXGI manager; per-monitor DPI awareness or the swapchain is blurry.
+- A shared `CARGO_TARGET_DIR` across worktrees runs the wrong worktree's `build.rs` and reuses
+  fingerprints: give each worktree its own target dir.
+- `pet_checks::render_preview` used to need `<repo>\target\` to exist (now writes to `measurements/ui/`).
+- Bash heredoc with Python and backslashes breaks: write the script with the Write tool, then run it.
+- APOD keyed API now returns a placeholder for every date; use `science.nasa.gov/feed/apod-basic/`.
+- Art Institute of Chicago image server refuses non-browser clients (403); Unsplash/Pexels terms forbid
+  wallpaper apps.
+- Earlier notes still valid: `NJW_DEV=1` + `NJW_CONFIG=<scratch>` for every dev run; headless Edge needs
+  `--default-background-color=00000000`; D3D11 WARP + VIDEO_SUPPORT fails.
 
 ## next step
 
-1. **Nader installs and watches it live:** double-click `Desktop\NJ-Wallpaper.exe` (it replaces the running
-   copy), then: tray → «Desktop pet» → pick each animal and watch it walk; click it; double-click empty desktop
-   for a fly; tray → Settings → pick a wallpaper, Add files, Wallhaven "Use", Wallpaper Engine tab.
-   His notes on the art go into `assets/pets/pets.html`, then `powershell tools\make-sprites.ps1`, then rebuild.
-2. **Known rough edges to fix after he has seen it:** the round ground shadow under the long lizard and
-   cricket; pupils no longer follow the cursor; no night cap; the eyes-closed row is only used for sleep and
-   blinks; pet lines still frog-flavoured for the other animals ("Cosy pond…", "not a fly").
-3. **RAM budget** (still open): the pet cost +24 MB against a +10 MB budget before the sprites; not measured
-   since. `tools/bench-frog.ps1` needs Nader's own instance closed. Then bisect (still copy, icon thread,
-   Painter + sprite sheet), fix, update `measurements/2026-11-29-phase1.md`.
-4. Wallpaper Engine: Steam is not on this machine. Ask Nader where his Wallpaper Engine lives (other PC, or a
-   portable Steam folder) and test the scan against the real thing. Re-check the NASA tab when its API serves
-   real items. Proofread the Arabic strings of the settings window and the new pet bubbles (`nj-proofread`).
+1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
+   eye and ear: each pet walking, eating, picked up and dropped, its sounds; a video wallpaper's sound and
+   the rules (play music → mute, maximise a window → pause); tray right-click menu; settings pages;
+   Tray → Check for updates should say up to date.
+2. Not verified live and worth a look: video Tile/blur cost and whether the Media Engine accepts the
+   helper texture (falls back after 3 s and logs it), multi-monitor Span, real battery/lock rules, the
+   Explorer selection rectangle while dragging a pet, Thmanyah Sans inside WebView2.
+3. Proofread every new Arabic string (`nj-proofread`): `src/settings/ui/i18n.json`, pet lines in
+   `src/pet/brain.rs`, tray strings.
+4. RAM: pet layer +25 MB working set (frog) against the +10 MB budget; release host idle measured at
+   70 MB WS / 63 MB private in a 20 s dev run. Decide whether to trim the sprite sheets.
+5. Website (GitHub Pages like NJ-Sort): later, when Nader says go. For the next release: bump
+   `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
+   (the tag must equal the exe's version or every check re-offers it).
