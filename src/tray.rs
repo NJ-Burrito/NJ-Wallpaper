@@ -65,7 +65,7 @@ pub fn remove(hwnd: HWND) {
 
 /// What a menu entry does. The wallpaper process turns each into a config change or an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cmd { Pause, Mute, Volume(u8), Next(usize), Pet, Kind(PetKind), Rule(Rule), Quality(Quality), Settings, Update, Quit }
+pub enum Cmd { Pause, Mute, Volume(u8), Next(usize), Pet, Tools, Normal, Kind(PetKind), Rule(Rule), Quality(Quality), Settings, Update, Quit }
 
 /// The menu as plain data (labels already in the app language), so it can be tested without a window.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,6 +95,7 @@ pub fn model(cfg: &Config, ar: bool, screens: &[usize]) -> Vec<Item> {
     }
     let mut pet = vec![item(Cmd::Pet, "pet_on", cfg.pet.enabled), Item::Sep];
     pet.extend(KINDS.iter().map(|&k| item(Cmd::Kind(k), &format!("pet_{k:?}"), cfg.pet.kind == k)));
+    pet.extend([Item::Sep, item(Cmd::Tools, "pet_tools", cfg.pet.tools), item(Cmd::Normal, "pet_normal", false)]);
     m.push(Item::Sub(tr("pet_title", ar), pet));
     m.push(Item::Sub(tr("tray_rules", ar), Rule::ALL.iter().map(|&r| item(Cmd::Rule(r), rule_key(r), cfg.auto_pause.get(r) != crate::config::Act::Keep)).collect()));
     m.push(Item::Sub(tr("quality", ar), [Quality::Low, Quality::Balanced, Quality::High].iter().map(|&q| item(Cmd::Quality(q), &format!("q_{q:?}"), cfg.quality == q)).collect()));
@@ -110,6 +111,9 @@ pub fn apply(cfg: &mut Config, cmd: Cmd) -> bool {
         // picking a level is asking to hear it
         Cmd::Volume(v) => { cfg.audio.volume = v; cfg.audio.muted = false; }
         Cmd::Pet => cfg.pet.enabled = !cfg.pet.enabled,
+        Cmd::Tools => cfg.pet.tools = !cfg.pet.tools,
+        // back to normal: the tools go off, which clears every doodle and costume (the wallpaper process does it on seeing the change)
+        Cmd::Normal => cfg.pet.tools = false,
         Cmd::Kind(k) => cfg.pet.kind = k,
         Cmd::Rule(r) => cfg.auto_pause.toggle(r),
         Cmd::Quality(q) => cfg.quality = q,
@@ -188,7 +192,7 @@ mod tests {
         let mut c = Config::default();
         let m = model(&c, false, &[1]);
         let all = cmds(&m);
-        for want in [Cmd::Pause, Cmd::Mute, Cmd::Volume(50), Cmd::Next(0), Cmd::Pet, Cmd::Kind(PetKind::Penguin), Cmd::Rule(Rule::Audio),
+        for want in [Cmd::Pause, Cmd::Mute, Cmd::Volume(50), Cmd::Next(0), Cmd::Pet, Cmd::Tools, Cmd::Normal, Cmd::Kind(PetKind::Penguin), Cmd::Rule(Rule::Audio),
                      Cmd::Rule(Rule::Locked), Cmd::Quality(Quality::High), Cmd::Settings, Cmd::Update, Cmd::Quit] {
             assert!(all.iter().any(|(x, _)| *x == want), "{want:?} missing");
         }
@@ -244,6 +248,9 @@ mod tests {
         assert!(apply(&mut c, Cmd::Rule(Rule::Battery)) && c.auto_pause.battery == crate::config::Act::Keep);
         assert!(apply(&mut c, Cmd::Kind(PetKind::Lizard)) && c.pet.kind == PetKind::Lizard);
         assert!(apply(&mut c, Cmd::Pet) && !c.pet.enabled);
+        assert!(c.pet.tools && apply(&mut c, Cmd::Tools) && !c.pet.tools && apply(&mut c, Cmd::Tools) && c.pet.tools);
+        assert!(apply(&mut c, Cmd::Normal) && !c.pet.tools, "back to normal switches the tools off");
+        assert!(apply(&mut c, Cmd::Normal) && !c.pet.tools, "and stays off when pressed again");
         let before = c.clone();
         assert!(!apply(&mut c, Cmd::Quit) && !apply(&mut c, Cmd::Update) && !apply(&mut c, Cmd::Next(0)) && !apply(&mut c, Cmd::Settings));
         assert_eq!(c, before);

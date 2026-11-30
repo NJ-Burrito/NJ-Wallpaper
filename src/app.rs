@@ -3,6 +3,7 @@ use crate::config::{self, Act, Config};
 use crate::media::{self, Content};
 use crate::monitors::{self, Monitor};
 use crate::pet::host::{Host, View};
+use crate::layer::Layer;
 use crate::surface::Surface;
 use crate::{desktop, gfx::Gfx, pause, tray, update};
 use std::cell::RefCell;
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::RemoteDesktop::*;
@@ -52,7 +54,14 @@ struct Screen { mon: Monitor, surface: Surface, content: Option<Content>, file: 
 
 fn view(s: &Screen, scale: f32) -> View {
     let dpi = unsafe { GetDpiForWindow(s.surface.hwnd) }.max(96) as f32 / 96.0;
-    View { mon: s.mon.rect, scale, size: s.surface.size, k: dpi * scale }
+    View { mon: s.mon.rect, scale, size: s.surface.size, k: dpi * scale, over: false }
+}
+
+/// The pets on the overlay: it covers the monitor 1:1, so there is no quality scale.
+fn overlay_view(s: &Screen) -> View {
+    let dpi = unsafe { GetDpiForWindow(s.surface.hwnd) }.max(96) as f32 / 96.0;
+    let r = s.mon.rect;
+    View { mon: r, scale: 1.0, size: (r.right - r.left, r.bottom - r.top), k: dpi, over: true }
 }
 
 struct App {
@@ -67,6 +76,10 @@ struct App {
     /// The version a silent check found, until the user acts on its balloon.
     update_tag: String,
     pet: Option<Host>,
+    /// The pets' layer above the icons (None: they walk behind the icons on the wallpaper, as before).
+    layer: Option<Layer>,
+    /// Whether `pet` was made for the overlay (its coordinates are then the monitor's, not the quality-scaled backbuffer's).
+    pet_over: bool,
     next_pet: Instant,
     /// Writes the pets' mood and hunger for the settings window.
     pet_state: crate::pet_state::Publisher,
@@ -85,15 +98,19 @@ pub fn log(msg: &str) {
 
 fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m| m.modified()).ok() }
 
+thread_local!(static FRAMES: RefCell<(Option<Instant>, Vec<f32>)> = RefCell::new((None, Vec::new())));
+
+/// A tick that drew nothing (the pet stood still or was calm) ends the run of consecutive frames the statistics are about.
+fn frame_stats_break() { FRAMES.with(|t| t.borrow_mut().0 = None); }
+
 /// Dev measurement (`NJW_FRAMESTATS=1`): logs the spread of the moving pet's frame intervals every 300 frames.
 fn frame_stats() {
-    use std::cell::RefCell;
-    thread_local!(static T: RefCell<(Option<Instant>, Vec<f32>)> = RefCell::new((None, Vec::new())));
     if std::env::var_os("NJW_FRAMESTATS").is_none() { return; }
-    T.with(|t| {
+    FRAMES.with(|t| {
         let (last, v) = &mut *t.borrow_mut();
         let now = Instant::now();
-        if let Some(l) = last.replace(now) { v.push((now - l).as_secs_f32() * 1000.0); }
+        // a gap over 120 ms is the pet standing still (nothing was presented), not a late frame
+        if let Some(l) = last.replace(now) { let ms = (now - l).as_secs_f32() * 1000.0; if ms < 120.0 { v.push(ms); } }
         if v.len() >= 300 {
             v.sort_by(f32::total_cmp);
             let q = |p: f32| v[((v.len() - 1) as f32 * p) as usize];
@@ -102,6 +119,31 @@ fn frame_stats() {
         }
     });
 }
+
+/// Dev measurement (`NJW_FRAMESTATS=1`): the overlay's updates and pixels sent, every 10 seconds.
+fn overlay_stats(l: &Layer) {
+    use std::cell::RefCell;
+    thread_local!(static T: RefCell<(Option<Instant>, u64, u64, u64, f32)> = RefCell::new((None, 0, 0, 0, 0.0)));
+    if std::env::var_os("NJW_FRAMESTATS").is_none() { return; }
+    T.with(|t| {
+        let (at, f0, p0, u0, m0) = &mut *t.borrow_mut();
+        let now = Instant::now();
+        let start = *at.get_or_insert(now);
+        if now.duration_since(start).as_secs() >= 10 {
+            // a new layer (the old one was dropped in a rebuild) starts its counters from zero again
+            if l.frames < *f0 { (*f0, *p0, *u0, *m0) = (0, 0, 0, 0.0); }
+            let n = (l.frames - *f0).max(1) as f32;
+            log(&format!("overlay parts (ms per update, since the start): paint {:.2}, read back {:.2}, send {:.2}", l.ms_parts[0] / l.frames.max(1) as f32, l.ms_parts[1] / l.frames.max(1) as f32, l.ms_parts[2] / l.frames.max(1) as f32));
+            log(&format!("overlay: {} updates ({} whole), {} Kpx sent in {:.0} s; paint+send {:.1} ms avg, {:.1} ms worst", l.frames - *f0, l.fulls - *u0, (l.sent_px - *p0) / 1000,
+                now.duration_since(start).as_secs_f32(), (l.ms_total - *m0) / n, l.ms_max));
+            (*at, *f0, *p0, *u0, *m0) = (Some(now), l.frames, l.sent_px, l.fulls, l.ms_total);
+        }
+    });
+}
+
+/// "Back to normal" is the tools being switched off (the tray item, the settings button or the switch): the wallpaper process then
+/// clears every stroke and costume at once.
+fn tools_switched_off(old: &Config, new: &Config) -> bool { old.pet.tools && !new.pet.tools }
 
 /// Same files and fits on every screen (a screen's sound settings are not a visual change).
 fn same_looks(a: &Config, b: &Config) -> bool {
@@ -129,12 +171,25 @@ mod looks_tests {
 
 /// Changes that need surfaces rebuilt (anything except pause, rules, sound, language, autostart).
 fn needs_rebuild(a: &Config, b: &Config) -> bool {
-    a.quality != b.quality || !same_looks(a, b) || a.pet.enabled != b.pet.enabled
+    a.quality != b.quality || !same_looks(a, b) || a.pet.enabled != b.pet.enabled || a.pet.over_icons != b.pet.over_icons
 }
 
 impl App {
+    /// The pets' layer: made when the pet and "walk over icons" are on and the shell has an icon window; else the old way (behind the icons).
+    fn make_layer(&mut self) {
+        self.layer = None; // a window of ours that outlives its owner would be left behind
+        if !(self.cfg.pet.enabled && self.cfg.pet.over_icons) { return; }
+        let Some(mon) = monitors::list().into_iter().find(|m| m.primary) else { return };
+        match desktop::icons_owner().and_then(|o| Layer::new(&self.gfx, o, mon.rect)) {
+            Ok(l) => self.layer = Some(l),
+            Err(e) => log(&format!("pets: no layer over the icons, they walk behind them: {e}")),
+        }
+    }
+
     fn rebuild(&mut self) {
         self.screens.clear();
+        self.make_layer();
+        let over = self.layer.is_some();
         self.parent = match desktop::wallpaper_parent() { Ok(p) => p, Err(e) => { log(&format!("no desktop parent: {e}")); return; } };
         let origin = monitors::virtual_origin();
         for (mon, sc) in monitors::assign(&monitors::list(), &self.cfg) {
@@ -150,7 +205,7 @@ impl App {
             });
             let video = matches!(content, Some(Content::Video(_)));
             if content.is_none() { let _ = surface.clear(&self.gfx); }
-            let cache = if self.cfg.pet.enabled && mon.primary && !video {
+            let cache = if self.cfg.pet.enabled && mon.primary && !video && !over {
                 surface.snapshot(&self.gfx).map_err(|e| log(&format!("frog: no still copy: {e}"))).ok()
             } else { None };
             if !video { let _ = surface.present(0); }
@@ -158,13 +213,23 @@ impl App {
             self.screens.push(Screen { mon, surface, content, file, fit, paused: false, act: Act::Keep, reason: None, cache });
         }
         // the frog lives in App, so its state survives a rebuild
-        if !self.cfg.pet.enabled { self.pet = None; }
-        else if self.pet.is_none() {
+        if !self.cfg.pet.enabled || self.pet_over != over { self.pet = None; }
+        self.pet_over = over;
+        if self.cfg.pet.enabled && self.pet.is_none() {
             if let Some(i) = self.pet_screen() {
-                match Host::new(&self.gfx, self.screens[i].surface.size) { Ok(h) => self.pet = Some(h), Err(e) => log(&format!("frog: {e}")) }
+                let r = self.screens[i].mon.rect;
+                let size = if over { (r.right - r.left, r.bottom - r.top) } else { self.screens[i].surface.size };
+                match Host::new(&self.gfx, size, crate::pet_state::read_homes()) { Ok(h) => self.pet = Some(h), Err(e) => log(&format!("frog: {e}")) }
             }
         }
-        log(&format!("rebuilt: {} screen(s), quality {:?}, warp={}", self.screens.len(), self.cfg.quality, self.gfx.is_warp()));
+        log(&format!("rebuilt: {} screen(s), quality {:?}, warp={}, pets on the overlay={}", self.screens.len(), self.cfg.quality, self.gfx.is_warp(), over));
+    }
+
+    /// Paint the overlay once, whole (no pet tick runs while the wallpaper is paused, but "back to normal" must still show at once).
+    fn repaint_overlay(&mut self) {
+        let (Some(i), Some(host), Some(layer)) = (self.screens.iter().position(|s| s.mon.primary), &mut self.pet, &mut self.layer) else { return };
+        let v = overlay_view(&self.screens[i]);
+        if let Err(e) = host.render(layer, &self.gfx, v.k, self.ar, true) { log(&format!("pets: overlay paint: {e}")); }
     }
 
     fn tip(&self) -> String {
@@ -175,9 +240,12 @@ impl App {
     fn apply_config(&mut self, new: Config) {
         let rebuild = needs_rebuild(&self.cfg, &new);
         if new.start_with_windows != self.cfg.start_with_windows { set_autostart(new.start_with_windows); }
+        let back_to_normal = tools_switched_off(&self.cfg, &new);
         self.cfg = new;
         self.ar = self.cfg.lang.is_arabic();
         if rebuild { self.rebuild(); }
+        // "back to normal" (the tools switched off): every doodle and costume goes now, even while the wallpaper is paused
+        if back_to_normal { if let Some(h) = &mut self.pet { h.normal(); } self.repaint_overlay(); }
         self.probe_pause();
         tray::update(self.hwnd, &self.tip());
     }
@@ -207,8 +275,11 @@ impl App {
                 s.paused = p;
                 if let (true, Some(host)) = (s.mon.primary, &mut self.pet) {
                     host.set_awake(!p);
-                    // a still stays on screen while paused: leave the frog curled up asleep on it
-                    if let (true, Some(c)) = (p, &s.cache) {
+                    if let Some(layer) = &mut self.layer {
+                        // the pets sleep on the overlay while the wallpaper is paused; waking them repaints it whole
+                        if p { host.asleep_poses(); let v = overlay_view(s); let _ = host.render(layer, &self.gfx, v.k, self.ar, true); } else { layer.invalidate(); }
+                    } else if let (true, Some(c)) = (p, &s.cache) {
+                        // a still stays on screen while paused: leave the frog curled up asleep on it
                         let v = view(s, self.cfg.quality.scale());
                         if s.surface.restore(&self.gfx, c).is_ok() {
                             if let Ok(bb) = s.surface.backbuffer() { host.draw_asleep(&bb, &v, self.ar); }
@@ -228,7 +299,8 @@ impl App {
     /// (a 15.6 ms timer gave 31/47 ms frames at 30 fps: the pet juddered and looked doubled).
     fn sync(&self) -> u32 { if self.cfg.quality.fps() >= 60 { 1 } else { 2 } }
 
-    /// The primary screen plays a video: the pet is stepped and drawn on the video's frames (one clock).
+    /// The primary screen plays a video: the pet is stepped on the video's frames (one clock, one wait for the display per loop):
+    /// drawn into the video's frame, or, on the overlay, painted and sent right after the frame is presented.
     fn pet_on_video(&self) -> bool {
         self.pet_screen().is_some_and(|i| !self.screens[i].paused && matches!(self.screens[i].content, Some(Content::Video(_))))
     }
@@ -236,12 +308,13 @@ impl App {
     /// True when at least one frame was presented (and so waited for the display).
     fn draw_frame(&mut self) -> bool {
         let (scale, sync, ar) = (self.cfg.quality.scale(), self.sync(), self.ar);
-        let mut shown = false;
+        let on_overlay = self.layer.is_some();
+        let (mut shown, mut pet_frame) = (false, false);
         for s in &mut self.screens {
             if s.paused { continue; }
             if let Some(Content::Video(v)) = &mut s.content {
                 if v.tick(&self.gfx, &s.surface, &s.fit) {
-                    if let (true, Some(host), Ok(bb)) = (s.mon.primary, &mut self.pet, s.surface.backbuffer()) {
+                    if let (true, false, Some(host), Ok(bb)) = (s.mon.primary, on_overlay, &mut self.pet, s.surface.backbuffer()) {
                         let vw = view(s, scale);
                         host.step(&vw, &self.cfg.pet, ar, pause::desktop_in_front());
                         host.draw(&bb, &vw, ar);
@@ -249,9 +322,12 @@ impl App {
                     // only the first screen waits for the refresh; the others present in the same interval
                     let _ = s.surface.present(if shown { 0 } else { sync });
                     shown = true;
+                    pet_frame |= s.mon.primary;
                 }
             }
         }
+        // the pets on the overlay ride the same clock: no wait of their own (the present above was the wait)
+        if pet_frame && on_overlay && self.pet.is_some() { self.pet_tick_overlay(false); }
         shown
     }
 
@@ -264,12 +340,13 @@ impl App {
     /// On a still: step the pet, repaint the still and the pet. A moving pet presents on the display's
     /// refresh (Duration::ZERO: the present itself waits); a calm one repaints at 10 fps to save power.
     fn pet_tick(&mut self) -> Duration {
+        if self.layer.is_some() { return self.pet_tick_overlay(true); }
         let sync = self.sync();
         let (Some(i), Some(host)) = (self.pet_screen(), &mut self.pet) else { return Duration::from_secs(1) };
         let s = &self.screens[i];
         let v = view(s, self.cfg.quality.scale());
         let calm = host.step(&v, &self.cfg.pet, self.ar, pause::desktop_in_front());
-        self.pet_state.publish(&host.stats(), Instant::now());
+        self.pet_state.publish(&host.stats(), host.homes(), Instant::now());
         if let Some(c) = &s.cache {
             if s.surface.restore(&self.gfx, c).is_ok() {
                 if let Ok(bb) = s.surface.backbuffer() { host.draw(&bb, &v, self.ar); }
@@ -277,6 +354,26 @@ impl App {
             }
         }
         Duration::from_millis(100)
+    }
+
+    /// The pets on the overlay: step, then paint and send only what changed. A moving pet is paced by the display (one wait for the
+    /// next composition per refresh, as the wallpaper's own present does; `wait` is false when a video's present already waited);
+    /// a still one costs nothing but a 10 Hz look at the cursor.
+    fn pet_tick_overlay(&mut self, wait: bool) -> Duration {
+        let sync = self.sync();
+        let (Some(i), Some(host), Some(layer)) = (self.pet_screen(), &mut self.pet, &mut self.layer) else { return Duration::from_secs(1) };
+        let v = overlay_view(&self.screens[i]);
+        let calm = host.step(&v, &self.cfg.pet, self.ar, pause::desktop_in_front());
+        self.pet_state.publish(&host.stats(), host.homes(), Instant::now());
+        overlay_stats(layer);
+        // the layer takes the click only while the cursor is on a pet, so the icon under the pet does not also get it
+        layer.ov.set_capture(host.hover && !self.cfg.pet.click_through);
+        match host.render(layer, &self.gfx, v.k, self.ar, false) {
+            Ok(true) if !calm => { frame_stats(); if wait { for _ in 0..sync { unsafe { let _ = DwmFlush(); } } } return Duration::ZERO; }
+            Ok(_) => frame_stats_break(),
+            Err(e) => log(&format!("pets: overlay paint: {e}")),
+        }
+        if calm { Duration::from_millis(100) } else { Duration::from_millis(8) }
     }
 
     fn on_tray_menu(&mut self) {
@@ -372,7 +469,7 @@ pub fn run() -> Result<()> {
 
         let cfg = config::load_or_keep(None);
         if !cfg.library.exists() { let _ = std::fs::create_dir_all(&cfg.library); }
-        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, probe: pause::Probe::new(), update_tag: String::new(), pet: None, next_pet: Instant::now(), pet_state: crate::pet_state::Publisher::new() };
+        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, probe: pause::Probe::new(), update_tag: String::new(), pet: None, layer: None, pet_over: false, next_pet: Instant::now(), pet_state: crate::pet_state::Publisher::new() };
         app.rebuild();
         app.probe_pause();
         tray::add(hwnd, &app.tip());
@@ -413,7 +510,8 @@ pub fn run() -> Result<()> {
             if now >= next_probe { next_probe = now + Duration::from_secs(1); app.probe_pause(); }
             if now >= next_attach {
                 next_attach = now + Duration::from_secs(2);
-                if desktop::needs_reattach(app.parent) { log("desktop parent gone: re-attaching"); app.rebuild(); }
+                if desktop::needs_reattach(app.parent) || app.layer.as_ref().is_some_and(|l| desktop::needs_reattach(l.ov.owner)) { log("desktop parent gone: re-attaching"); app.rebuild(); }
+                else if let Some(l) = &app.layer { l.ov.restack(); } // an app window never ends up under the pets
             }
             if app.animating() && now >= next_frame {
                 // a presented frame already waited for the display; without one (no new video frame yet)
@@ -426,6 +524,8 @@ pub fn run() -> Result<()> {
             }
         }
         tray::remove(hwnd);
+        app.pet = None;
+        app.layer = None; // the overlay window goes with the process, not after it
         app.screens.clear();
         desktop::restore();
         log("quit");
@@ -450,6 +550,14 @@ mod tests {
         assert!(!needs_rebuild(&a, &c));
         c.pet.enabled = false;
         assert!(needs_rebuild(&a, &c), "the still copy under the frog is made in rebuild");
+        // the layer above the icons is made in rebuild; the tools and the mischief level are read live (nothing to rebuild)
+        let mut d = a.clone();
+        d.pet.over_icons = false;
+        assert!(needs_rebuild(&a, &d), "walking over the icons needs the layer made or dropped");
+        d = a.clone();
+        d.pet.tools = false; d.pet.mischief = 100;
+        assert!(!needs_rebuild(&a, &d));
+        assert!(tools_switched_off(&a, &d) && !tools_switched_off(&d, &a) && !tools_switched_off(&a, &a), "only switching the tools off is back to normal");
     }
 
     #[test]

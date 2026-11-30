@@ -47,7 +47,16 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## files in flight
 
-None.
+**Branch `crew/pets3` (worktree `Desktop\NJW-wt\pets3`, from v0.2.2): pets round 3, not merged, not pushed.**
+Brief: `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`.
+- Overlay: `src/overlay.rs` (click-through layered popup owned by the icon host, stacking rule as pure functions, live z-order and click-through test),
+  `src/layer.rs` (paints with the pet painter, sends dirty rects), `src/app.rs` (`make_layer`, `pet_tick_overlay`, pacing with `DwmFlush`; fallback = behind the icons).
+- Pets: `src/pet/verbs.rs` (a verb per animal per file kind), `src/pet/tools.rs` (strokes, costumes, nest spot, "back to normal"), `src/pet/brain/play.rs`
+  (the new jobs and their simulations), `src/pet/draw/props.rs` (nests, toys, net, marker, costumes, wipe), `src/pet/host.rs` (events to tools, scene).
+- Gates: `src/pet_checks.rs` (`pet_module_has_no_writes` covers the new pet files; `overlay_files_have_no_writes` has its own list because `RegisterClassW`
+  and `CopySubresourceRegion` contain the bare text `Reg`; `render_round_three_sheets` writes `measurements/ui/pets3-sheet.png`).
+- Live checks: `cargo test live_overlay -- --ignored --nocapture` (z-order, click-through, capture, teardown), `cargo test live_layer_cost -- --ignored --nocapture [--release]`.
+- Found on the way: `UpdateLayeredWindowIndirect` with a dirty rect but no position/size is silently ignored (the layer froze); always pass both.
 
 ## changed
 

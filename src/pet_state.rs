@@ -26,10 +26,28 @@ fn animal_name(s: Species) -> &'static str {
     match s { Species::Frog => "Frog", Species::Penguin => "Penguin", Species::Lizard => "Lizard", Species::Cricket => "Cricket" }
 }
 
-/// The status as JSON text: one entry per pet, hunger as a fraction (1.0 = hungry enough to hunt), rounded to 1 %.
-pub fn render(stats: &[(Species, Feel, f32)], unix: u64) -> String {
+/// Where each animal's nest is, as a fraction of the screen (its home on the overlay): kept here, never as a desktop file.
+pub type Homes = [(Species, (f32, f32))];
+
+/// The status as JSON text: one entry per pet, hunger as a fraction (1.0 = hungry enough to hunt), rounded to 1 %, and the nests.
+pub fn render(stats: &[(Species, Feel, f32)], homes: &Homes, unix: u64) -> String {
     let pets: Vec<Value> = stats.iter().map(|&(s, f, h)| json!({"animal": animal_name(s), "feel": feel_name(f), "hunger": (h.clamp(0.0, 1.5) as f64 * 100.0).round() / 100.0})).collect();
-    json!({"ts": unix, "pets": pets}).to_string()
+    let nests: serde_json::Map<String, Value> = homes.iter().map(|&(s, (x, y))| (animal_name(s).to_string(), json!([(x as f64 * 1000.0).round() / 1000.0, (y as f64 * 1000.0).round() / 1000.0]))).collect();
+    json!({"ts": unix, "pets": pets, "nests": nests}).to_string()
+}
+
+/// The nests an earlier run stored (an old file without them gives none; a bad number is skipped).
+pub fn read_homes() -> Vec<(Species, (f32, f32))> {
+    let v: Option<Value> = std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok());
+    v.map(|v| homes_of(&v)).unwrap_or_default()
+}
+
+pub fn homes_of(v: &Value) -> Vec<(Species, (f32, f32))> {
+    [Species::Frog, Species::Penguin, Species::Lizard, Species::Cricket].into_iter().filter_map(|s| {
+        let a = v["nests"][animal_name(s)].as_array()?;
+        let (x, y) = (a.first()?.as_f64()?, a.get(1)?.as_f64()?);
+        ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((s, (x as f32, y as f32)))
+    }).collect()
 }
 
 fn unix() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
@@ -40,14 +58,14 @@ impl Publisher {
     pub fn new() -> Publisher { Publisher::to(path()) }
     pub fn to(file: PathBuf) -> Publisher { Publisher { last: String::new(), at: None, file } }
     /// True when this call wrote the file.
-    pub fn publish(&mut self, stats: &[(Species, Feel, f32)], now: Instant) -> bool {
-        let body = render(stats, 0);
+    pub fn publish(&mut self, stats: &[(Species, Feel, f32)], homes: &Homes, now: Instant) -> bool {
+        let body = render(stats, homes, 0);
         let due = self.at.map_or(true, |t| now.duration_since(t) >= KEEPALIVE);
         if body == self.last && !due { return false; }
         self.last = body;
         self.at = Some(now);
         if let Some(d) = self.file.parent() { let _ = std::fs::create_dir_all(d); }
-        std::fs::write(&self.file, render(stats, unix())).is_ok()
+        std::fs::write(&self.file, render(stats, homes, unix())).is_ok()
     }
 }
 
@@ -74,7 +92,7 @@ mod tests {
 
     #[test]
     fn status_round_trips_and_goes_stale() {
-        let s = render(&[(Species::Frog, Feel::Happy, 0.4567), (Species::Frog, Feel::Angry, 2.5)], 1000);
+        let s = render(&[(Species::Frog, Feel::Happy, 0.4567), (Species::Frog, Feel::Angry, 2.5)], &[], 1000);
         let v: Value = serde_json::from_str(&s).unwrap();
         assert_eq!(v["pets"][0]["animal"], "Frog");
         assert_eq!(v["pets"][0]["feel"], "Happy");
@@ -95,12 +113,26 @@ mod tests {
         let mut p = Publisher::to(file.clone());
         let t0 = Instant::now();
         let a = [(Species::Lizard, Feel::Content, 0.2)];
-        assert!(p.publish(&a, t0), "first write");
-        assert!(!p.publish(&a, t0 + Duration::from_secs(1)), "unchanged, keepalive not due");
-        assert!(p.publish(&[(Species::Lizard, Feel::Annoyed, 0.2)], t0 + Duration::from_secs(2)), "a mood change is written");
-        assert!(p.publish(&[(Species::Lizard, Feel::Annoyed, 0.2)], t0 + Duration::from_secs(11)), "keepalive");
+        assert!(p.publish(&a, &[], t0), "first write");
+        assert!(!p.publish(&a, &[], t0 + Duration::from_secs(1)), "unchanged, keepalive not due");
+        assert!(p.publish(&[(Species::Lizard, Feel::Annoyed, 0.2)], &[], t0 + Duration::from_secs(2)), "a mood change is written");
+        let home = [(Species::Lizard, (0.8f32, 0.6f32))];
+        assert!(p.publish(&[(Species::Lizard, Feel::Annoyed, 0.2)], &home, t0 + Duration::from_secs(3)), "a moved nest is written at once");
+        assert!(p.publish(&[(Species::Lizard, Feel::Annoyed, 0.2)], &home, t0 + Duration::from_secs(12)), "keepalive");
         let back = read_from(&file);
         assert_eq!(back["fresh"], true);
         assert_eq!(back["pets"][0]["feel"], "Annoyed");
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(homes_of(&raw), vec![(Species::Lizard, (0.8, 0.6))], "the nest is stored as screen fractions in the status file");
+    }
+
+    /// The nests survive a restart; an older file without them, or one with nonsense, is still read.
+    #[test]
+    fn nests_read_back_and_old_files_still_load() {
+        let v: Value = serde_json::from_str(&render(&[], &[(Species::Frog, (0.25, 0.75)), (Species::Penguin, (0.9, 0.1))], 5)).unwrap();
+        assert_eq!(homes_of(&v), vec![(Species::Frog, (0.25, 0.75)), (Species::Penguin, (0.9, 0.1))]);
+        assert!(homes_of(&json!({"ts": 5, "pets": []})).is_empty(), "a file from before the nests");
+        assert!(homes_of(&json!({"nests": {"Frog": [3.0, 0.5], "Lizard": "x", "Cricket": [0.5]}})).is_empty(), "off-screen or malformed entries are dropped");
+        assert_eq!(parse(&v, 5)["fresh"], true, "the settings page still reads the pets");
     }
 }

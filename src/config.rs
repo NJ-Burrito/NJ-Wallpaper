@@ -211,12 +211,19 @@ pub struct PetCfg {
     pub count: u8,
     /// Moods and reactions: it gets happy, annoyed, angry or dizzy by how it is treated, and shows hunger.
     pub moods: bool,
+    /// Walks over the desktop icons (on a layer above them) instead of behind them.
+    pub over_icons: bool,
+    /// Tools and mischief: play, hunt, markers and costumes drawn on the overlay. Off = "back to normal" (everything is cleared).
+    pub tools: bool,
+    /// How often the pet reaches for a tool (0-100, 50 = normal).
+    pub mischief: u8,
 }
 
 impl Default for PetCfg {
     fn default() -> Self {
         PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto, sound: true, volume: 35, size: 100, energy: 100,
-            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true }
+            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true,
+            over_icons: true, tools: true, mischief: 50 }
     }
 }
 
@@ -224,6 +231,8 @@ impl PetCfg {
     pub fn scale(&self) -> f32 { self.size.clamp(60, 160) as f32 / 100.0 }
     pub fn energy(&self) -> f32 { self.energy.clamp(50, 150) as f32 / 100.0 }
     pub fn pets(&self) -> usize { self.count.clamp(1, 3) as usize }
+    /// Mischief as a factor (1.0 = normal, 0 = never, 2.0 = twice as often).
+    pub fn mischief(&self) -> f32 { self.mischief.min(100) as f32 / 50.0 }
 }
 
 /// Online sources: the user's own NASA key (empty = the public DEMO_KEY).
@@ -430,6 +439,30 @@ fit = "Fit"
         a.toggle(Rule::Fullscreen);
         assert_eq!((a.audio, a.battery, a.fullscreen), (Act::Keep, Act::Pause, Act::Keep));
         assert!(Act::Keep < Act::Mute && Act::Mute < Act::Pause && Act::Pause < Act::Stop);
+    }
+
+    /// A config from before round 3 has no over_icons, tools or mischief: it loads, the pet keeps what it had and the new settings take
+    /// their defaults (walk over the icons, tools on, normal mischief). A config written now reads back the same.
+    #[test]
+    fn a_config_from_before_round_three_loads() {
+        let p = tmpdir("r3").join("config.toml");
+        std::fs::write(&p, "[pet]
+enabled = true
+kind = \"Lizard\"
+size = 120
+moods = false
+").unwrap();
+        let c = load_or_keep_at(&p, None);
+        assert_eq!((c.pet.kind, c.pet.size, c.pet.moods), (PetKind::Lizard, 120, false), "what it had is kept");
+        assert_eq!((c.pet.over_icons, c.pet.tools, c.pet.mischief), (true, true, 50), "the new settings take their defaults");
+        assert_eq!(c.pet.mischief(), 1.0);
+        assert_eq!(PetCfg { mischief: 0, ..PetCfg::default() }.mischief(), 0.0, "0 = never");
+        assert_eq!(PetCfg { mischief: 250, ..PetCfg::default() }.mischief(), 2.0, "a hand-edited value cannot go past twice normal");
+        let q = tmpdir("r3b").join("config.toml");
+        let mut n = Config::default();
+        n.pet.over_icons = false; n.pet.tools = false; n.pet.mischief = 80;
+        save_at(&q, &n).unwrap();
+        assert_eq!(load_or_keep_at(&q, None).pet, n.pet);
     }
 
     #[test]

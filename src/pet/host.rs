@@ -6,8 +6,9 @@
 //! is never consumed (the desktop still gets it). A press on a pet's own pixels (and not on an icon) is held back
 //! until it is clear what it is: a quick release is a click (the pet jumps), moving or holding is a pick-up
 //! (the pet dangles under the cursor until the button is let go, then falls and lands).
-use super::brain::{Drag, Item, Pet, Pose, Species, World};
-use super::draw::Painter;
+use super::brain::{Drag, Ev, Item, Pet, Pose, Species, World};
+use super::draw::{NestDraw, Painter, Scene};
+use super::tools::{self, Tools};
 use super::icons::{self, DesktopItem};
 use super::sound::Audio;
 use crate::config::{PetCfg, PetKind};
@@ -23,10 +24,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleCli
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, SystemParametersInfoW, SM_SWAPBUTTON, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
 
 #[derive(Default)]
-struct Shared { items: Mutex<(Vec<DesktopItem>, bool)>, awake: AtomicBool, stop: AtomicBool }
+struct Shared { items: Mutex<(Vec<DesktopItem>, bool)>, awake: AtomicBool, stop: AtomicBool,
+    /// The first icon map has arrived (before that the desktop looks empty, and a nest placed then could land on an icon).
+    ready: AtomicBool }
 
 /// Where the pet screen sits: monitor rect (screen px), backbuffer size and pixels per logical unit.
-pub struct View { pub mon: RECT, pub scale: f32, pub size: (i32, i32), pub k: f32 }
+/// `over`: the pets are drawn on the overlay above the icons (then `scale` is 1 and `size` is the monitor's size).
+pub struct View { pub mon: RECT, pub scale: f32, pub size: (i32, i32), pub k: f32, pub over: bool }
 
 /// A press on a pet that is not yet a click or a pick-up.
 struct Press { pet: usize, at: POINT, since: Instant }
@@ -80,6 +84,25 @@ pub struct Host {
     grab: Option<usize>,
     seed: u32,
     pub poses: Vec<Pose>,
+    /// The poses back to front, as the overlay draws them.
+    ordered: Vec<Pose>,
+    /// Marker strokes and costumes on the overlay (cleared by "back to normal").
+    pub tools: Tools,
+    tools_on: bool,
+    /// The icons on this screen as the last frame saw them (strokes and costumes hang on them).
+    items: Vec<Item>,
+    /// Each animal's nest, as a fraction of the screen, and where this animal's is now (overlay pixels).
+    homes: Vec<(Species, (f32, f32))>,
+    home: Option<(f32, f32)>,
+    home_size: (i32, i32),
+    /// The animal the current `home` belongs to (each animal has its own nest).
+    home_for: Species,
+    nest_moving: bool,
+    species: Species,
+    /// The cursor is on a pet's own pixels (the overlay then takes the click so the icon under the pet does not get it).
+    pub hover: bool,
+    /// What the overlay last showed of each pet (see `pose_sig`), to send nothing while nothing moves.
+    shown: Vec<Vec<i64>>,
 }
 
 fn refresh_loop(s: Arc<Shared>) {
@@ -88,7 +111,7 @@ fn refresh_loop(s: Arc<Shared>) {
     while !s.stop.load(Ordering::Relaxed) {
         if s.awake.load(Ordering::Relaxed) {
             match icons::desktop_items() {
-                Ok(v) => { *s.items.lock().unwrap() = (v, icons::bin_full()); logged = false; }
+                Ok(v) => { *s.items.lock().unwrap() = (v, icons::bin_full()); s.ready.store(true, Ordering::Relaxed); logged = false; }
                 // explorer restarting: keep the last map, retry next round
                 Err(e) => if !logged { crate::app::log(&format!("pet: no icon map yet: {e}")); logged = true; },
             }
@@ -106,14 +129,16 @@ fn work_bottom() -> Option<i32> {
 }
 
 impl Host {
-    pub fn new(gfx: &Gfx, size: (i32, i32)) -> Result<Host> {
+    pub fn new(gfx: &Gfx, size: (i32, i32), homes: Vec<(Species, (f32, f32))>) -> Result<Host> {
         let shared = Arc::new(Shared::default());
         shared.awake.store(true, Ordering::Relaxed);
         let s2 = shared.clone();
         let thread = std::thread::Builder::new().name("pet-icons".into()).spawn(move || refresh_loop(s2)).ok();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
-            last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new() })
+            last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
+            ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, home: None, home_size: (0, 0), home_for: Species::Frog, nest_moving: false,
+            species: Species::Frog, hover: false, shown: Vec::new() })
     }
 
     pub fn set_awake(&mut self, on: bool) {
@@ -137,11 +162,13 @@ impl Host {
             let mut b = Pet::new(self.seed.wrapping_add(7919 * (n + 1)), v.size.0 as f32, v.size.1 as f32);
             let at = self.brains[0].pos();
             b.place(at.0 + 150.0 * v.k * n as f32, at.1);
+            b.leave_nest_alone();
             self.brains.push(b);
         }
         self.brains.truncate(want);
         if self.grab.is_some_and(|g| g >= want) || self.press.as_ref().is_some_and(|p| p.pet >= want) { self.grab = None; self.press = None; }
         for b in &mut self.brains { b.species = species; }
+        self.species = species;
         let (scale, kp) = (cfg.scale(), v.k * cfg.scale());
         let body = species.body();
         let dt = now.duration_since(self.last).as_secs_f32();
@@ -182,7 +209,7 @@ impl Host {
                 .max_by(|&a, &b| me.poses[a].y.total_cmp(&me.poses[b].y));
             let on_icon = |(bx, by): (f32, f32)| items.iter().any(|i| bx >= i.l && bx <= i.r && by >= i.t && by <= i.b);
             if let (true, Some(c), Some(b)) = (pressed || tapped, cur, cursor) {
-                let hit = if on_icon(b) { None } else { on_pet(self, b) };
+                let hit = if on_icon(b) && !v.over { None } else { on_pet(self, b) };
                 let quick = self.last_press.is_some_and(|(t, q)| now.duration_since(t).as_millis() <= unsafe { GetDoubleClickTime() } as u128
                     && (q.x - c.x).abs() <= 8 && (q.y - c.y).abs() <= 8);
                 match hit {
@@ -192,6 +219,7 @@ impl Host {
                     None => self.last_press = Some((now, c)),
                 }
             }
+            self.hover = cursor.is_some_and(|b| on_pet(self, b).is_some());
             if let Some(pr) = &self.press {
                 let moved = cur.is_some_and(|c| (c.x - pr.at.x).abs() > DRAG_PX || (c.y - pr.at.y).abs() > DRAG_PX);
                 match press_step(down, released, cur.is_some(), self.grab.is_some(), moved, now.duration_since(pr.since)) {
@@ -212,25 +240,35 @@ impl Host {
                 if released || !down { drag = (Some(g), Drag::Release); self.grab = None; }
                 else if drag.0.is_none() { self.hand = hand_at(cursor, real, self.hand); drag = (Some(g), Drag::Hold(self.hand)); }
             }
-        } else { self.press = None; self.grab = None; }
+        } else { self.press = None; self.grab = None; self.hover = false; }
 
         // ---- the brains ----
         let hour = clock.wHour as u32;
         let floor = cfg.floor.then(|| work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale)).flatten()
             .map(|line| (line - if super::draw::art(species).stand { 2.0 * kp } else { body.r * 0.55 * kp }).min(v.size.1 as f32 - (body.r + 4.0) * kp));
+        let over = v.over;
+        let tools_on = over && cfg.tools;
+        let ready = self.shared.ready.load(Ordering::Relaxed);
+        let home = if over && ready { self.nest_for(v, &items) } else { None };
+        // an icon dropped on the nest (or a stored nest over today's icons): the pet that keeps house moves it at its next rest
+        if let (Some(h), false) = (home, self.nest_moving) { if tools::clearance(&items, h, v.k) < 0.0 { if let Some(b) = self.brains.first_mut() { b.move_house_soon(); } } }
+        let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(v.size.1 as f32);
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,
-            scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods };
+            scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods,
+            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom };
         // a dropped fly goes to the nearest pet
         let nearest = dbl.map(|(x, y)| (0..self.brains.len()).min_by(|&a, &b| {
             let d = |i: usize| { let q = self.brains[i].pos(); (q.0 - x).hypot(q.1 - y) };
             d(a).total_cmp(&d(b)) }).unwrap_or(0));
         let mut calm = true;
         let mut poses = Vec::with_capacity(self.brains.len());
+        let mut events: Vec<Ev> = Vec::new();
         for (i, b) in self.brains.iter_mut().enumerate() {
             let w = World { click_frog: click == Some(i), dbl: if nearest == Some(i) { dbl } else { None },
                 drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, ..base };
             b.step(dt, &w);
+            events.extend(b.drain_events());
             for s in b.drain_sfx() {
                 // a bubble's own call only when the bubble is shown
                 if cfg.sound && (cfg.bubbles || !matches!(s, super::brain::Sfx::Bubble(_))) { self.audio.play(s, species, cfg.volume, now); }
@@ -241,7 +279,94 @@ impl Host {
             poses.push(pose);
         }
         self.poses = poses; // in brain order: `press` and `grab` index into it
-        calm && cursor.is_none() && self.press.is_none() && self.grab.is_none()
+        self.ordered = self.poses.clone();
+        self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
+        self.take_events(events, v, tools_on);
+        // the tools follow the icons, and "back to normal" (the tools switched off) clears them at once
+        if self.tools_on && !tools_on { self.tools.normal(); }
+        if !over { self.tools.normal(); self.tools.wipe = None; }
+        self.tools_on = tools_on;
+        self.tools.reanchor(&items, dt);
+        let animating = self.tools.tick(dt);
+        self.items = items;
+        calm && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nest_moving
+    }
+
+    /// The nest of the animal now on the desktop (overlay pixels): the stored one, or a free spot picked once.
+    fn nest_for(&mut self, v: &View, items: &[Item]) -> Option<(f32, f32)> {
+        if self.home.is_some() && self.home_size == v.size && self.home_for == self.species { return self.home; }
+        let (w, h) = (v.size.0 as f32, v.size.1 as f32);
+        self.home_size = v.size;
+        self.home_for = self.species;
+        let stored = self.homes.iter().find(|e| e.0 == self.species).map(|e| e.1);
+        self.home = Some(match stored {
+            Some(f) => tools::from_frac(f, w, h),
+            None => {
+                // first time: a free spot at the lower right, away from the icons
+                let mut s = self.seed | 1;
+                let mut roll = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s };
+                let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(h);
+                let p = tools::free_spot(items, w, h, v.k, bottom, &[(w * 0.1, h * 0.3)], &mut roll);
+                self.set_home(p, w, h);
+                p
+            }
+        });
+        self.home
+    }
+
+    fn set_home(&mut self, p: (f32, f32), w: f32, h: f32) {
+        let f = tools::to_frac(p, w, h);
+        match self.homes.iter_mut().find(|e| e.0 == self.species) { Some(e) => e.1 = f, None => self.homes.push((self.species, f)) }
+    }
+
+    /// What the pets asked for on the overlay: the pushed nest, its new home, strokes, costumes.
+    fn take_events(&mut self, events: Vec<Ev>, v: &View, tools_on: bool) {
+        for e in events {
+            match e {
+                Ev::Nest(p) => { self.home = Some(p); self.nest_moving = true; }
+                Ev::NestDropped(p) => { self.home = Some(p); self.nest_moving = false; self.set_home(p, v.size.0 as f32, v.size.1 as f32); }
+                Ev::Stroke(s) => if tools_on { dev_log(&format!("pets: a {:?} stroke", s.kind)); self.tools.add_stroke(s); },
+                Ev::Costume(c) => if tools_on { dev_log(&format!("pets: a {:?} costume on {}", c.kind, c.anchor)); self.tools.add_costume(c); },
+            }
+        }
+    }
+
+    /// The nests to keep in the status file (as fractions of the screen).
+    pub fn homes(&self) -> &[(Species, (f32, f32))] { &self.homes }
+
+    /// True when what the overlay shows differs from the last frame sent (a pet moved, a bubble came, a stroke is being drawn ...).
+    /// Marks the frame as sent, so call it once per frame.
+    pub fn changed(&mut self) -> bool {
+        let now: Vec<Vec<i64>> = self.ordered.iter().map(pose_sig).collect();
+        let c = now != self.shown || self.tools.animating() || self.nest_moving;
+        self.shown = now;
+        c
+    }
+
+    /// Paint the overlay frame if anything changed (or `force`); true when an update was sent.
+    pub fn render(&mut self, layer: &mut crate::layer::Layer, gfx: &Gfx, k: f32, ar: bool, force: bool) -> Result<bool> {
+        if force { layer.invalidate(); self.shown.clear(); }
+        let changed = self.changed();
+        // (called even when nothing changed: the layer sends the frame still waiting to be read back, and notices a moved icon)
+        layer.render(gfx, &self.painter, &self.scene(), k, ar, changed || force)
+    }
+
+    /// Everything one overlay frame shows.
+    pub fn scene(&self) -> Scene<'_> {
+        Scene { poses: &self.ordered, nest: self.home.map(|(x, y)| NestDraw { species: self.species, x, y, moving: self.nest_moving }), tools: &self.tools, items: &self.items }
+    }
+
+    /// "Back to normal", at once (the tray and the settings button): every stroke and costume goes, and the pets put their tools down.
+    pub fn normal(&mut self) {
+        dev_log(&format!("pets: back to normal ({} strokes, {} costumes cleared)", self.tools.strokes.len(), self.tools.costumes.len()));
+        self.tools.normal();
+    }
+
+    /// The pets curl up on the overlay (the wallpaper is paused): closed eyes, "z z", no bubble, no tools in hand.
+    pub fn asleep_poses(&mut self) {
+        for p in &mut self.poses { p.look = None; p.zz = true; p.bubble = None; p.eat = None; p.lift = 0.0; p.squash = 0.0; p.anim = super::brain::Anim::Idle; p.gear = None; p.prop = None; p.lure = None; p.cut = None; }
+        self.ordered = self.poses.clone();
+        self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
     }
 
     /// Each pet's animal, feeling and hunger (1.0 = hungry enough to hunt), for the settings page's status (written by `pet_state`).
@@ -263,6 +388,32 @@ impl Host {
     }
 }
 
+/// Dev measurement (`NJW_FRAMESTATS=1`): what the pets ask for goes to the log.
+fn dev_log(s: &str) { if std::env::var_os("NJW_FRAMESTATS").is_some() { crate::app::log(s); } }
+
+/// What makes a pose look different on screen, quantised so that breathing and the clock alone change nothing: positions to half a
+/// pixel, the squash to 0.05 (a breath is 0.02), the running clock only while a mark that moves with it is on screen.
+pub fn pose_sig(p: &Pose) -> Vec<i64> {
+    use super::brain::{Anim, Face};
+    let q = |v: f32, m: f32| (v * m).round() as i64;
+    let marks = !matches!(p.face, Face::Plain | Face::Sated);
+    let anim = match p.anim { Anim::Idle => 0, Anim::Walk => 1, Anim::Crouch => 2, Anim::Launch => 3, Anim::Air => 4, Anim::Land => 5, Anim::Slide => 6, Anim::Held => 7, Anim::Chirp => 8, Anim::Eat(k) => 10 + k as i64 };
+    let moving = matches!(p.anim, Anim::Walk | Anim::Held | Anim::Slide | Anim::Eat(_) | Anim::Chirp);
+    let bub = p.bubble.as_ref().map_or(0, |b| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); b.hash(&mut h); (h.finish() >> 8) as i64 | 1 });
+    let opt = |o: Option<(f32, f32)>| o.map_or([i64::MIN; 2], |(a, b)| [q(a, 2.0), q(b, 2.0)]);
+    let mut v = vec![q(p.x, 2.0), q(p.y, 2.0), q(p.lift, 2.0), q(p.heading, 30.0), q(p.squash, 20.0), anim, p.face as i64, p.feel as i64, p.zz as i64, p.cap as i64, p.dig as i64, bub,
+        q(p.cheeks[0], 10.0), q(p.cheeks[1], 10.0), q(p.scale, 100.0), p.cut.is_some() as i64];
+    v.extend(opt(p.look.map(|l| (l.0 * 8.0, l.1 * 8.0))));
+    v.extend(opt(p.fly));
+    if moving { v.push(q(p.cycle, 10.0)); v.push(q(p.t, 16.0)); }
+    if let Some(e) = p.eat { v.push(q(e.t, 20.0)); v.extend(opt(Some(e.target))); }
+    if marks { v.push(q(p.fx, 30.0)); }
+    if let Some(t) = p.prop { v.extend([q(t.x, 2.0), q(t.y, 2.0), q(t.spin, 10.0)]); }
+    if let Some(l) = p.lure { v.extend([q(l.x, 2.0), q(l.y, 2.0), q(p.fx, 30.0)]); }
+    match p.gear { Some(super::brain::Gear::Marker { tip, .. }) => v.extend([1, q(tip.0, 2.0), q(tip.1, 2.0)]), Some(super::brain::Gear::Net { at, swing }) => v.extend([2, q(at.0, 2.0), q(swing, 30.0)]), None => {} }
+    v
+}
+
 impl Drop for Host {
     fn drop(&mut self) {
         self.audio.stop();
@@ -275,6 +426,21 @@ impl Drop for Host {
 mod tests {
     use super::*;
     use super::super::brain::Shake;
+
+    /// A resting pet that only breathes and blinks-not sends nothing; a real move, a bubble or a new pose does.
+    #[test]
+    fn a_resting_pet_sends_no_updates_until_something_shows() {
+        use super::super::brain::{Anim, Face};
+        let rest = Pose { x: 400.0, y: 300.0, ..Pose::at_rest(Species::Frog) };
+        let breathe = Pose { squash: 0.02, fx: 7.3, t: 9.0, cycle: 4.0, ..rest.clone() };
+        assert_eq!(pose_sig(&rest), pose_sig(&breathe), "a breath and the clock are invisible");
+        assert_ne!(pose_sig(&rest), pose_sig(&Pose { look: None, ..rest.clone() }), "a blink shows");
+        assert_ne!(pose_sig(&rest), pose_sig(&Pose { x: 401.0, ..rest.clone() }), "a pixel's move shows");
+        assert_ne!(pose_sig(&rest), pose_sig(&Pose { bubble: Some("Hi".into()), ..rest.clone() }));
+        assert_ne!(pose_sig(&rest), pose_sig(&Pose { anim: Anim::Crouch, squash: -0.2, ..rest.clone() }));
+        let happy = Pose { face: Face::Happy, ..rest.clone() };
+        assert_ne!(pose_sig(&happy), pose_sig(&Pose { fx: 0.5, ..happy.clone() }), "floating hearts move with the clock");
+    }
 
     /// The hand never falls back to the pet's own place: a dropout of the in-front cursor keeps the real cursor, then the last spot.
     #[test]

@@ -5,6 +5,11 @@ use super::icons::Kind;
 use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
+mod play;
+pub use play::{Ev, Gear, Lure, PropKind, PropPose};
+#[cfg(test)]
+pub use play::{nets, toy_of};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood { Sleepy, Active, Tired, Asleep }
 
@@ -90,7 +95,11 @@ pub struct Item { pub name: String, pub kind: Kind, pub l: f32, pub t: f32, pub 
 impl Item { fn cx(&self) -> f32 { (self.l + self.r) / 2.0 } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Goal { Wander, Bin, Tongue(usize), Visit(usize), Name(usize), Hunt, Fly, Avoid }
+pub enum Goal {
+    Wander, Bin, Tongue(usize), Visit(usize), Name(usize), Hunt, Fly, Avoid,
+    /// Round 3: a verb with a file, the nest (home, moving it, putting it down), the tools.
+    Verb(usize), Home, MoveNest, NestPut, Play, Stalk, Scribble(Option<usize>), Dress(usize),
+}
 
 pub const HUNGRY: f32 = 1.0;
 /// Hunger fills in 20 minutes.
@@ -382,13 +391,18 @@ pub struct World<'a> {
     pub drag: Drag,
     /// Moods and reactions on (the setting).
     pub moods: bool,
+    /// The pets are on the overlay above the icons (file verbs and the nest need it), the tools are on, how often it reaches for one (1.0 = normal).
+    pub over: bool, pub tools: bool, pub mischief: f32,
+    /// Where the nest is (backbuffer px) and the line above the taskbar.
+    pub nest: Option<(f32, f32)>, pub bottom: f32,
 }
 
 impl<'a> World<'a> {
     /// A plain world: noon, nothing on the desktop, every setting at its default.
     pub fn plain(w: f32, h: f32, k: f32, hour: u32, items: &'a [Item]) -> World<'a> {
         World { w, h, k, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false,
-            scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None, moods: true }
+            scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None, moods: true,
+            over: false, tools: false, mischief: 1.0, nest: None, bottom: h }
     }
     fn kp(&self) -> f32 { self.k * self.scale }
     fn mood(&self) -> Mood {
@@ -463,6 +477,8 @@ pub struct Pose {
     /// How it feels, the face that shows it, how hungry it is (1.0 = hungry enough to hunt), the bulge of its two rump
     /// cheeks (-1.3..1.3) and a running clock in seconds (drives the little marks: hearts, steam, stars).
     pub feel: Feel, pub face: Face, pub hunger: f32, pub cheeks: [f32; 2], pub fx: f32,
+    /// Round 3: the toy it plays with, the prey it hunts, what it holds, and the icon rect it hides behind (drawn cut out).
+    pub prop: Option<PropPose>, pub lure: Option<Lure>, pub gear: Option<Gear>, pub cut: Option<[f32; 4]>,
 }
 
 impl Pose {
@@ -470,7 +486,7 @@ impl Pose {
     pub fn at_rest(sp: Species) -> Pose {
         Pose { species: sp, x: 0.0, y: 0.0, lift: 0.0, heading: 0.5, squash: 0.0, anim: Anim::Idle, t: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
             eat: None, bubble: None, zz: false, cap: false, dig: false, fly: None, scale: 1.0,
-            feel: Feel::Content, face: Face::Plain, hunger: 0.0, cheeks: [0.0; 2], fx: 0.0 }
+            feel: Feel::Content, face: Face::Plain, hunger: 0.0, cheeks: [0.0; 2], fx: 0.0, prop: None, lure: None, gear: None, cut: None }
     }
 }
 
@@ -512,6 +528,10 @@ pub struct Pet {
     jig: [(f32, f32); 2], wig: f32,
     /// Sounds due after a delay (a happy call after a meal).
     later: Vec<(f32, Sfx)>,
+    // round 3: toys, prey, marker, verbs, nest
+    fdt: f32, hop_t: f32, tool_cool: f32, nest_due: f32, doze: bool, did_tag: bool,
+    toy: Option<play::Toy>, lure_at: Option<(f32, f32)>, gear: Option<Gear>, cut: Option<[f32; 4]>, ink: Option<(super::tools::StrokeSpec, (f32, f32))>,
+    carrying: bool, carry_off: (f32, f32), nest_now: (f32, f32), nest_to: Option<(f32, f32)>, ev: Vec<Ev>,
 }
 
 impl Pet {
@@ -522,7 +542,9 @@ impl Pet {
             moving: false, frozen: false, slide: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
             sfx: Vec::new(), cur: Anim::Idle,
             v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
-            moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new() }
+            moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new(),
+            fdt: 0.0, hop_t: 0.0, tool_cool: 20.0, nest_due: 120.0 + (seed % 90) as f32, doze: false, did_tag: false, toy: None, lure_at: None, gear: None, cut: None, ink: None,
+            carrying: false, carry_off: (0.0, 0.0), nest_now: (0.0, 0.0), nest_to: None, ev: Vec::new() }
     }
 
     /// Put the pet at a spot (several pets start apart).
@@ -531,6 +553,8 @@ impl Pet {
     pub fn is_held(&self) -> bool { matches!(self.act, Act::Held) }
     /// The sounds asked for since the last call.
     pub fn drain_sfx(&mut self) -> Vec<Sfx> { std::mem::take(&mut self.sfx) }
+    /// What the pet asked for on the overlay since the last call.
+    pub fn drain_events(&mut self) -> Vec<Ev> { std::mem::take(&mut self.ev) }
     /// How it feels now (always Content while moods are off).
     pub fn feel(&self) -> Feel { if self.moods_on { feel_of(self.v, self.dizzy) } else { Feel::Content } }
     /// Hunger as a fraction of "hungry enough to hunt" (may pass 1.0) for the status page.
@@ -551,6 +575,7 @@ impl Pet {
     fn chat(&mut self, s: impl Into<String>, secs: f32, w: &World) { if w.talk != Freq::Rare { self.say(s, secs); } }
 
     fn set(&mut self, a: Act) {
+        self.drop_tools(&a);
         self.act = a; self.t = 0.0; self.burst = -1; self.eat_target = None; self.dig = false;
         self.hop = Hop::Crouch; self.ht = 0.0; self.squash = 0.0; self.slide = false; self.did_sfx = false; self.frozen = false;
     }
@@ -621,6 +646,7 @@ impl Pet {
             Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
             Goal::Avoid => w.cursor.map(|(cx, cy)| { let (dx, dy) = (self.x - cx, self.y - cy); let d = dx.hypot(dy).max(1.0);
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
+            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) => self.spot_extra(g, w),
             Goal::Fly => self.fly.map(|(fx, fy)| {
                 // where the feet stand so the mouth reaches the food: the penguin's beak, bent down in the dip, reaches ~40 px out and ~27 px up
                 let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (self.species.food_gap() * w.kp(), 20.0 * w.k) };
@@ -650,7 +676,8 @@ impl Pet {
     fn begin_to(&mut self, to: (f32, f32), w: &World) { self.go(to, Goal::Wander, w); }
 
     fn arrive(&mut self, g: Goal, w: &World) {
-        let dur = match g { Goal::Wander => 0.0, Goal::Visit(_) => 2.5, Goal::Bin => 6.0, _ => 3.0 };
+        if g == Goal::Home && w.mood_asleep() { return self.set(Act::Sleep); } // home at night: to bed
+        let dur = self.extra_dur(g, w).unwrap_or(match g { Goal::Wander => 0.0, Goal::Visit(_) => 2.5, Goal::Bin => 6.0, _ => 3.0 });
         if g == Goal::Bin { self.bin_was_full = w.bin_full; }
         let a = if dur == 0.0 { Act::Rest(self.rest_for(w)) } else { Act::Do { goal: g, dur } };
         self.set(a);
@@ -665,6 +692,9 @@ impl Pet {
         let dt = dt.clamp(0.0, 0.25);
         let kp = w.kp();
         let m = w.mood();
+        self.fdt = dt;
+        self.tool_cool = (self.tool_cool - dt).max(0.0);
+        self.nest_due -= dt;
         self.t += dt;
         self.settle = (self.settle + dt).min(10.0);
         self.hunger += dt * HUNGER_PER_S * mul_of(w.eat);
@@ -708,7 +738,15 @@ impl Pet {
             else { self.click(w); }
         }
         let busy = matches!(self.act, Act::Held | Act::Fall);
-        if m == Mood::Asleep && !matches!(self.act, Act::Sleep) && !busy { self.set(Act::Sleep); }
+        self.extra_frame(w);
+        let heading_home = matches!(self.act, Act::Travel { then: Goal::Home, .. }) || self.carrying;
+        if m == Mood::Asleep && !matches!(self.act, Act::Sleep) && !busy && !heading_home {
+            // at night the pet goes to its nest first, then sleeps there
+            match if w.over { w.nest } else { None } {
+                Some(n) if (n.0 - self.x).hypot(n.1 + 6.0 * w.k - self.y) > 30.0 * kp => self.begin(Goal::Home, w),
+                _ => self.set(Act::Sleep),
+            }
+        }
         if m != Mood::Asleep && self.act == Act::Sleep { self.set(Act::Rest(1.0)); }
 
         match self.act.clone() {
@@ -771,9 +809,13 @@ impl Pet {
                     let f = self.feel();
                     let near = w.cursor.is_some_and(|c| (c.0 - self.x).hypot(c.1 - self.y) < 360.0 * kp);
                     if f == Feel::Angry && near { self.begin(Goal::Avoid, w); }                       // keeps away from the hand
+                    else if f == Feel::Angry && w.over && w.nest.is_some() && r % 3 != 0 { self.begin(Goal::Home, w); }                  // an angry pet goes home
                     else if f == Feel::Angry && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); self.sfx.push(Sfx::React(f)); } // a stomp
                     else if f == Feel::Happy && r % 3 == 0 { self.set(Act::Jump); self.kick(-5.0, -5.0); }                                  // a happy hop
-                    else { self.begin(g, w); }
+                    else {
+                        let extra = if g == Goal::Hunt || f == Feel::Angry { None } else { self.extra_goal(w, m) };
+                        self.begin(extra.unwrap_or(g), w);
+                    }
                 }
             }
             Act::Travel { to, then } => {
@@ -818,7 +860,7 @@ impl Pet {
             }
             Act::Do { goal, dur } => {
                 self.act_do(goal, w);
-                if self.t >= dur { let r = self.rest_for(w); self.set(Act::Rest(r)); }
+                if self.t >= dur && !self.after_do(goal, w) { let r = self.rest_for(w); self.set(Act::Rest(r)); }
             }
         }
         self.feel_change(w);
@@ -947,6 +989,7 @@ impl Pet {
                 }
             }
             Goal::Wander | Goal::Avoid => {}
+            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) => self.act_extra(g, w),
         }
     }
 
@@ -969,14 +1012,16 @@ impl Pet {
                 Hop::Land => if self.ht < LAND_S + 0.06 { Anim::Land } else { Anim::Idle },
                 _ => Anim::Idle,
             },
-            Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else { Anim::Idle },
+            Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else if self.slide { Anim::Slide }
+                else if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.lift > 1.0 { Anim::Air } else if self.moving { Anim::Walk } else { Anim::Idle },
             Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.moving { Anim::Walk } else { Anim::Idle },
         }
     }
 
     pub fn pose(&self, w: &World) -> Pose {
         let mood = w.mood();
-        let asleep = matches!(self.act, Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Bin, .. }) && !self.dig && self.t > 1.0;
+        let asleep = matches!(self.act, Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Bin, .. }) && !self.dig && self.t > 1.0
+            || matches!(self.act, Act::Do { goal: Goal::Home, .. }) && self.t > 1.0 || self.doze && matches!(self.act, Act::Do { .. }) && self.t > 0.8;
         let kp = w.kp();
         let feel = self.feel();
         let held = matches!(self.act, Act::Held).then_some(self.held_t);
@@ -998,12 +1043,13 @@ impl Pet {
             eat: self.eat_target.map(|target| Eating { kind: self.species.eat_kind(), t: self.t, target }),
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
             dig: self.dig, fly: self.fly, scale: w.scale,
-            feel, face, hunger: self.hunger, cheeks: [self.jig[0].0, self.jig[1].0], fx: self.clock }
+            feel, face, hunger: self.hunger, cheeks: [self.jig[0].0, self.jig[1].0], fx: self.clock,
+            prop: self.extra_pose().0, lure: self.extra_pose().1, gear: self.extra_pose().2, cut: self.extra_pose().3 }
     }
 
     /// True when nothing moves but blinking: the app can draw at 10 fps.
     pub fn calm(&self) -> bool {
-        matches!(self.act, Act::Rest(_) | Act::Sleep) && self.bubble.is_none() && self.fly.is_none() && self.chirp <= 0.0 && self.settle >= 0.8
+        (matches!(self.act, Act::Rest(_) | Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Home, .. }) && self.t > 1.0) && self.bubble.is_none() && self.fly.is_none() && self.chirp <= 0.0 && self.settle >= 0.8
             && (self.species != Species::Frog || jig_at_rest(&self.jig)) && matches!(self.feel(), Feel::Content) && self.dizzy <= 0.0 && self.later.is_empty()
     }
 }
