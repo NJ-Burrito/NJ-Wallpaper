@@ -755,7 +755,7 @@ mod tests {
         assert_eq!(frogname("Recycle Bin", &Kind::Bin, false, f), "Frog Pond");
         assert_eq!(frogname("Reports", &Kind::Folder, false, f), "Repfrogs");
         assert_eq!(frogname("Branding", &Kind::Folder, false, f), "BrandingFrog");
-        assert_eq!(frogname("Taqneen email footer", &Kind::Folder, false, f), "Taqneen email Frog");
+        assert_eq!(frogname("Holiday photos footer", &Kind::Folder, false, f), "Holiday photos Frog");
         assert_eq!(frogname("NJ-Flush.exe", &Kind::File("exe".into()), false, f), "NJ-FlushFrog");
         assert_eq!(frogname("Book.docx", &Kind::File("docx".into()), false, f), "Bofrog");
         assert_eq!(frogname("Downloads", &Kind::Folder, false, f), "Downlfrogs");
