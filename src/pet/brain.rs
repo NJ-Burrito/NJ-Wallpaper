@@ -58,7 +58,7 @@ impl Species {
             Species::Frog => Body { r: 40.0, top: 50.0, gait: Gait::Leap { max: 130.0 }, walk: None },
             Species::Penguin => Body { r: 28.0, top: 72.0, gait: Gait::Waddle { speed: 45.0, stride: 22.0 }, walk: None },
             Species::Lizard => Body { r: 34.0, top: 46.0, gait: Gait::Scurry { speed: 240.0, stride: 56.0 }, walk: None },
-            Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
+            Species::Cricket => Body { r: 32.0, top: 52.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
         }
     }
     /// How far to the side of its food the animal stands to eat it (logical units): the cricket close enough for its mandibles to hold the leaf.

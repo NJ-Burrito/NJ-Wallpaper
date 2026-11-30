@@ -15,7 +15,7 @@ fn render_cricket_live() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let gfx = Gfx::new().expect("d3d device");
-        let (cw, w, h) = (170.0f32, 8 * 170u32, 7 * 170u32);
+        let (cw, w, h) = (170.0f32, 8 * 170u32, 8 * 170u32);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
@@ -30,7 +30,7 @@ fn render_cricket_live() {
         let sp = Species::Cricket;
         // one row per thing to look at; the 8 columns are the 8 sprite headings (heading 0 = right, art column = heading + 90 degrees)
         let mut poses = Vec::new();
-        for row in 0..7usize { for col in 0..8usize {
+        for row in 0..8usize { for col in 0..8usize {
             let heading = (col as f32 * 45.0 - 90.0).to_radians();
             let (x, y) = (col as f32 * cw + cw / 2.0, row as f32 * cw + cw / 2.0);
             let food = (x + heading.cos() * 55.0, y + heading.sin() * 55.0); // where the cricket's bite reaches
@@ -44,7 +44,10 @@ fn render_cricket_live() {
                 4 => Pose { fly: Some(food), ..base },
                 // eating: the painted leaf in the jaws, the loose one no longer drawn; both bite frames
                 5 => Pose { anim: Anim::Eat(sp.eat_kind()), t: 0.1, eat: Some(Eating { kind: sp.eat_kind(), t: 0.1, target: food }), fly: Some(food), ..base },
-                _ => Pose { anim: Anim::Eat(sp.eat_kind()), t: 0.3, eat: Some(Eating { kind: sp.eat_kind(), t: 0.3, target: food }), fly: Some(food), ..base },
+                6 => Pose { anim: Anim::Eat(sp.eat_kind()), t: 0.3, eat: Some(Eating { kind: sp.eat_kind(), t: 0.3, target: food }), fly: Some(food), ..base },
+                // the bubble over the leaf in its jaws
+                _ => Pose { anim: Anim::Eat(sp.eat_kind()), t: 0.1, eat: Some(Eating { kind: sp.eat_kind(), t: 0.1, target: food }), fly: Some(food),
+                    bubble: Some(crate::pet::brain::line(crate::pet::brain::Line::Yum, false, sp).into()), ..base },
             });
         } }
         painter.draw(&tex, &poses, k, (w as f32, h as f32), false).expect("draw");
@@ -60,7 +63,7 @@ fn render_cricket_live() {
         gfx.ctx.Unmap(&st, 0);
         // every row holds eight real drawings (BGRA, the clear colour is 115, 77, 41)
         let stride = map.RowPitch as usize;
-        for row in 0..7usize {
+        for row in 0..8usize {
             for col in 0..8usize {
                 let mut n = 0;
                 for y in row * 170..(row + 1) * 170 { for x in col * 170..(col + 1) * 170 {
