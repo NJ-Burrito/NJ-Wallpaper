@@ -59,7 +59,7 @@ pub struct Art {
 pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
-            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 1.6) },
+            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 1.4) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 7, size: 120.0, stand: false,
             eyes: &[(82.0, 48.0), (118.0, 48.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 70.0, shadow: (34.0, 22.0, 2.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
@@ -960,18 +960,21 @@ mod tests {
         let (frog, cheeks) = (pixels(FROG_PNG), pixels(CHEEKS_PNG));
         let a = art(Species::Frog);
         for col in 0..8usize {
-            // eye sockets: the pupil disc (radius 4 art units) is on opaque paint
-            for &e in a.eyes {
+            // eye sockets: the pupil disc (radius 4 art units) is on opaque paint, in every pose
+            for row in 0..6usize { for &e in a.eyes {
                 for (dx, dy) in [(0.0f32, 0.0f32), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)] {
                     let (x, y) = art_px(col, (e.0 + dx, e.1 + dy));
-                    assert_eq!(px(&frog, col, 0, x as usize, y as usize)[3], 255, "heading {col}: eye anchor {e:?}+({dx},{dy}) is not on paint");
+                    assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: eye anchor {e:?}+({dx},{dy}) is not on paint");
                 }
-            }
+            } }
             // the snout (where the tongue starts) is on the head's edge: paint just inside it, nothing well beyond
-            let (x, y) = art_px(col, (100.0, 100.0 - a.snout + 4.0));
-            assert_eq!(px(&frog, col, 0, x as usize, y as usize)[3], 255, "heading {col}: the snout is not on the head");
-            let (x, y) = art_px(col, (100.0, 100.0 - a.snout - 8.0));
-            assert_eq!(px(&frog, col, 0, x as usize, y as usize)[3], 0, "heading {col}: the snout anchor floats away from the head");
+            for row in 0..6usize {
+                let (x, y) = art_px(col, (100.0, 100.0 - a.snout + 4.0));
+                assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: the snout is not on the head");
+                let (x, y) = art_px(col, (100.0, 100.0 - a.snout - 8.0));
+                // (the open mouth of row 5 reaches past the snout by design)
+                assert!(row == 5 || px(&frog, col, row, x as usize, y as usize)[3] == 0, "row {row}, heading {col}: the snout anchor floats away from the head");
+            }
             // the open mouth is drawn at 93 % of the snout: that spot is the painted red mouth on the mouth frame (BGRA: red above green)
             let (x, y) = art_px(col, (100.0, 100.0 - a.snout * 0.93));
             let m = px(&frog, col, 5, x as usize, y as usize);
@@ -982,7 +985,7 @@ mod tests {
                 let want = art_px(col, (CHEEK_AT.0[i], CHEEK_AT.1));
                 let d = (c.0 + CELL / 2.0 - want.0).hypot(c.1 + CELL / 2.0 - want.1);
                 assert!(d < 0.5, "heading {col}, cheek {i}: painted {d:.2} px away from its anchor");
-                assert_eq!(px(&frog, col, 0, want.0 as usize, want.1 as usize)[3], 255, "heading {col}, cheek {i}: the anchor is off the body");
+                for row in 0..6usize { assert_eq!(px(&frog, col, row, want.0 as usize, want.1 as usize)[3], 255, "row {row}, heading {col}, cheek {i}: the anchor is off the body"); }
             }
         }
     }
@@ -999,7 +1002,7 @@ mod tests {
                 let (r, t) = cheek_local(col as f32 * PI / 4.0, u, i, j);
                 let q = apply(r, c);
                 let (qx, qy) = (CELL / 2.0 + q.0 + t.0, CELL / 2.0 + q.1 + t.1);
-                assert_eq!(px(&frog, col, 0, qx as usize, qy as usize)[3], 255, "heading {col}, cheek {i}, spring {j}: its centre left the body ({qx:.1}, {qy:.1})");
+                for row in 0..6usize { assert_eq!(px(&frog, col, row, qx as usize, qy as usize)[3], 255, "row {row}, heading {col}, cheek {i}, spring {j}: its centre left the body ({qx:.1}, {qy:.1})"); }
             }
         } }
     }
@@ -1054,6 +1057,19 @@ mod tests {
                 let d = (back.0 - base.0).hypot(back.1 - base.1);
                 assert!(d < 0.5, "row {row}, heading {col}: the body centre sits {d:.2} px off the first heading's once turned back");
             }
+        }
+    }
+
+    /// The ground shadow is centred under the body: its shift towards the tail is how far the body's centre (the extent of the paint
+    /// along the head axis) lies behind the sprite's centre, in logical units, in every pose that does not open the mouth.
+    #[test]
+    fn frog_shadow_is_centred_under_the_body() {
+        let sheet = pixels(FROG_PNG);
+        let a = art(Species::Frog);
+        for row in 0..5usize {
+            let ys: Vec<usize> = (0..C).filter(|&y| px(&sheet, 0, row, C / 2 - 1, y)[3] > 128).collect();
+            let behind = ((ys[0] + ys[ys.len() - 1] + 1) as f32 / 2.0 - CELL / 2.0) * a.size / CELL;
+            assert!((behind - a.shadow.2).abs() < 0.3, "row {row}: the body's centre is {behind:.2} behind the sprite's, the shadow is shifted {:.2}", a.shadow.2);
         }
     }
 }

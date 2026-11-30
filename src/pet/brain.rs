@@ -1554,6 +1554,35 @@ mod tests {
         }
     }
 
+    /// With no mouse input at all (no cursor, click, double click or grab) a pet that snacks on desktop files can still turn Happy by
+    /// itself, by design: each pretend snack is a small joy (0.3), and two within about 25 s cross the Happy line (0.4). It is the only
+    /// route to Happy without input; Dizzy has none (it needs a carried pet's hand to shake). This pins both facts.
+    #[test]
+    fn happy_without_input_comes_only_from_snacks_and_dizzy_never() {
+        let files: Vec<Item> = (0..6).map(|i| item(&format!("f{i}.pdf"), Kind::File("pdf".into()), 100.0 + 200.0 * i as f32)).collect();
+        let none: [Item; 0] = [];
+        for sp in SPECIES {
+            let (mut happy_with, mut happy_without, mut dizzy) = (0, 0, 0);
+            for seed in 1..=12u32 {
+                for (items, count) in [(&files[..], &mut happy_with), (&none[..], &mut happy_without)] {
+                    let mut p = Pet::new(seed, 1920.0, 1200.0);
+                    p.species = sp;
+                    let mut w = world(items, 12);
+                    w.eat = Freq::Often;
+                    w.cursor = None;
+                    for _ in 0..(10 * 60 * 30) {
+                        p.step(1.0 / 30.0, &w);
+                        if p.feel() == Feel::Happy { *count += 1; break; }
+                        if p.feel() == Feel::Dizzy { dizzy += 1; }
+                    }
+                }
+            }
+            println!("{sp:?}: happy by itself in {happy_with}/12 runs with files, {happy_without}/12 without; dizzy {dizzy}");
+            assert_eq!(happy_without, 0, "{sp:?} turned happy with nothing on the desktop and no input");
+            assert_eq!(dizzy, 0, "{sp:?} turned dizzy with no input");
+        }
+    }
+
     /// An angry pet keeps away from the cursor and turns its back to it; a happy one hops now and then.
     #[test]
     fn angry_pets_avoid_the_cursor_and_happy_ones_hop() {

@@ -37,6 +37,20 @@ const DRAG_AFTER: Duration = Duration::from_millis(260);
 /// A frame later than this after the previous one (the pets were paused) cannot tell a press made meanwhile from one on a pet.
 const STALE_S: f32 = 0.5;
 
+/// What a press on a pet that is not yet a click or a pick-up becomes on this frame.
+#[derive(Debug, PartialEq)]
+enum PressStep { Wait, Grab, Click, Drop }
+
+/// A press that is still waiting needs the desktop in front: once another window has the foreground the press belongs to that
+/// window (a click that raised or closed one), so it is dropped, never turned into a click or a pick-up of the pet beneath it.
+fn press_step(down: bool, released: bool, front: bool, grabbing: bool, moved: bool, held: Duration) -> PressStep {
+    if !front && !grabbing { PressStep::Drop }
+    else if down && !grabbing && (moved || held >= DRAG_AFTER) { PressStep::Grab }
+    else if released { PressStep::Click }
+    else if !down { PressStep::Drop }
+    else { PressStep::Wait }
+}
+
 /// Where the carrying hand is, in backbuffer pixels. `front` is the cursor while the desktop is in front on this monitor; when
 /// that drops out (another window takes the foreground for a moment, the cursor crosses to another monitor) the real cursor
 /// still says where the hand is, and failing that the last known spot. Never the pet's own position: the brain offsets the
@@ -180,15 +194,19 @@ impl Host {
             }
             if let Some(pr) = &self.press {
                 let moved = cur.is_some_and(|c| (c.x - pr.at.x).abs() > DRAG_PX || (c.y - pr.at.y).abs() > DRAG_PX);
-                if down && self.grab.is_none() && (moved || now.duration_since(pr.since) >= DRAG_AFTER) {
-                    // it is a pick-up: start it under the cursor position of the press
-                    let (i, at) = (pr.pet, pr.at);
-                    drag = (Some(i), Drag::Start(to_buf(at.x, at.y)));
-                    self.hand = to_buf(at.x, at.y);
-                    self.grab = Some(i);
-                    self.press = None;
-                } else if released { click = Some(pr.pet); self.press = None; }
-                else if !down { self.press = None; }
+                match press_step(down, released, cur.is_some(), self.grab.is_some(), moved, now.duration_since(pr.since)) {
+                    PressStep::Grab => {
+                        // it is a pick-up: start it under the cursor position of the press
+                        let (i, at) = (pr.pet, pr.at);
+                        drag = (Some(i), Drag::Start(to_buf(at.x, at.y)));
+                        self.hand = to_buf(at.x, at.y);
+                        self.grab = Some(i);
+                        self.press = None;
+                    }
+                    PressStep::Click => { click = Some(pr.pet); self.press = None; }
+                    PressStep::Drop => self.press = None,
+                    PressStep::Wait => {}
+                }
             }
             if let Some(g) = self.grab {
                 if released || !down { drag = (Some(g), Drag::Release); self.grab = None; }
@@ -287,6 +305,20 @@ mod tests {
         };
         assert!(run(&|front, _, pet| front.unwrap_or(pet)), "the old rule (the pet's own place) must show up as a shake");
         assert!(!run(&|front, last, _| hand_at(front, None, last)), "the new rule keeps the last hand and shows no shake");
+    }
+
+    /// A press that has not yet become a click or a pick-up never survives the desktop losing the foreground.
+    #[test]
+    fn a_pending_press_ends_when_the_desktop_loses_the_foreground() {
+        let ms = Duration::from_millis;
+        use PressStep::*;
+        assert_eq!(press_step(true, false, true, false, false, ms(50)), Wait, "held a moment on the desktop");
+        assert_eq!(press_step(true, false, true, false, true, ms(50)), Grab, "moved: a pick-up");
+        assert_eq!(press_step(true, false, true, false, false, ms(300)), Grab, "held long: a pick-up");
+        assert_eq!(press_step(false, true, true, false, false, ms(80)), Click, "let go in place: a click");
+        assert_eq!(press_step(true, false, false, false, false, ms(300)), Drop, "another window took the foreground: not a pick-up");
+        assert_eq!(press_step(false, true, false, false, false, ms(80)), Drop, "released after another window took the foreground: not a click");
+        assert_eq!(press_step(false, false, true, false, false, ms(80)), Drop, "no longer down");
     }
 
     /// A tap is read from a sticky "pressed since the last call" bit: a click that minimised a window and revealed the desktop
