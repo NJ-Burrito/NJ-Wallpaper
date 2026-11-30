@@ -98,12 +98,15 @@ pub fn log(msg: &str) {
 
 fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m| m.modified()).ok() }
 
+thread_local!(static FRAMES: RefCell<(Option<Instant>, Vec<f32>)> = RefCell::new((None, Vec::new())));
+
+/// A tick that drew nothing (the pet stood still or was calm) ends the run of consecutive frames the statistics are about.
+fn frame_stats_break() { FRAMES.with(|t| t.borrow_mut().0 = None); }
+
 /// Dev measurement (`NJW_FRAMESTATS=1`): logs the spread of the moving pet's frame intervals every 300 frames.
 fn frame_stats() {
-    use std::cell::RefCell;
-    thread_local!(static T: RefCell<(Option<Instant>, Vec<f32>)> = RefCell::new((None, Vec::new())));
     if std::env::var_os("NJW_FRAMESTATS").is_none() { return; }
-    T.with(|t| {
+    FRAMES.with(|t| {
         let (last, v) = &mut *t.borrow_mut();
         let now = Instant::now();
         // a gap over 120 ms is the pet standing still (nothing was presented), not a late frame
@@ -127,7 +130,10 @@ fn overlay_stats(l: &Layer) {
         let now = Instant::now();
         let start = *at.get_or_insert(now);
         if now.duration_since(start).as_secs() >= 10 {
+            // a new layer (the old one was dropped in a rebuild) starts its counters from zero again
+            if l.frames < *f0 { (*f0, *p0, *u0, *m0) = (0, 0, 0, 0.0); }
             let n = (l.frames - *f0).max(1) as f32;
+            log(&format!("overlay parts (ms per update, since the start): paint {:.2}, read back {:.2}, send {:.2}", l.ms_parts[0] / l.frames.max(1) as f32, l.ms_parts[1] / l.frames.max(1) as f32, l.ms_parts[2] / l.frames.max(1) as f32));
             log(&format!("overlay: {} updates ({} whole), {} Kpx sent in {:.0} s; paint+send {:.1} ms avg, {:.1} ms worst", l.frames - *f0, l.fulls - *u0, (l.sent_px - *p0) / 1000,
                 now.duration_since(start).as_secs_f32(), (l.ms_total - *m0) / n, l.ms_max));
             (*at, *f0, *p0, *u0, *m0) = (Some(now), l.frames, l.sent_px, l.fulls, l.ms_total);
@@ -293,16 +299,17 @@ impl App {
     /// (a 15.6 ms timer gave 31/47 ms frames at 30 fps: the pet juddered and looked doubled).
     fn sync(&self) -> u32 { if self.cfg.quality.fps() >= 60 { 1 } else { 2 } }
 
-    /// The primary screen plays a video: the pet is stepped and drawn on the video's frames (one clock).
+    /// The primary screen plays a video: the pet is stepped on the video's frames (one clock, one wait for the display per loop):
+    /// drawn into the video's frame, or, on the overlay, painted and sent right after the frame is presented.
     fn pet_on_video(&self) -> bool {
-        self.layer.is_none() && self.pet_screen().is_some_and(|i| !self.screens[i].paused && matches!(self.screens[i].content, Some(Content::Video(_))))
+        self.pet_screen().is_some_and(|i| !self.screens[i].paused && matches!(self.screens[i].content, Some(Content::Video(_))))
     }
 
     /// True when at least one frame was presented (and so waited for the display).
     fn draw_frame(&mut self) -> bool {
         let (scale, sync, ar) = (self.cfg.quality.scale(), self.sync(), self.ar);
         let on_overlay = self.layer.is_some();
-        let mut shown = false;
+        let (mut shown, mut pet_frame) = (false, false);
         for s in &mut self.screens {
             if s.paused { continue; }
             if let Some(Content::Video(v)) = &mut s.content {
@@ -315,9 +322,12 @@ impl App {
                     // only the first screen waits for the refresh; the others present in the same interval
                     let _ = s.surface.present(if shown { 0 } else { sync });
                     shown = true;
+                    pet_frame |= s.mon.primary;
                 }
             }
         }
+        // the pets on the overlay ride the same clock: no wait of their own (the present above was the wait)
+        if pet_frame && on_overlay && self.pet.is_some() { self.pet_tick_overlay(false); }
         shown
     }
 
@@ -330,7 +340,7 @@ impl App {
     /// On a still: step the pet, repaint the still and the pet. A moving pet presents on the display's
     /// refresh (Duration::ZERO: the present itself waits); a calm one repaints at 10 fps to save power.
     fn pet_tick(&mut self) -> Duration {
-        if self.layer.is_some() { return self.pet_tick_overlay(); }
+        if self.layer.is_some() { return self.pet_tick_overlay(true); }
         let sync = self.sync();
         let (Some(i), Some(host)) = (self.pet_screen(), &mut self.pet) else { return Duration::from_secs(1) };
         let s = &self.screens[i];
@@ -347,8 +357,9 @@ impl App {
     }
 
     /// The pets on the overlay: step, then paint and send only what changed. A moving pet is paced by the display (one wait for the
-    /// next composition per refresh, as the wallpaper's own present does); a still one costs nothing but a 10 Hz look at the cursor.
-    fn pet_tick_overlay(&mut self) -> Duration {
+    /// next composition per refresh, as the wallpaper's own present does; `wait` is false when a video's present already waited);
+    /// a still one costs nothing but a 10 Hz look at the cursor.
+    fn pet_tick_overlay(&mut self, wait: bool) -> Duration {
         let sync = self.sync();
         let (Some(i), Some(host), Some(layer)) = (self.pet_screen(), &mut self.pet, &mut self.layer) else { return Duration::from_secs(1) };
         let v = overlay_view(&self.screens[i]);
@@ -358,8 +369,8 @@ impl App {
         // the layer takes the click only while the cursor is on a pet, so the icon under the pet does not also get it
         layer.ov.set_capture(host.hover && !self.cfg.pet.click_through);
         match host.render(layer, &self.gfx, v.k, self.ar, false) {
-            Ok(true) if !calm => { frame_stats(); for _ in 0..sync { unsafe { let _ = DwmFlush(); } } return Duration::ZERO; }
-            Ok(_) => {}
+            Ok(true) if !calm => { frame_stats(); if wait { for _ in 0..sync { unsafe { let _ = DwmFlush(); } } } return Duration::ZERO; }
+            Ok(_) => frame_stats_break(),
             Err(e) => log(&format!("pets: overlay paint: {e}")),
         }
         if calm { Duration::from_millis(100) } else { Duration::from_millis(8) }

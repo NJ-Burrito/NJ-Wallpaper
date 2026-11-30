@@ -9,10 +9,18 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
+/// Rows read back per step in the big-area path, and the largest area read back without waiting for the GPU.
+const BAND: u32 = 256;
+const ASYNC_W: u32 = 1280;
+const ASYNC_H: u32 = 640;
+
 pub struct Layer {
     pub ov: Overlay,
     tex: ID3D11Texture2D,
-    staging: Option<(ID3D11Texture2D, (u32, u32))>,
+    /// Two staging textures that alternate, and the frame waiting in one of them (which, where on the layer).
+    stage: [Option<ID3D11Texture2D>; 2],
+    pending: Option<(usize, Rect4)>,
+    flip: usize,
     pub size: (i32, i32),
     /// The box of the moving things as last drawn, and a fingerprint of the still ones.
     last: Option<Rect4>,
@@ -23,6 +31,8 @@ pub struct Layer {
     pub sent_px: u64,
     /// Whole-layer repaints, and the time spent painting and sending (dev measurement).
     pub fulls: u64, pub ms_total: f32, pub ms_max: f32,
+    /// Where the time goes: painting, reading back, sending (ms totals).
+    pub ms_parts: [f32; 3],
 }
 
 /// Fingerprint of what is drawn without moving by itself: the nest when it rests, the strokes and costumes with the icons they hang on.
@@ -46,13 +56,14 @@ impl Layer {
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
         unsafe { gfx.device.CreateTexture2D(&desc, None, Some(&mut tex))?; }
-        Ok(Layer { ov, tex: tex.unwrap(), staging: None, size, last: None, sig: 0, full: true, frames: 0, sent_px: 0, fulls: 0, ms_total: 0.0, ms_max: 0.0 })
+        Ok(Layer { ov, tex: tex.unwrap(), stage: [None, None], pending: None, flip: 0, size, last: None, sig: 0, full: true, frames: 0, sent_px: 0, fulls: 0, ms_total: 0.0, ms_max: 0.0, ms_parts: [0.0; 3] })
     }
 
     /// Paint everything again on the next frame (the layer was covered, the pets woke, "back to normal").
     pub fn invalidate(&mut self) { self.full = true; }
 
-    /// Paint `scene` and send what changed. True when an update went to the screen.
+    /// Paint `scene` and send what changed. True when a frame was painted. The picture read back is the previous one (two staging textures
+    /// alternate, so the CPU never waits for the GPU); a frame that has nothing after it is sent at the next call.
     pub fn render(&mut self, gfx: &Gfx, painter: &Painter, scene: &Scene, k: f32, ar: bool, moved: bool) -> Result<bool> {
         let size = (self.size.0 as f32, self.size.1 as f32);
         let now = dynamic_bbox(scene, k, size);
@@ -61,35 +72,168 @@ impl Layer {
         let dirty = if self.full || sig != self.sig { Some(whole) } else if moved { union(now, self.last) } else { None };
         if dirty.is_some() { self.last = now; }
         self.sig = sig;
-        let Some(d) = dirty else { return Ok(false) };
+        // nothing new: show the frame still waiting in a staging texture
+        let Some(d) = dirty.filter(|d| d.2 > d.0 && d.3 > d.1) else { self.flush(gfx)?; return Ok(false) };
         let t0 = std::time::Instant::now();
         if d == whole { self.fulls += 1; }
-        if d.2 <= d.0 || d.3 <= d.1 { return Ok(false); }
         self.full = false;
         painter.draw_scene(&self.tex, scene, k, size, ar, Some(d))?;
+        let t1 = std::time::Instant::now();
         let (w, h) = ((d.2 - d.0) as u32, (d.3 - d.1) as u32);
-        unsafe {
-            if self.staging.as_ref().map_or(true, |s| s.1 .0 < w || s.1 .1 < h) {
-                let (sw, sh) = (w.max(256).next_power_of_two().min(self.size.0 as u32), h.max(256).next_power_of_two().min(self.size.1 as u32));
-                let desc = D3D11_TEXTURE2D_DESC { Width: sw, Height: sh, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..Default::default() };
-                let mut t = None;
-                gfx.device.CreateTexture2D(&desc, None, Some(&mut t))?;
-                self.staging = Some((t.unwrap(), (sw, sh)));
+        if w <= ASYNC_W && h <= ASYNC_H {
+            // the previous frame was copied a tick ago: it is ready now. This one is copied and read at the next call.
+            self.flush(gfx)?;
+            unsafe {
+                if self.stage[self.flip].is_none() {
+                    let desc = D3D11_TEXTURE2D_DESC { Width: ASYNC_W, Height: ASYNC_H, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..Default::default() };
+                    let mut t = None;
+                    gfx.device.CreateTexture2D(&desc, None, Some(&mut t))?;
+                    self.stage[self.flip] = t;
+                }
+                let b = D3D11_BOX { left: d.0 as u32, top: d.1 as u32, front: 0, right: d.2 as u32, bottom: d.3 as u32, back: 1 };
+                gfx.ctx.CopySubresourceRegion(self.stage[self.flip].as_ref().unwrap(), 0, 0, 0, 0, &self.tex, 0, Some(&b));
             }
-            let st = &self.staging.as_ref().unwrap().0;
-            let b = D3D11_BOX { left: d.0 as u32, top: d.1 as u32, front: 0, right: d.2 as u32, bottom: d.3 as u32, back: 1 };
-            gfx.ctx.CopySubresourceRegion(st, 0, 0, 0, 0, &self.tex, 0, Some(&b));
-            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-            gfx.ctx.Map(st, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-            let bytes = std::slice::from_raw_parts(map.pData as *const u8, map.RowPitch as usize * h as usize);
-            self.ov.update(RECT { left: d.0, top: d.1, right: d.2, bottom: d.3 }, bytes, map.RowPitch as usize);
-            gfx.ctx.Unmap(st, 0);
+            self.pending = Some((self.flip, d));
+            self.flip ^= 1;
+        } else {
+            // a big area (the first paint, the layer woken, a nest moved across the screen): read back in bands now, through a temporary texture
+            self.pending = None;
+            unsafe { self.read_bands(gfx, d)?; }
         }
+        self.ms_parts[0] += (t1 - t0).as_secs_f32() * 1000.0;
+        self.ms_parts[1] += t1.elapsed().as_secs_f32() * 1000.0;
         self.frames += 1;
         self.sent_px += (w * h) as u64;
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
         self.ms_total += ms; self.ms_max = self.ms_max.max(ms);
         Ok(true)
+    }
+
+    /// Send the frame waiting in a staging texture, if any.
+    fn flush(&mut self, gfx: &Gfx) -> Result<()> {
+        let Some((i, d)) = self.pending.take() else { return Ok(()) };
+        let t2 = std::time::Instant::now();
+        unsafe {
+            let st = self.stage[i].as_ref().unwrap();
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(st, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            let rows = (d.3 - d.1) as usize;
+            self.ov.write(RECT { left: d.0, top: d.1, right: d.2, bottom: d.3 }, std::slice::from_raw_parts(map.pData as *const u8, map.RowPitch as usize * rows), map.RowPitch as usize);
+            gfx.ctx.Unmap(st, 0);
+            self.ov.commit(RECT { left: d.0, top: d.1, right: d.2, bottom: d.3 });
+        }
+        self.ms_parts[2] += t2.elapsed().as_secs_f32() * 1000.0;
+        Ok(())
+    }
+
+    /// Read `d` back in bands of at most BAND rows and show it.
+    unsafe fn read_bands(&mut self, gfx: &Gfx, d: Rect4) -> Result<()> {
+        let (w, band) = ((d.2 - d.0) as u32, ((d.3 - d.1) as u32).min(BAND));
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: band, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..Default::default() };
+        let mut t = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut t))?;
+        let st = t.unwrap();
+        let mut y = d.1;
+        while y < d.3 {
+            let y2 = (y + band as i32).min(d.3);
+            let b = D3D11_BOX { left: d.0 as u32, top: y as u32, front: 0, right: d.2 as u32, bottom: y2 as u32, back: 1 };
+            gfx.ctx.CopySubresourceRegion(&st, 0, 0, 0, 0, &self.tex, 0, Some(&b));
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            self.ov.write(RECT { left: d.0, top: y, right: d.2, bottom: y2 }, std::slice::from_raw_parts(map.pData as *const u8, map.RowPitch as usize * (y2 - y) as usize), map.RowPitch as usize);
+            gfx.ctx.Unmap(&st, 0);
+            y = y2;
+        }
+        self.ov.commit(RECT { left: d.0, top: d.1, right: d.2, bottom: d.3 });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pet::brain::{Pose, Species};
+    use crate::pet::draw::{NestDraw, Scene};
+    use crate::pet::tools::Tools;
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+
+    fn scene<'a>(p: &'a [Pose], tools: &'a Tools) -> Scene<'a> {
+        Scene { poses: p, nest: Some(NestDraw { species: Species::Frog, x: 900.0, y: 500.0, moving: false }), tools, items: &[] }
+    }
+
+    fn mem() -> (f64, f64) {
+        let mut c = PROCESS_MEMORY_COUNTERS::default();
+        c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        unsafe { let _ = K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb); }
+        (c.WorkingSetSize as f64 / 1048576.0, c.PagefileUsage as f64 / 1048576.0)
+    }
+    fn cpu_s() -> f64 {
+        let (mut a, mut b, mut k, mut u) = (Default::default(), Default::default(), Default::default(), Default::default());
+        unsafe { let _ = GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut k, &mut u); }
+        ((k.dwHighDateTime as u64) << 32 | k.dwLowDateTime as u64) as f64 / 1e7 + ((u.dwHighDateTime as u64) << 32 | u.dwLowDateTime as u64) as f64 / 1e7
+    }
+
+    /// Live cost of the layer over the real desktop (`cargo test live_layer_cost -- --ignored --nocapture`, add `--release` for the shipped build):
+    /// memory the layer adds, then idle (a still scene: nothing may be sent) and moving (a pet crossing the screen with a bubble: time per frame).
+    #[test]
+    #[ignore]
+    fn live_layer_cost() {
+        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        let gfx = Gfx::new().expect("device");
+        let painter = Painter::new(&gfx).expect("painter");
+        let mon = crate::monitors::list().into_iter().find(|m| m.primary).expect("primary monitor");
+        let owner = crate::desktop::icons_owner().expect("icon host");
+        let (ws0, pv0) = mem();
+        let mut layer = Layer::new(&gfx, owner, mon.rect).expect("layer");
+        let (ws1, pv1) = mem();
+        let tools = Tools::default();
+        let size = layer.size;
+        let still = |x: f32| [Pose { x, y: 600.0, ..Pose::at_rest(Species::Frog) }];
+        // the first frame is a whole-layer paint
+        let t = std::time::Instant::now();
+        assert!(layer.render(&gfx, &painter, &scene(&still(300.0), &tools), 1.25, false, true).unwrap());
+        let first = t.elapsed();
+        let (ws2, pv2) = mem();
+        // idle: the same scene 600 times: nothing may be sent
+        let sent0 = layer.frames;
+        let c0 = cpu_s();
+        for _ in 0..600 { layer.render(&gfx, &painter, &scene(&still(300.0), &tools), 1.25, false, false).unwrap(); }
+        let idle_sent = layer.frames - sent0;
+        // moving: 300 frames across the screen, a bubble through the middle third
+        let (sent1, c1, t1) = (layer.frames, cpu_s(), std::time::Instant::now());
+        for i in 0..300 {
+            let p = [Pose { x: 200.0 + i as f32 * 5.0, y: 600.0 + (i as f32 * 0.1).sin() * 80.0, bubble: (100..200).contains(&i).then(|| "Comfy, this Holiday folder!".to_string()), ..Pose::at_rest(Species::Frog) }];
+            layer.render(&gfx, &painter, &scene(&p, &tools), 1.25, false, true).unwrap();
+        }
+        let (dt, dc, dn) = (t1.elapsed().as_secs_f64(), cpu_s() - c1, layer.frames - sent1);
+        println!("LAYER memory: window+bitmaps +{:.1} MB working set, +{:.1} MB private; first paint {:?} (+{:.1} MB working set, +{:.1} MB private)", ws1 - ws0, pv1 - pv0, first, ws2 - ws1, pv2 - pv1);
+        println!("LAYER idle: {idle_sent} updates sent in 600 identical frames, {:.3} s of CPU", c1 - c0);
+        println!("LAYER moving: {dn} updates, {:.2} ms per frame (paint + send), {:.1} % of one core if run at 30 fps", dt * 1000.0 / dn as f64, dc / dn as f64 * 30.0 * 100.0);
+        println!("LAYER size {size:?}");
+        assert_eq!(idle_sent, 0, "a still scene must send nothing");
+    }
+
+    /// Where the painting time goes (`cargo test --release live_paint_cost -- --ignored --nocapture`): the old whole-pet draw against the scene draw.
+    #[test]
+    #[ignore]
+    fn live_paint_cost() {
+        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        let gfx = Gfx::new().expect("device");
+        let painter = Painter::new(&gfx).expect("painter");
+        let mon = crate::monitors::list().into_iter().find(|m| m.primary).expect("primary monitor");
+        let layer = Layer::new(&gfx, crate::desktop::icons_owner().expect("icon host"), mon.rect).expect("layer");
+        let tools = Tools::default();
+        let p = [Pose { x: 700.0, y: 600.0, ..Pose::at_rest(Species::Frog) }];
+        let nest = Some(NestDraw { species: Species::Frog, x: 900.0, y: 500.0, moving: false });
+        let sc = |nest| Scene { poses: &p, nest, tools: &tools, items: &[] };
+        let time = |label: &str, f: &dyn Fn()| { f(); let t = std::time::Instant::now(); for _ in 0..300 { f(); } println!("PAINT {label}: {:.2} ms", t.elapsed().as_secs_f64() * 1000.0 / 300.0); };
+        let box_ = Some((500, 400, 900, 800));
+        time("old draw (poses only, no clip)", &|| painter.draw(&layer.tex, &p, 1.25, (1920.0, 1200.0), false).unwrap());
+        time("scene, poses only, 400x400 clip", &|| painter.draw_scene(&layer.tex, &sc(None), 1.25, (1920.0, 1200.0), false, box_).unwrap());
+        time("scene, poses + nest, 400x400 clip", &|| painter.draw_scene(&layer.tex, &sc(nest), 1.25, (1920.0, 1200.0), false, box_).unwrap());
+        time("scene, poses + nest, whole layer", &|| painter.draw_scene(&layer.tex, &sc(nest), 1.25, (1920.0, 1200.0), false, None).unwrap());
     }
 }

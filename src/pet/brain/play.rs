@@ -348,13 +348,20 @@ impl Pet {
     pub(super) fn extra_frame(&mut self, w: &World) {
         let job = match &self.act { Act::Travel { then, .. } => Some(*then), Act::Do { goal, .. } => Some(*goal), _ => None };
         if let Some(g) = job {
-            if (needs_overlay(g) && !w.over) || (needs_tools(g) && !w.tools) { self.carrying = false; self.nest_to = None; self.set(Act::Rest(0.6)); }
+            if (needs_overlay(g) && !w.over) || (needs_tools(g) && !w.tools) {
+                if self.carrying { self.carrying = false; self.ev.push(Ev::NestDropped(self.nest_now)); }
+                self.nest_to = None;
+                self.set(Act::Rest(0.6));
+            }
         }
         if self.carrying {
             self.nest_now = (self.x + self.carry_off.0, self.y + self.carry_off.1);
             self.ev.push(Ev::Nest(self.nest_now));
         }
     }
+
+    /// Only one of several pets keeps house: the others never move the nest (two pets pushing it at once would fight over it).
+    pub fn leave_nest_alone(&mut self) { self.nest_due = f32::MAX; }
 
     /// Forget the toy, the prey, the marker and the cut-out (an act that is not part of the same job began).
     pub(super) fn drop_tools(&mut self, next: &Act) {

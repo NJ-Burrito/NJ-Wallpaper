@@ -5,3 +5,6 @@ fonts/
 *.woff2
 
 /target-*
+
+# live capture scratch (window-only shots of dev runs)
+measurements/pets3/

@@ -18,12 +18,14 @@ pub enum Cost { Party, Crown, Cap, Star, Heart, Tint, Tag }
 pub struct CostumeSpec { pub anchor: String, pub kind: Cost, pub color: u32 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Stroke { pub spec: StrokeSpec, pub born: f32 }
+pub struct Stroke { pub spec: StrokeSpec, pub born: f32, /** seconds its icon has been missing */ pub lost: f32 }
 #[derive(Debug, Clone, PartialEq)]
-pub struct Costume { pub spec: CostumeSpec, pub born: f32 }
+pub struct Costume { pub spec: CostumeSpec, pub born: f32, pub lost: f32 }
 
 pub const MAX_STROKES: usize = 24;
 pub const MAX_COSTUMES: usize = 8;
+/// How long an icon may be missing from the map before what hangs on it is dropped.
+pub const GONE_S: f32 = 12.0;
 /// The cosmetic wipe after "back to normal", in seconds.
 pub const WIPE_S: f32 = 0.7;
 
@@ -62,14 +64,14 @@ impl Tools {
     pub fn is_empty(&self) -> bool { self.strokes.is_empty() && self.costumes.is_empty() }
 
     pub fn add_stroke(&mut self, spec: StrokeSpec) {
-        self.strokes.push(Stroke { spec, born: self.clock });
+        self.strokes.push(Stroke { spec, born: self.clock, lost: 0.0 });
         if self.strokes.len() > MAX_STROKES { self.strokes.remove(0); }
     }
 
     /// A costume on an icon replaces the one it already wears.
     pub fn add_costume(&mut self, spec: CostumeSpec) {
         self.costumes.retain(|c| c.spec.anchor != spec.anchor);
-        self.costumes.push(Costume { spec, born: self.clock });
+        self.costumes.push(Costume { spec, born: self.clock, lost: 0.0 });
         if self.costumes.len() > MAX_COSTUMES { self.costumes.remove(0); }
     }
 
@@ -91,12 +93,15 @@ impl Tools {
         self.wipe.is_some() || self.strokes.iter().any(|s| self.clock - s.born < s.spec.dur + 0.1) || self.costumes.iter().any(|c| self.clock - c.born < 0.5)
     }
 
-    /// Follow the icons: drop what hangs on an icon that is gone. True when something was dropped.
-    pub fn reanchor(&mut self, items: &[Item]) -> bool {
+    /// Follow the icons: drop what hangs on an icon that has been gone for `GONE_S` seconds (the icon map is re-read every few seconds
+    /// and can be empty for a moment while the shell redraws, which must not take every hat with it). True when something was dropped.
+    pub fn reanchor(&mut self, items: &[Item], dt: f32) -> bool {
         let (a, b) = (self.strokes.len(), self.costumes.len());
         let live = |n: &str| items.iter().any(|i| i.name == n);
-        self.strokes.retain(|s| s.spec.anchor.as_deref().map_or(true, live));
-        self.costumes.retain(|c| live(&c.spec.anchor));
+        for s in &mut self.strokes { if s.spec.anchor.as_deref().map_or(true, live) { s.lost = 0.0; } else { s.lost += dt; } }
+        for c in &mut self.costumes { if live(&c.spec.anchor) { c.lost = 0.0; } else { c.lost += dt; } }
+        self.strokes.retain(|s| s.lost < GONE_S);
+        self.costumes.retain(|c| c.lost < GONE_S);
         a != self.strokes.len() || b != self.costumes.len()
     }
 
@@ -182,10 +187,14 @@ mod tests {
         let before = t.stroke_now(&t.strokes[0], &[it("Holiday", 100.0, 200.0)]).unwrap()[0];
         let after = t.stroke_now(&t.strokes[0], &[it("Holiday", 300.0, 400.0)]).unwrap()[0];
         assert_eq!((after.0 - before.0, after.1 - before.1), (200.0, 200.0), "the icon moved: the heart moved with it");
-        assert!(!t.reanchor(&[it("Holiday", 1.0, 1.0)]));
-        assert!(t.reanchor(&[it("Other", 1.0, 1.0)]));
+        assert!(!t.reanchor(&[it("Holiday", 1.0, 1.0)], 1.0));
+        // the icon map is empty for a moment: nothing is dropped yet, and nothing is drawn while it is
+        assert!(!t.reanchor(&[], 5.0) && t.stroke_now(&t.strokes[0], &[]).is_none() && t.strokes.len() == 2 && t.costumes.len() == 1);
+        assert!(!t.reanchor(&[it("Holiday", 1.0, 1.0)], 1.0) && t.strokes[0].lost == 0.0, "the icon came back: the clock starts again");
+        assert!(!t.reanchor(&[it("Other", 1.0, 1.0)], GONE_S - 1.0), "not gone long enough");
+        assert!(t.reanchor(&[it("Other", 1.0, 1.0)], 2.0), "gone for good");
         assert_eq!((t.strokes.len(), t.costumes.len()), (1, 0), "only the free doodle is left");
-        assert!(t.stroke_now(&Stroke { spec: spec(Ink::Heart, Some("Gone")), born: 0.0 }, &[]).is_none());
+        assert!(t.stroke_now(&Stroke { spec: spec(Ink::Heart, Some("Gone")), born: 0.0, lost: 0.0 }, &[]).is_none());
     }
 
     /// "Back to normal": nothing is left, at once; the wipe is only animation and ends by itself.

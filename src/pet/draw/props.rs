@@ -115,10 +115,20 @@ impl Painter {
     /// Paint one overlay frame inside `clip` (everything outside it is left alone). `k` = pixels per unit.
     pub fn draw_scene(&self, target: &ID3D11Texture2D, s: &Scene, k: f32, size: (f32, f32), ar: bool, clip: Option<Rect4>) -> Result<()> {
         unsafe {
-            let props = D2D1_BITMAP_PROPERTIES1 {
-                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
-                dpiX: 96.0, dpiY: 96.0, bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, ..Default::default() };
-            let bmp = self.dc.CreateBitmapFromDxgiSurface(&target.cast::<IDXGISurface>()?, Some(&props))?;
+            // the overlay's texture never changes, so its Direct2D target is made once (it keeps the texture alive, so its address is unique)
+            let key = target.as_raw() as usize;
+            let have = self.tgt.borrow().as_ref().filter(|t| t.0 == key).map(|t| t.1.clone());
+            let bmp = match have {
+                Some(b) => b,
+                None => {
+                    let props = D2D1_BITMAP_PROPERTIES1 {
+                        pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                        dpiX: 96.0, dpiY: 96.0, bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW, ..Default::default() };
+                    let b = self.dc.CreateBitmapFromDxgiSurface(&target.cast::<IDXGISurface>()?, Some(&props))?;
+                    *self.tgt.borrow_mut() = Some((key, b.clone()));
+                    b
+                }
+            };
             self.dc.SetTarget(&bmp);
             self.dc.BeginDraw();
             self.dc.SetTransform(&Matrix3x2::identity());
@@ -142,7 +152,6 @@ impl Painter {
             self.dc.SetTransform(&Matrix3x2::identity());
             self.dc.PopAxisAlignedClip();
             let end = self.dc.EndDraw(None, None);
-            self.dc.SetTarget(None);
             r.and(end)
         }
     }

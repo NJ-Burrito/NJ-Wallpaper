@@ -93,6 +93,8 @@ pub struct Host {
     homes: Vec<(Species, (f32, f32))>,
     home: Option<(f32, f32)>,
     home_size: (i32, i32),
+    /// The animal the current `home` belongs to (each animal has its own nest).
+    home_for: Species,
     nest_moving: bool,
     species: Species,
     /// The cursor is on a pet's own pixels (the overlay then takes the click so the icon under the pet does not get it).
@@ -133,7 +135,7 @@ impl Host {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
             last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
-            ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, home: None, home_size: (0, 0), nest_moving: false,
+            ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, home: None, home_size: (0, 0), home_for: Species::Frog, nest_moving: false,
             species: Species::Frog, hover: false, shown: Vec::new() })
     }
 
@@ -158,6 +160,7 @@ impl Host {
             let mut b = Pet::new(self.seed.wrapping_add(7919 * (n + 1)), v.size.0 as f32, v.size.1 as f32);
             let at = self.brains[0].pos();
             b.place(at.0 + 150.0 * v.k * n as f32, at.1);
+            b.leave_nest_alone();
             self.brains.push(b);
         }
         self.brains.truncate(want);
@@ -278,7 +281,7 @@ impl Host {
         if self.tools_on && !tools_on { self.tools.normal(); }
         if !over { self.tools.normal(); self.tools.wipe = None; }
         self.tools_on = tools_on;
-        self.tools.reanchor(&items);
+        self.tools.reanchor(&items, dt);
         let animating = self.tools.tick(dt);
         self.items = items;
         calm && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nest_moving
@@ -286,9 +289,10 @@ impl Host {
 
     /// The nest of the animal now on the desktop (overlay pixels): the stored one, or a free spot picked once.
     fn nest_for(&mut self, v: &View, items: &[Item]) -> Option<(f32, f32)> {
-        if self.home.is_some() && self.home_size == v.size { return self.home; }
+        if self.home.is_some() && self.home_size == v.size && self.home_for == self.species { return self.home; }
         let (w, h) = (v.size.0 as f32, v.size.1 as f32);
         self.home_size = v.size;
+        self.home_for = self.species;
         let stored = self.homes.iter().find(|e| e.0 == self.species).map(|e| e.1);
         self.home = Some(match stored {
             Some(f) => tools::from_frac(f, w, h),
@@ -316,8 +320,8 @@ impl Host {
             match e {
                 Ev::Nest(p) => { self.home = Some(p); self.nest_moving = true; }
                 Ev::NestDropped(p) => { self.home = Some(p); self.nest_moving = false; self.set_home(p, v.size.0 as f32, v.size.1 as f32); }
-                Ev::Stroke(s) => if tools_on { self.tools.add_stroke(s); },
-                Ev::Costume(c) => if tools_on { self.tools.add_costume(c); },
+                Ev::Stroke(s) => if tools_on { dev_log(&format!("pets: a {:?} stroke", s.kind)); self.tools.add_stroke(s); },
+                Ev::Costume(c) => if tools_on { dev_log(&format!("pets: a {:?} costume on {}", c.kind, c.anchor)); self.tools.add_costume(c); },
             }
         }
     }
@@ -338,7 +342,7 @@ impl Host {
     pub fn render(&mut self, layer: &mut crate::layer::Layer, gfx: &Gfx, k: f32, ar: bool, force: bool) -> Result<bool> {
         if force { layer.invalidate(); self.shown.clear(); }
         let changed = self.changed();
-        if !changed && !force { return Ok(false); }
+        // (called even when nothing changed: the layer sends the frame still waiting to be read back, and notices a moved icon)
         layer.render(gfx, &self.painter, &self.scene(), k, ar, changed || force)
     }
 
@@ -348,7 +352,10 @@ impl Host {
     }
 
     /// "Back to normal", at once (the tray and the settings button): every stroke and costume goes, and the pets put their tools down.
-    pub fn normal(&mut self) { self.tools.normal(); }
+    pub fn normal(&mut self) {
+        dev_log(&format!("pets: back to normal ({} strokes, {} costumes cleared)", self.tools.strokes.len(), self.tools.costumes.len()));
+        self.tools.normal();
+    }
 
     /// The pets curl up on the overlay (the wallpaper is paused): closed eyes, "z z", no bubble, no tools in hand.
     pub fn asleep_poses(&mut self) {
@@ -375,6 +382,9 @@ impl Host {
         self.draw(target, v, ar);
     }
 }
+
+/// Dev measurement (`NJW_FRAMESTATS=1`): what the pets ask for goes to the log.
+fn dev_log(s: &str) { if std::env::var_os("NJW_FRAMESTATS").is_some() { crate::app::log(s); } }
 
 /// What makes a pose look different on screen, quantised so that breathing and the clock alone change nothing: positions to half a
 /// pixel, the squash to 0.05 (a breath is 0.02), the running clock only while a mark that moves with it is on screen.

@@ -154,6 +154,8 @@ pub use props::{dynamic_bbox, union, NestDraw, Rect4, Scene};
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
     /// Round 3 shapes (leaf, star, crown ...), made on first use.
     factory: ID2D1Factory1, geo: RefCell<Option<Rc<props::Geo>>>,
+    /// The overlay's bitmap as a Direct2D target (made once: the texture never changes) and the last speech bubble's text layout.
+    tgt: RefCell<Option<(usize, ID2D1Bitmap1)>>, bubble_cache: RefCell<Option<(String, u32, bool, IDWriteTextLayout, DWRITE_TEXT_METRICS)>>,
     /// Bubble tail and night cap, built once.
     tail: ID2D1PathGeometry1, cap: ID2D1PathGeometry1,
     /// Unit half disc (flat edge on y = 0, round side up) for lids, and a unit heart.
@@ -331,7 +333,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -737,10 +739,19 @@ impl Painter {
 
     /// A speech bubble above the head at (`x`, `head`).
     unsafe fn bubble(&self, text: &str, x: f32, head: f32, k: f32, size: (f32, f32), ar: bool) -> Result<()> {
-        let f = self.format(14.0 * k, DWRITE_FONT_WEIGHT_MEDIUM, ar)?;
-        let layout = self.dw.CreateTextLayout(&w16(text), &f, 240.0 * k, 200.0 * k)?;
-        let mut m = DWRITE_TEXT_METRICS::default();
-        layout.GetMetrics(&mut m)?;
+        // the same bubble is drawn for seconds: its layout is made once
+        let cached = self.bubble_cache.borrow().as_ref().filter(|c| c.0 == text && c.1 == k.to_bits() && c.2 == ar).map(|c| (c.3.clone(), c.4));
+        let (layout, m) = match cached {
+            Some(c) => c,
+            None => {
+                let f = self.format(14.0 * k, DWRITE_FONT_WEIGHT_MEDIUM, ar)?;
+                let layout = self.dw.CreateTextLayout(&w16(text), &f, 240.0 * k, 200.0 * k)?;
+                let mut m = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut m)?;
+                *self.bubble_cache.borrow_mut() = Some((text.to_string(), k.to_bits(), ar, layout.clone(), m));
+                (layout, m)
+            }
+        };
         let pad = 9.0 * k;
         let (bw, bh) = (m.width + pad * 2.0, m.height + pad * 1.6);
         let left = (x - bw / 2.0).clamp(4.0 * k, (size.0 - bw - 4.0 * k).max(0.0));

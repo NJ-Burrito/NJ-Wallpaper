@@ -47,6 +47,12 @@ pub struct Overlay {
 extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        // a click the layer took (only while the cursor is on a pet) would otherwise leave the focus where it was; the desktop is
+        // what a click on the pet used to activate, and the pets' mouse rules wait for that
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN => {
+            unsafe { if let Ok(owner) = GetWindow(h, GW_OWNER) { let _ = SetForegroundWindow(owner); } }
+            LRESULT(0)
+        }
         WM_ERASEBKGND => LRESULT(1),
         _ => unsafe { DefWindowProcW(h, m, w, l) },
     }
@@ -127,8 +133,8 @@ impl Overlay {
     #[cfg(test)]
     pub fn placed_ok(&self) -> bool { placement_ok(&stack(self.hwnd, self.owner).iter().map(|s| s.1).collect::<Vec<_>>()) }
 
-    /// Copy `rows` of BGRA premultiplied pixels (`src_stride` bytes per row) into the bitmap at `dirty`'s top-left and push `dirty` to the screen.
-    pub fn update(&mut self, dirty: RECT, src: &[u8], src_stride: usize) {
+    /// Copy BGRA premultiplied pixels (`src_stride` bytes per row, the first row is `dirty`'s top row) into the bitmap; nothing is shown until `commit`.
+    pub fn write(&mut self, dirty: RECT, src: &[u8], src_stride: usize) {
         let dirty = RECT { left: dirty.left.max(0), top: dirty.top.max(0), right: dirty.right.min(self.size.0), bottom: dirty.bottom.min(self.size.1) };
         if dirty.right <= dirty.left || dirty.bottom <= dirty.top { return; }
         let row = (dirty.right - dirty.left) as usize * 4;
@@ -136,8 +142,14 @@ impl Overlay {
             let Some(s) = src.get(n * src_stride..n * src_stride + row) else { return };
             unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), self.bits.add(y as usize * self.stride() + dirty.left as usize * 4), row); }
         }
-        self.push(dirty);
     }
+
+    /// Send the part of the bitmap in `dirty` to the screen.
+    pub fn commit(&mut self, dirty: RECT) { self.push(dirty); }
+
+    /// `write` then `commit` in one call.
+    #[cfg(test)]
+    pub fn update(&mut self, dirty: RECT, src: &[u8], src_stride: usize) { self.write(dirty, src, src_stride); self.commit(dirty); }
 
     /// Fill a rect with one premultiplied colour (a flat test fill).
     #[cfg(test)]
