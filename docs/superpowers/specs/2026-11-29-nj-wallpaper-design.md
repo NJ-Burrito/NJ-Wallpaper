@@ -115,4 +115,4 @@ Each phase ends with: build, unit tests, a measured CPU/RAM run per preset (scri
 - Pet art: simple vector/pixel sprite drawn in code for v1.
 - Font for widgets: **Thmanyah** (house rule), loaded from the local font install, never
   bundled in a public release.
-- Project location `Desktop\NJ-Wallpaper`, own git repo; not client work, so no Jira Task.
+- Project location `Desktop\NJ-Wallpaper`, own git repo; a personal project, so no work-tracker task.

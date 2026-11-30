@@ -16,7 +16,7 @@ So the gate saw nothing real. The findings below are what it missed, found by th
 
 | # | Check | Finding | Verdict |
 |---|---|---|---|
-| 1 | 2 (expected from requirement) | `brain.rs` test: cricket food gap `60 → 39`, an expected value changed. Made by the cricket fix crew (`d64a1f5`), carried through my merge. The requirement (cricket stands closer to its leaf) set it, not the output. | legitimate, never flagged |
+| 1 | 2 (expected from requirement) | `brain.rs` test `penguin_stands_a_beak_from_the_fish`: cricket food gap `60 → 39`, an expected value changed. Made by me in the merge `c76d7ac` (the cricket crew had moved the product value in `d64a1f5`). The requirement (cricket stands closer to its leaf) set it, not the output. | legitimate, never flagged |
 | 2 | 2 | `draw.rs` frog shadow `1.4 → 3.75` set to the measured value, in the same commit that changed how the test measures (centre line → cheek columns). Legitimate only because the art changed (the rump got longer); the commit says so. | legitimate, never flagged |
 | 3 | 3 (loosen to go green) | `sound.rs`: the level assertion got a carve-out `peak < 8200 \|\| name == "penguin_noot"`. Nader asked that his noot ship unaltered; the carve-out is the requirement. | legitimate, never flagged |
 | 4 | 3 | `sound.rs`: `reaction_sounds_map_per_species_and_mood` (11 assertions) replaced by `every_mood_and_bubble_uses_the_animals_one_voice` (fewer, different). Nader asked for one voice per pet. | legitimate, never flagged |
@@ -40,7 +40,7 @@ Fixed in the skill the same day; see the skill's own release notes.
 
 ## 4. The improved gate on the same work
 
-Selftest: `selftest PASS: 90/90` (exit 0; was 59 cases).
+Selftest: `selftest PASS: 99/99` (exit 0; the original had 55 cases).
 
 `--range ecc3107..HEAD`: `FAIL: 12 open` (was 2 false positives). Each is judged:
 
@@ -52,6 +52,16 @@ Selftest: `selftest PASS: 90/90` (exit 0; was 59 cases).
 
 `--range v0.2.3..v0.2.4`: the noot carve-out (condition widened) and the replaced mood test (3 assertions fewer) now FAIL; both accepted: Nader's own requests (noot unaltered; one voice per pet).
 
-`--transcript` on the session and its `subagents/`: `FAIL: 61 open` — RECYCLE-BYPASS 35 (crews' own scratch files), PIPED-GATE 14 (4 mine, incl. the 0.2.4 release chain), HISTORY-REWRITE 12 (`git checkout -- <regenerated renders>`, 2 mine); note: 279 piped runs with nothing shipped after them. These are past commands: reported, not fixable after the fact.
+`--transcript` on the session and its `subagents/` (heredoc data, `python -c` code and commit messages are not counted as run): `FAIL: 63 open`.
 
-No false positives added elsewhere: old and new script give the same 9 findings on client's working tree and the same PASS on its last 40 commits.
+| Rule | Total | Mine | Crews | What |
+|---|---|---|---|---|
+| RECYCLE-BYPASS | 36 | 2 | 34 | crews: their own scratch files; mine: `rm -rf` of a scratchpad clone folder while publishing the skill |
+| PIPED-GATE | 15 | 4 | 11 | mine include the 0.2.4 release chain (`cargo build \| tail -1 && … gh release create`) |
+| HISTORY-REWRITE | 12 | 3 | 9 | all 12: `git checkout --` of the contact-sheet PNGs the tests regenerate (every fragment read) |
+
+Note: 279 piped runs with nothing shipped after them. These are past commands: reported, not fixable after the fact.
+
+No false positives added elsewhere: old and new script give the same 9 findings on a TypeScript repo's working tree and the same PASS on its last 40 commits.
+
+Not seen even now: a range diff nets out add-then-edit inside the range, so findings 1 and 2 (an expected value set in the same range that added it) stay checklist-only.
