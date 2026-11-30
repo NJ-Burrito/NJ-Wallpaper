@@ -145,7 +145,7 @@ fn op_rename(c: &Config, m: &Value) -> Op {
 
 fn op_remove(c: &Config, m: &Value) -> Op {
     let all = paths_of(m);
-    let paths: Vec<PathBuf> = all.iter().filter(|p| library::in_library(&c.library, p) && p.is_file() && crate::media::kind(p).is_some()).cloned().collect();
+    let paths = library::removable(&c.library, &all);
     let order: Vec<PathBuf> = library::list(&c.library, c.lib_sort, seed()).into_iter().map(|e| e.path).collect();
     // a screen showing a removed file moves on first; a video is let go before the file is touched
     let mut video = false;

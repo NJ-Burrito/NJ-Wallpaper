@@ -12,9 +12,11 @@ use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGISurface};
 
 pub struct Aux { dc: ID2D1DeviceContext, tex: Option<((u32, u32), ID3D11Texture2D)> }
 
+/// The target is premultiplied like the backbuffer; the source ignores its alpha byte (a video frame is opaque,
+/// and the Media Engine does not promise 255 there).
 fn props(target: bool) -> D2D1_BITMAP_PROPERTIES1 {
     D2D1_BITMAP_PROPERTIES1 {
-        pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+        pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: if target { D2D1_ALPHA_MODE_PREMULTIPLIED } else { D2D1_ALPHA_MODE_IGNORE } },
         dpiX: 96.0, dpiY: 96.0,
         bitmapOptions: if target { D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW } else { D2D1_BITMAP_OPTIONS_NONE },
         ..Default::default()
@@ -97,13 +99,13 @@ mod tests {
     }
 
     /// The Direct2D stretch that Stretch and the blurred background rely on, run offscreen: a 4 x 2 picture
-    /// (left half red, right half blue) is stretched over the middle of an 8 x 8 target that is cleared green.
+    /// (left half red, right half blue, alpha byte 0 as a video frame may deliver it) is stretched over the middle of an 8 x 8 target that is cleared green.
     #[test]
     fn stretch_draw_scales_a_texture_onto_a_target() {
         unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
         let gfx = Gfx::new().expect("d3d device");
-        let red = [0u8, 0, 255, 255];
-        let blue = [255u8, 0, 0, 255];
+        let red = [0u8, 0, 255, 0];
+        let blue = [255u8, 0, 0, 0];
         let src: Vec<u8> = (0..8).flat_map(|i| if i % 4 < 2 { red } else { blue }).collect();
         let src = texture(&gfx, 4, 2, Some(&src));
         let target = texture(&gfx, 8, 8, None);

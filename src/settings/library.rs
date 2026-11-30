@@ -168,10 +168,17 @@ pub fn remove_folder(lib: &Path, name: &str) -> Result<(), &'static str> {
     std::fs::remove_dir(&d).map_err(|_| "lib_err_not_empty")
 }
 
+/// The paths from the page that may be removed: library media files that exist, nothing else.
+pub fn removable(lib: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().filter(|p| in_library(lib, p) && p.is_file() && crate::media::kind(p).is_some()).cloned().collect()
+}
+
 /// Send one file to the Recycle Bin (never a permanent delete). WANTNUKEWARNING makes Windows ask
 /// instead of silently destroying a file the bin cannot hold.
 pub fn recycle(p: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
+    // SHFileOperation deletes for good (no bin) when the path is not fully qualified
+    if !p.is_absolute() { return Err("not an absolute path".into()); }
     let mut from: Vec<u16> = p.as_os_str().encode_wide().collect();
     from.extend([0, 0]);
     let mut op = SHFILEOPSTRUCTW {
@@ -315,6 +322,18 @@ mod tests {
     }
 
     #[test]
+    fn only_library_media_can_be_removed() {
+        let d = tmp("rm");
+        let lib = d.join("lib");
+        std::fs::create_dir_all(lib.join("Sub").join("deep")).unwrap();
+        for f in [lib.join("a.jpg"), lib.join("Sub").join("b.mp4"), lib.join("Sub").join("deep").join("c.jpg"), lib.join("notes.txt"), d.join("outside.jpg")] { std::fs::write(f, b"x").unwrap(); }
+        let ask = [lib.join("a.jpg"), lib.join("Sub").join("b.mp4"), lib.join("Sub").join("deep").join("c.jpg"), lib.join("notes.txt"), d.join("outside.jpg"),
+            lib.join("..").join("outside.jpg"), lib.join("missing.jpg"), lib.join("Sub")];
+        assert_eq!(removable(&lib, &ask), [lib.join("a.jpg"), lib.join("Sub").join("b.mp4")]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn names_are_checked() {
         for ok in ["Cars", "my pics", "a.b", "نادر"] { assert!(valid_name(ok), "{ok}"); }
         for bad in ["", " ", " x", "x ", "x.", ".", "..", "a/b", "a\\b", "a:b", "a?", "CON", "nul.txt", "COM3", "LPT9", "a\"b", &"x".repeat(101)] { assert!(!valid_name(bad), "{bad:?}"); }
@@ -366,6 +385,13 @@ mod tests {
         assert!(!f.exists(), "the file is gone from the folder");
         assert!(count() > before, "and it is in the Recycle Bin (a permanent delete would not add an item)");
         assert!(recycle_retry(&f).is_ok(), "a file that is already gone is not an error");
+        // a relative path would be deleted for good by the shell: it is refused before anything happens
+        std::fs::write(lib.join("rel.jpg"), b"x").unwrap();
+        let old = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&lib).unwrap();
+        let r = recycle(Path::new("rel.jpg"));
+        std::env::set_current_dir(old).unwrap();
+        assert!(r.is_err() && lib.join("rel.jpg").is_file());
         let _ = std::fs::remove_dir_all(&lib);
     }
 

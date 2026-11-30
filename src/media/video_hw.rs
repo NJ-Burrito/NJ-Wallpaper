@@ -25,7 +25,11 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 pub struct HwPlayer { eng: Option<IMFMediaEngine>, mgr: IMFDXGIDeviceManager, path: PathBuf, pos: f64,
     /// Texture + Direct2D helper for Stretch and the blurred background; dropped for good if the GPU refuses it.
-    aux: Option<Aux>, aux_failed: bool }
+    aux: Option<Aux>, aux_failed: bool, aux_miss: u32 }
+
+/// Ticks in a row the engine may refuse the helper texture before it is given up on (about 3 s at 30 fps).
+/// The first few misses are normal: no frame has been decoded yet.
+const AUX_MISS_MAX: u32 = 90;
 
 /// A blurred background is the frame drawn this much smaller and scaled back up.
 const BLUR_DOWN: i32 = 24;
@@ -54,7 +58,7 @@ impl HwPlayer {
     pub fn new(gfx: &Gfx, path: &Path) -> Result<HwPlayer> {
         let mgr = gfx.dxgi_manager.clone().unwrap();
         let eng = start(&mgr, path, 0.0)?;
-        Ok(HwPlayer { eng: Some(eng), mgr, path: path.to_path_buf(), pos: 0.0, aux: None, aux_failed: false })
+        Ok(HwPlayer { eng: Some(eng), mgr, path: path.to_path_buf(), pos: 0.0, aux: None, aux_failed: false, aux_miss: 0 })
     }
 
     pub fn tick(&mut self, gfx: &Gfx, s: &Surface, o: &FitOpts) -> bool {
@@ -68,15 +72,16 @@ impl HwPlayer {
             // Stretch: the engine would letterbox, so the frame goes through a texture
             if o.fit == Fit::Stretch && !self.aux_failed {
                 match self.stretch(gfx, &eng, &bb, (w, h), s.size, &border) {
-                    Ok(drawn) => return drawn,
+                    Ok(true) => { self.aux_miss = 0; return true; }
+                    Ok(false) => if self.miss("stretch") { return false; },
                     Err(e) => { crate::app::log(&format!("stretch via Direct2D failed, showing Fit: {e}")); self.aux_failed = true; }
                 }
             }
             if needs_bg(o) {
                 if o.blur && !self.aux_failed {
                     match self.blur_bg(gfx, &eng, &bb, (w, h), s.size, &border) {
-                        Ok(true) => {}
-                        Ok(false) => return false,
+                        Ok(true) => self.aux_miss = 0,
+                        Ok(false) => if self.miss("blurred background") { return false; } else { let _ = s.clear_rgb(gfx, o.bg); },
                         Err(e) => { crate::app::log(&format!("blurred background failed, using the colour: {e}")); self.aux_failed = true; let _ = s.clear_rgb(gfx, o.bg); }
                     }
                 } else { let _ = s.clear_rgb(gfx, o.bg); }
@@ -89,6 +94,15 @@ impl HwPlayer {
             }
             any
         }
+    }
+
+    /// The engine refused the helper texture this tick. True = keep waiting for a frame; false = gave up (logged, plain path from now on).
+    fn miss(&mut self, what: &str) -> bool {
+        self.aux_miss += 1;
+        if self.aux_miss <= AUX_MISS_MAX { return true; }
+        crate::app::log(&format!("{what}: the Media Engine never filled the helper texture, using the plain path"));
+        self.aux_failed = true;
+        false
     }
 
     fn aux(&mut self, gfx: &Gfx) -> Result<&mut Aux> {
