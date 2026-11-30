@@ -31,6 +31,9 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 /// Sprite cell in pixels, and the art units one cell spans (the animal's centre is the cell's centre).
 pub const CELL: f32 = 160.0;
 const UNITS: f32 = 280.0;
+/// Pixels the sampled source rect is pulled in from its cell's edge: with linear filtering a sample on the very edge would blend in
+/// the neighbouring cell of the sheet (a coloured line along the cell's edge, worst when the sprite is turned).
+const INSET: f32 = 0.5;
 /// Where the standing penguin's feet are below the cell centre, in art units.
 const FEET: f32 = 83.0;
 /// Occupancy mask resolution per cell (for picking the pet up by its pixels).
@@ -56,7 +59,7 @@ pub struct Art {
 pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
-            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 0.0) },
+            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 1.4) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 7, size: 120.0, stand: false,
             eyes: &[(82.0, 48.0), (118.0, 48.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 70.0, shadow: (34.0, 22.0, 2.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
@@ -70,6 +73,10 @@ pub fn art(sp: Species) -> Art {
 const CHEEKS_PNG: &[u8] = include_bytes!("../../assets/pets/frogcheeks.png");
 /// Where the cheeks sit on the frog (art units, head up): x of the left and right one, and their common y.
 const CHEEK_AT: ([f32; 2], f32) = ([71.0, 129.0], 158.0);
+
+/// The frog's night cap: where its band sits (the fraction of the way from the centre to the snout) and its size. The band is
+/// narrow enough, and far enough back, to sit between the frog's eyes without covering their inner edges.
+const FROG_CAP: (f32, f32) = (0.4, 0.82);
 
 /// Eye socket of the penguin seen from the side.
 const SIDE_EYE: (f32, f32) = (128.0, 90.0);
@@ -166,6 +173,14 @@ pub fn heading_cell(heading: f32) -> (u32, f32) {
     let mut rest = deg - i as f32 * 45.0;
     if rest > 180.0 { rest -= 360.0; }
     (i, rest.to_radians())
+}
+
+/// The source and the destination rect to draw sprite cell (`col`, `row`) of a sheet into `dest`. The source is inset by `INSET`
+/// and the destination shrinks by the same fraction of its size, so every pixel of the cell still lands exactly where it did.
+fn cell_rects(col: u32, row: u32, dest: D2D_RECT_F) -> (D2D_RECT_F, D2D_RECT_F) {
+    let (x, y) = (col as f32 * CELL, row as f32 * CELL);
+    let (dx, dy) = ((dest.right - dest.left) * INSET / CELL, (dest.bottom - dest.top) * INSET / CELL);
+    (rf(x + INSET, y + INSET, x + CELL - INSET, y + CELL - INSET), rf(dest.left + dx, dest.top + dy, dest.right - dx, dest.bottom - dy))
 }
 
 /// Where and how one pose is drawn: the sprite cell, the 2×2 transform around the anchor, and where the anchor goes.
@@ -383,8 +398,8 @@ impl Painter {
         // the sprite
         let m = Matrix3x2 { M11: lay.m[0], M12: lay.m[1], M21: lay.m[2], M22: lay.m[3], M31: lay.at.0, M32: lay.at.1 };
         dc.SetTransform(&m);
-        let src = rf(lay.col as f32 * CELL, lay.row as f32 * CELL, (lay.col + 1) as f32 * CELL, (lay.row + 1) as f32 * CELL);
-        dc.DrawBitmap(&bmp, Some(&lay.dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
+        let (src, dest) = cell_rects(lay.col, lay.row, lay.dest);
+        dc.DrawBitmap(&bmp, Some(&dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
 
         // the frog's rump cheeks: a painted layer over the body, scaled and nudged by the brain's springs
         if p.species == Species::Frog { self.draw_cheeks(p, &lay); }
@@ -440,8 +455,9 @@ impl Painter {
 
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
-            let hc = (lay.at.0 + cs * a.snout * 0.5 * lay.u, lay.at.1 + sn * a.snout * 0.5 * lay.u);
-            let cs_ = kp * match p.species { Species::Cricket => 0.62, Species::Lizard => 0.85, _ => 1.0 };
+            let (frac, size) = match p.species { Species::Cricket => (0.5, 0.62), Species::Lizard => (0.5, 0.85), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
+            let hc = (lay.at.0 + cs * a.snout * frac * lay.u, lay.at.1 + sn * a.snout * frac * lay.u);
+            let cs_ = kp * size;
             dc.SetTransform(&Matrix3x2 { M11: cs * cs_, M12: sn * cs_, M21: -sn * cs_, M22: cs * cs_, M31: hc.0, M32: hc.1 });
             dc.FillGeometry(&self.cap, self.c(0xD9584A, 1.0), None);
             dc.DrawGeometry(&self.cap, self.c(0x4A1C0A, 1.0), 1.4, None);
@@ -495,8 +511,8 @@ impl Painter {
         for i in 0..2 {
             let (r, t) = cheek_local(lay.ang, lay.u, i, p.cheeks[i]);
             self.dc.SetTransform(&Self::local(lay, r, t));
-            let src = rf(lay.col as f32 * CELL, i as f32 * CELL, (lay.col + 1) as f32 * CELL, (i + 1) as f32 * CELL);
-            self.dc.DrawBitmap(&bmp, Some(&lay.dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
+            let (src, dest) = cell_rects(lay.col, i as u32, lay.dest);
+            self.dc.DrawBitmap(&bmp, Some(&dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
         }
     }
 
@@ -860,6 +876,200 @@ mod tests {
                     assert!(inside, "{sp:?} row {row}: no paint at the body's centre");
                 }
             }
+        }
+    }
+
+    // ---- the frog's sheets, measured (the fix crew of 2026-11-30; `tools/frog-audit.py` prints the same numbers) ----
+
+    /// The decoded sheet as BGRA bytes (premultiplied, which leaves alpha alone) with its width.
+    fn pixels(png: &[u8]) -> (usize, Vec<u8>) {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+            let stream = wic.CreateStream().unwrap();
+            stream.InitializeFromMemory(png).unwrap();
+            let frame = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad).unwrap().GetFrame(0).unwrap();
+            let conv = wic.CreateFormatConverter().unwrap();
+            conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).unwrap();
+            let (mut w, mut h) = (0u32, 0u32);
+            conv.GetSize(&mut w, &mut h).unwrap();
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            conv.CopyPixels(std::ptr::null(), w * 4, &mut buf).unwrap();
+            (w as usize, buf)
+        }
+    }
+    const FROG_PNG: &[u8] = include_bytes!("../../assets/pets/frog.png");
+    const C: usize = CELL as usize;
+    /// BGRA of the pixel (`x`, `y`) of cell (`col`, `row`).
+    fn px(sheet: &(usize, Vec<u8>), col: usize, row: usize, x: usize, y: usize) -> [u8; 4] {
+        let i = ((row * C + y) * sheet.0 + col * C + x) * 4;
+        sheet.1[i..i + 4].try_into().unwrap()
+    }
+    /// Where art point (`ax`, `ay`) lands in cell pixels at heading column `col` (the sprite is baked turned by col x 45 degrees).
+    fn art_px(col: usize, (ax, ay): (f32, f32)) -> (f32, f32) {
+        let u = CELL / UNITS;
+        let v = apply(rot(col as f32 * PI / 4.0), ((ax - 100.0) * u, (ay - 100.0) * u));
+        (CELL / 2.0 + v.0, CELL / 2.0 + v.1)
+    }
+    /// The alpha-weighted centre of a cell's paint, relative to the cell centre, optionally only inside a disc of radius `r` px.
+    fn paint_centre(sheet: &(usize, Vec<u8>), col: usize, row: usize, r: Option<f32>) -> (f32, f32) {
+        let (mut sx, mut sy, mut sw) = (0.0f64, 0.0f64, 0.0f64);
+        for y in 0..C { for x in 0..C {
+            let (dx, dy) = (x as f32 + 0.5 - CELL / 2.0, y as f32 + 0.5 - CELL / 2.0);
+            if r.is_some_and(|r| dx * dx + dy * dy > r * r) { continue; }
+            let a = px(sheet, col, row, x, y)[3] as f64;
+            sx += a * dx as f64; sy += a * dy as f64; sw += a;
+        } }
+        ((sx / sw) as f32, (sy / sw) as f32)
+    }
+
+    /// No pose of the frog or of its cheeks touches its cell: a 4 px band along every edge of every cell is fully transparent.
+    /// (The air pose's hind legs used to run out of the cell on the four diagonal headings and were cut off.)
+    #[test]
+    fn frog_cells_keep_a_clear_gutter() {
+        const GUTTER: usize = 4;
+        for (name, png, rows) in [("frog", FROG_PNG, 6usize), ("frogcheeks", CHEEKS_PNG, 2)] {
+            let sheet = pixels(png);
+            for row in 0..rows { for col in 0..8usize { for y in 0..C { for x in 0..C {
+                let edge = x < GUTTER || y < GUTTER || x >= C - GUTTER || y >= C - GUTTER;
+                assert!(!edge || px(&sheet, col, row, x, y)[3] == 0, "{name} row {row} col {col}: paint at ({x}, {y}) inside the {GUTTER} px gutter");
+            } } } }
+        }
+    }
+
+    /// The body sits where it did in every pose: the centre of the paint near the middle of the cell moves by 1 px at most between
+    /// the idle frame and any other, at every heading (the limbs change, the body does not hop between frames).
+    #[test]
+    fn frog_body_does_not_drift_between_poses() {
+        let sheet = pixels(FROG_PNG);
+        for col in 0..8 {
+            let base = paint_centre(&sheet, col, 0, Some(38.0));
+            for row in 1..6 {
+                let c = paint_centre(&sheet, col, row, Some(38.0));
+                let d = (c.0 - base.0).hypot(c.1 - base.1);
+                assert!(d <= 1.0, "heading {col}, row {row}: the body centre moved {d:.2} px from the idle frame");
+            }
+        }
+    }
+
+    /// The live overlays are drawn at fixed art coordinates; at every heading they must fall on the painted features: the pupils on
+    /// the eye sockets (and the lids with them), the tongue and the open mouth at the snout, the cheeks over the rump.
+    #[test]
+    fn frog_overlay_anchors_fall_on_the_painted_features() {
+        let (frog, cheeks) = (pixels(FROG_PNG), pixels(CHEEKS_PNG));
+        let a = art(Species::Frog);
+        for col in 0..8usize {
+            // eye sockets: the pupil disc (radius 4 art units) is on opaque paint, in every pose
+            for row in 0..6usize { for &e in a.eyes {
+                for (dx, dy) in [(0.0f32, 0.0f32), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)] {
+                    let (x, y) = art_px(col, (e.0 + dx, e.1 + dy));
+                    assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: eye anchor {e:?}+({dx},{dy}) is not on paint");
+                }
+            } }
+            // the snout (where the tongue starts) is on the head's edge: paint just inside it, nothing well beyond
+            for row in 0..6usize {
+                let (x, y) = art_px(col, (100.0, 100.0 - a.snout + 4.0));
+                assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: the snout is not on the head");
+                let (x, y) = art_px(col, (100.0, 100.0 - a.snout - 8.0));
+                // (the open mouth of row 5 reaches past the snout by design)
+                assert!(row == 5 || px(&frog, col, row, x as usize, y as usize)[3] == 0, "row {row}, heading {col}: the snout anchor floats away from the head");
+            }
+            // the open mouth is drawn at 93 % of the snout: that spot is the painted red mouth on the mouth frame (BGRA: red above green)
+            let (x, y) = art_px(col, (100.0, 100.0 - a.snout * 0.93));
+            let m = px(&frog, col, 5, x as usize, y as usize);
+            assert!(m[3] == 255 && m[2] > m[1] + 60, "heading {col}: the mouth anchor is not on the painted mouth: {m:?}");
+            // the cheeks: each one's paint is centred on its anchor, and the anchor is on the body
+            for i in 0..2usize {
+                let c = paint_centre(&cheeks, col, i, None);
+                let want = art_px(col, (CHEEK_AT.0[i], CHEEK_AT.1));
+                let d = (c.0 + CELL / 2.0 - want.0).hypot(c.1 + CELL / 2.0 - want.1);
+                assert!(d < 0.5, "heading {col}, cheek {i}: painted {d:.2} px away from its anchor");
+                for row in 0..6usize { assert_eq!(px(&frog, col, row, want.0 as usize, want.1 as usize)[3], 255, "row {row}, heading {col}, cheek {i}: the anchor is off the body"); }
+            }
+        }
+    }
+
+    /// While a cheek bulges, squeezes or is pushed back by its spring (-1.3 .. 1.3), its centre stays on the frog's body: it never
+    /// comes loose from the rump, at any heading.
+    #[test]
+    fn frog_cheeks_stay_on_the_body_through_the_jiggle() {
+        let (frog, cheeks) = (pixels(FROG_PNG), pixels(CHEEKS_PNG));
+        let u = CELL / UNITS;
+        for col in 0..8usize { for i in 0..2usize {
+            let c = paint_centre(&cheeks, col, i, None);
+            for j in [-1.3f32, -0.7, 0.0, 0.7, 1.3] {
+                let (r, t) = cheek_local(col as f32 * PI / 4.0, u, i, j);
+                let q = apply(r, c);
+                let (qx, qy) = (CELL / 2.0 + q.0 + t.0, CELL / 2.0 + q.1 + t.1);
+                for row in 0..6usize { assert_eq!(px(&frog, col, row, qx as usize, qy as usize)[3], 255, "row {row}, heading {col}, cheek {i}, spring {j}: its centre left the body ({qx:.1}, {qy:.1})"); }
+            }
+        } }
+    }
+
+    /// The source rect is pulled in by half a pixel on every side, inside its cell, and the destination shrinks with it so every
+    /// pixel of the cell still lands where it did.
+    #[test]
+    fn sampled_source_rects_stay_inside_their_cell_and_keep_the_mapping() {
+        let dest = rf(-75.0, -75.0, 75.0, 75.0);
+        for (col, row) in [(0u32, 0u32), (7, 5), (3, 2)] {
+            let (src, d) = cell_rects(col, row, dest);
+            let (x, y) = (col as f32 * CELL, row as f32 * CELL);
+            assert_eq!((src.left, src.top, src.right, src.bottom), (x + 0.5, y + 0.5, x + CELL - 0.5, y + CELL - 0.5));
+            // cell pixel positions 0 .. 160 map to the same destination as with the whole cell
+            for cx in [0.0f32, 40.0, 100.0, 160.0] {
+                let new = d.left + (x + cx - src.left) / (src.right - src.left) * (d.right - d.left);
+                let old = dest.left + cx / CELL * (dest.right - dest.left);
+                assert!((new - old).abs() < 1e-3, "cell {col},{row}: x {cx} maps to {new}, was {old}");
+            }
+        }
+    }
+
+    /// The night cap's band (12 logical units half-width in cap space) sits between the frog's eyes: it clears their inner edges
+    /// across the body, and its band is no further forward than the eyes' centres along it.
+    #[test]
+    fn frog_night_cap_sits_between_the_eyes() {
+        let a = art(Species::Frog);
+        let to_logical = a.size / UNITS; // logical units per art unit
+        let (frac, size) = FROG_CAP;
+        let half_width = 12.0 * size;
+        let eye_inner = (a.eyes[1].0 - 100.0 - 8.9 * a.eye_s) * to_logical;
+        assert!(half_width < eye_inner, "the cap ({half_width:.2}) is wider than the gap between the eyes ({eye_inner:.2})");
+        let band = a.snout * frac * to_logical + 6.0 * size;
+        let eye_centre = (100.0 - a.eyes[0].1) * to_logical;
+        assert!(band <= eye_centre, "the cap's band ({band:.1}) lies ahead of the eyes ({eye_centre:.1})");
+        // the pompom stays on the frog's back, short of the cheeks
+        let pompom = a.snout * frac * to_logical - 30.0 * size;
+        let cheek_front = -(CHEEK_AT.1 - 24.0 - 100.0) * to_logical;
+        assert!(pompom - 5.5 * size > cheek_front, "the pompom ({pompom:.1}) reaches the cheeks ({cheek_front:.1})");
+    }
+
+    /// All eight headings are baked about the cell's centre, the same pivot the app turns the last few degrees around: the body
+    /// centre of every heading, turned back to head-up, is where it is in the first column (so a turn in place never swings the
+    /// body, and the switch from one heading to the next at 22.5 degrees does not jump).
+    #[test]
+    fn frog_headings_share_one_pivot() {
+        let sheet = pixels(FROG_PNG);
+        for row in 0..6 {
+            let base = paint_centre(&sheet, 0, row, Some(38.0));
+            for col in 1..8 {
+                let back = apply(rot(-(col as f32) * PI / 4.0), paint_centre(&sheet, col, row, Some(38.0)));
+                let d = (back.0 - base.0).hypot(back.1 - base.1);
+                assert!(d < 0.5, "row {row}, heading {col}: the body centre sits {d:.2} px off the first heading's once turned back");
+            }
+        }
+    }
+
+    /// The ground shadow is centred under the body: its shift towards the tail is how far the body's centre (the extent of the paint
+    /// along the head axis) lies behind the sprite's centre, in logical units, in every pose that does not open the mouth.
+    #[test]
+    fn frog_shadow_is_centred_under_the_body() {
+        let sheet = pixels(FROG_PNG);
+        let a = art(Species::Frog);
+        for row in 0..5usize {
+            let ys: Vec<usize> = (0..C).filter(|&y| px(&sheet, 0, row, C / 2 - 1, y)[3] > 128).collect();
+            let behind = ((ys[0] + ys[ys.len() - 1] + 1) as f32 / 2.0 - CELL / 2.0) * a.size / CELL;
+            assert!((behind - a.shadow.2).abs() < 0.3, "row {row}: the body's centre is {behind:.2} behind the sprite's, the shadow is shifted {:.2}", a.shadow.2);
         }
     }
 }

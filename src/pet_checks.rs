@@ -287,4 +287,90 @@ fn render_moods_sheet() {
     }
 }
 
+/// The frog drawn live (sprite, cheeks, pupils, lids, night cap, tongue, open mouth, shadow) at all eight headings, to
+/// measurements/ui/frog-fix-live.png: the overlays are checked against the painted art by eye, and the sheet asserts that every
+/// cell holds a drawing and that the resting and the angry frog stay inside their 190 x 200 px slot.
+#[test]
+fn render_frog_live_sheet() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::{Anim, Eating, Face, Feel, Species};
+    use std::f32::consts::FRAC_PI_2;
+    use windows::core::*;
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (8 * 190u32, 5 * 200u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mut tex = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        let tex = tex.unwrap();
+        let mut rtv = None;
+        gfx.device.CreateRenderTargetView(&tex, None, Some(&mut rtv)).unwrap();
+        gfx.ctx.ClearRenderTargetView(&rtv.unwrap(), &[0.16, 0.30, 0.45, 1.0]);
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let k = 1.25;
+        let sp = Species::Frog;
+        for row in 0..5usize {
+            let poses: Vec<Pose> = (0..8usize).map(|n| {
+                let (x, y) = (95.0 + n as f32 * 190.0, 105.0 + row as f32 * 200.0);
+                let heading = -FRAC_PI_2 + n as f32 * std::f32::consts::FRAC_PI_4;
+                let base = Pose { x, y, heading, ..Pose::at_rest(sp) };
+                match row {
+                    0 => Pose { look: Some((0.7, 0.7)), ..base },
+                    1 => Pose { cap: true, look: None, face: Face::Sated, ..base },
+                    2 => Pose { anim: Anim::Eat(sp.eat_kind()), t: 0.2, eat: Some(Eating { kind: sp.eat_kind(), t: 0.2, target: (x + 220.0 * heading.cos(), y + 220.0 * heading.sin()) }), ..base },
+                    3 => Pose { face: Face::Surprised, anim: Anim::Held, t: 0.1, lift: 20.0, cheeks: [1.0, -0.8], ..base },
+                    _ => Pose { face: Face::Angry, feel: Feel::Angry, cheeks: [-1.2, 1.2], fx: 0.4, ..base },
+                }
+            }).collect();
+            painter.draw(&tex, &poses, k, (w as f32, h as f32), false).expect("draw");
+        }
+        let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+        let mut st = None;
+        gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+        let st = st.unwrap();
+        gfx.ctx.CopyResource(&st, &tex);
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+        let px = std::slice::from_raw_parts(map.pData as *const u8, (map.RowPitch * h) as usize).to_vec();
+        gfx.ctx.Unmap(&st, 0);
+        let stride = map.RowPitch as usize;
+        let bg = [115i32, 77, 41];
+        let drawn = |x: usize, y: usize| { let c = &px[y * stride + x * 4..y * stride + x * 4 + 3]; (c[0] as i32 - bg[0]).abs() + (c[1] as i32 - bg[1]).abs() + (c[2] as i32 - bg[2]).abs() > 90 };
+        let mut clipped = Vec::new();
+        for row in 0..5usize { for n in 0..8usize {
+            let (x0, y0) = (n * 190, row * 200);
+            let count = (0..200).flat_map(|y| (0..190).map(move |x| (x, y))).filter(|&(x, y)| drawn(x0 + x, y0 + y)).count();
+            assert!(count > 6_000, "row {row} heading {n}: almost nothing drawn ({count} px)");
+            // nothing is cut by the slot it is drawn in (its neighbours are 190 x 200 apart and the frog is under 190 px wide)
+            let edge = (0..200).any(|y| drawn(x0, y0 + y) || drawn(x0 + 189, y0 + y)) || (0..190).any(|x| drawn(x0 + x, y0) || drawn(x0 + x, y0 + 199));
+            if edge && matches!(row, 0 | 4) { clipped.push((row, n)); } // the other rows draw a tongue, a lifted frog and marks that leave the slot by design
+        } }
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join("frog-fix-live.png");
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
+        let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+        enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+        let mut frame = None;
+        enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+        let frame = frame.unwrap();
+        frame.Initialize(None).unwrap();
+        frame.SetSize(w, h).unwrap();
+        let mut fmt = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut fmt).unwrap();
+        frame.WritePixels(h, map.RowPitch, &px).unwrap();
+        frame.Commit().unwrap();
+        enc.Commit().unwrap();
+        println!("frog live sheet: {}", out.display());
+        assert!(clipped.is_empty(), "paint reaches the edge of its slot at (row, heading) {clipped:?}");
+    }
+}
+
 use windows::Win32::Foundation::GENERIC_WRITE;

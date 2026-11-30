@@ -34,6 +34,33 @@ struct Press { pet: usize, at: POINT, since: Instant }
 /// A press moved this many screen pixels, or held this long, is a pick-up.
 const DRAG_PX: i32 = 6;
 const DRAG_AFTER: Duration = Duration::from_millis(260);
+/// A frame later than this after the previous one (the pets were paused) cannot tell a press made meanwhile from one on a pet.
+const STALE_S: f32 = 0.5;
+
+/// What a press on a pet that is not yet a click or a pick-up becomes on this frame.
+#[derive(Debug, PartialEq)]
+enum PressStep { Wait, Grab, Click, Drop }
+
+/// A press that is still waiting needs the desktop in front: once another window has the foreground the press belongs to that
+/// window (a click that raised or closed one), so it is dropped, never turned into a click or a pick-up of the pet beneath it.
+fn press_step(down: bool, released: bool, front: bool, grabbing: bool, moved: bool, held: Duration) -> PressStep {
+    if !front && !grabbing { PressStep::Drop }
+    else if down && !grabbing && (moved || held >= DRAG_AFTER) { PressStep::Grab }
+    else if released { PressStep::Click }
+    else if !down { PressStep::Drop }
+    else { PressStep::Wait }
+}
+
+/// Where the carrying hand is, in backbuffer pixels. `front` is the cursor while the desktop is in front on this monitor; when
+/// that drops out (another window takes the foreground for a moment, the cursor crosses to another monitor) the real cursor
+/// still says where the hand is, and failing that the last known spot. Never the pet's own position: the brain offsets the
+/// pet from the hand, so a hand "on the pet" made it slide away and snap back, and the jumps counted as shaking (dizzy).
+fn hand_at(front: Option<(f32, f32)>, real: Option<(f32, f32)>, last: (f32, f32)) -> (f32, f32) { front.or(real).unwrap_or(last) }
+
+/// A press and release between two frames is read from the "pressed since the last call" bit, which also holds presses made while
+/// the desktop was not in front (a click that minimises a window, closes it or shows the desktop). It counts as a tap on a pet only
+/// when the desktop was already in front on the previous frame, and that frame was recent.
+fn tap_counts(tapped: bool, front_before: bool, gap_s: f32) -> bool { tapped && front_before && gap_s <= STALE_S }
 
 pub struct Host {
     brains: Vec<Pet>,
@@ -47,6 +74,8 @@ pub struct Host {
     down: bool,
     last_press: Option<(Instant, POINT)>,
     press: Option<Press>,
+    /// The hand's last known place while a pet is carried (backbuffer pixels).
+    hand: (f32, f32),
     /// The pet being carried.
     grab: Option<usize>,
     seed: u32,
@@ -84,12 +113,13 @@ impl Host {
         let thread = std::thread::Builder::new().name("pet-icons".into()).spawn(move || refresh_loop(s2)).ok();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
-            last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, grab: None, seed, poses: Vec::new() })
+            last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new() })
     }
 
     pub fn set_awake(&mut self, on: bool) {
         self.shared.awake.store(on, Ordering::Relaxed);
         if on { self.last = Instant::now(); }
+        self.cursor = None; // the next frame starts afresh: nothing seen before the pause counts as "already in front"
         if !on { self.audio.stop(); self.press = None; self.grab = None; }
     }
 
@@ -127,19 +157,22 @@ impl Host {
         };
 
         let mut p = POINT::default();
-        let on_screen = unsafe { GetCursorPos(&mut p).is_ok() } && p.x >= v.mon.left && p.x < v.mon.right && p.y >= v.mon.top && p.y < v.mon.bottom;
+        let got = unsafe { GetCursorPos(&mut p).is_ok() };
+        let on_screen = got && p.x >= v.mon.left && p.x < v.mon.right && p.y >= v.mon.top && p.y < v.mon.bottom;
+        let front_before = self.cursor.is_some();
         let cur = (desktop_in_front && on_screen).then_some(p);
         if cur.map(|c| (c.x, c.y)) != self.cursor.map(|c| (c.x, c.y)) { self.still_since = now; }
         self.cursor = cur;
         let cursor = cur.map(|c| to_buf(c.x, c.y));
+        let real = got.then(|| to_buf(p.x, p.y));
 
         // ---- the mouse button, polled (a very short tap between two frames can be missed: good enough for a toy) ----
         let vk = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
         let st = unsafe { GetAsyncKeyState(vk.0 as i32) };
         let down = st < 0;
-        let pressed = down && !self.down;
+        let pressed = down && !self.down && dt <= STALE_S;
         let released = !down && self.down;
-        let tapped = !down && !self.down && st & 1 != 0; // pressed and released between two frames
+        let tapped = tap_counts(!down && !self.down && st & 1 != 0, front_before, dt); // pressed and released between two frames
         self.down = down;
         let (mut click, mut dbl) = (None::<usize>, None);
         let mut drag = (None::<usize>, Drag::None);
@@ -161,18 +194,23 @@ impl Host {
             }
             if let Some(pr) = &self.press {
                 let moved = cur.is_some_and(|c| (c.x - pr.at.x).abs() > DRAG_PX || (c.y - pr.at.y).abs() > DRAG_PX);
-                if down && self.grab.is_none() && (moved || now.duration_since(pr.since) >= DRAG_AFTER) {
-                    // it is a pick-up: start it under the cursor position of the press
-                    let (i, at) = (pr.pet, pr.at);
-                    drag = (Some(i), Drag::Start(to_buf(at.x, at.y)));
-                    self.grab = Some(i);
-                    self.press = None;
-                } else if released { click = Some(pr.pet); self.press = None; }
-                else if !down { self.press = None; }
+                match press_step(down, released, cur.is_some(), self.grab.is_some(), moved, now.duration_since(pr.since)) {
+                    PressStep::Grab => {
+                        // it is a pick-up: start it under the cursor position of the press
+                        let (i, at) = (pr.pet, pr.at);
+                        drag = (Some(i), Drag::Start(to_buf(at.x, at.y)));
+                        self.hand = to_buf(at.x, at.y);
+                        self.grab = Some(i);
+                        self.press = None;
+                    }
+                    PressStep::Click => { click = Some(pr.pet); self.press = None; }
+                    PressStep::Drop => self.press = None,
+                    PressStep::Wait => {}
+                }
             }
             if let Some(g) = self.grab {
                 if released || !down { drag = (Some(g), Drag::Release); self.grab = None; }
-                else if drag.0.is_none() { drag = (Some(g), Drag::Hold(cursor.unwrap_or_else(|| self.brains[g].pos()))); }
+                else if drag.0.is_none() { self.hand = hand_at(cursor, real, self.hand); drag = (Some(g), Drag::Hold(self.hand)); }
             }
         } else { self.press = None; self.grab = None; }
 
@@ -230,5 +268,66 @@ impl Drop for Host {
         self.audio.stop();
         self.shared.stop.store(true, Ordering::Relaxed);
         if let Some(t) = self.thread.take() { let _ = t.join(); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::brain::Shake;
+
+    /// The hand never falls back to the pet's own place: a dropout of the in-front cursor keeps the real cursor, then the last spot.
+    #[test]
+    fn the_hand_falls_back_to_the_real_cursor_then_the_last_spot() {
+        assert_eq!(hand_at(Some((10.0, 20.0)), Some((11.0, 21.0)), (0.0, 0.0)), (10.0, 20.0));
+        assert_eq!(hand_at(None, Some((11.0, 21.0)), (0.0, 0.0)), (11.0, 21.0), "desktop lost the foreground: the real cursor");
+        assert_eq!(hand_at(None, None, (5.0, 6.0)), (5.0, 6.0), "no cursor at all: where the hand was");
+    }
+
+    /// The root cause of a pet turning dizzy under a steady hand: while carried, the pet sits `grab_off` away from the hand, and the
+    /// old fallback for a missing cursor was the pet's own position, so the hand "jumped" by that offset and back on every dropout
+    /// (a foreground flicker, or the cursor crossing to the other monitor); four such reversals in 1.3 s read as a shake.
+    #[test]
+    fn a_dropout_of_the_front_cursor_is_not_a_shake() {
+        let (k, off) = (1.25f32, (46.0f32, 0.0f32)); // the pet's centre is 46 px from where it was grabbed
+        let amp = 30.0 * k;
+        let run = |hand: &dyn Fn(Option<(f32, f32)>, (f32, f32), (f32, f32)) -> (f32, f32)| {
+            let (mut shake, mut last, mut pet, mut shaken) = (Shake::new(), (600.0f32, 400.0f32), (646.0f32, 400.0f32), false);
+            for n in 0..120 {
+                let real = (600.0 + n as f32 * 2.0, 400.0); // a steady, slow carry to the right
+                let front = (n % 3 != 0).then_some(real); // the desktop drops out of the foreground every third frame
+                let h = hand(front, last, pet);
+                last = h;
+                pet = (h.0 + off.0, h.1 + off.1);
+                shaken |= shake.feed(1.0 / 60.0, h, amp);
+            }
+            shaken
+        };
+        assert!(run(&|front, _, pet| front.unwrap_or(pet)), "the old rule (the pet's own place) must show up as a shake");
+        assert!(!run(&|front, last, _| hand_at(front, None, last)), "the new rule keeps the last hand and shows no shake");
+    }
+
+    /// A press that has not yet become a click or a pick-up never survives the desktop losing the foreground.
+    #[test]
+    fn a_pending_press_ends_when_the_desktop_loses_the_foreground() {
+        let ms = Duration::from_millis;
+        use PressStep::*;
+        assert_eq!(press_step(true, false, true, false, false, ms(50)), Wait, "held a moment on the desktop");
+        assert_eq!(press_step(true, false, true, false, true, ms(50)), Grab, "moved: a pick-up");
+        assert_eq!(press_step(true, false, true, false, false, ms(300)), Grab, "held long: a pick-up");
+        assert_eq!(press_step(false, true, true, false, false, ms(80)), Click, "let go in place: a click");
+        assert_eq!(press_step(true, false, false, false, false, ms(300)), Drop, "another window took the foreground: not a pick-up");
+        assert_eq!(press_step(false, true, false, false, false, ms(80)), Drop, "released after another window took the foreground: not a click");
+        assert_eq!(press_step(false, false, true, false, false, ms(80)), Drop, "no longer down");
+    }
+
+    /// A tap is read from a sticky "pressed since the last call" bit: a click that minimised a window and revealed the desktop
+    /// under the cursor, or one made while the pets were paused, is not a tap on the pet beneath.
+    #[test]
+    fn a_stale_press_is_not_a_tap_on_a_pet() {
+        assert!(tap_counts(true, true, 0.033), "a real tap: the desktop was in front on the previous frame");
+        assert!(!tap_counts(true, false, 0.033), "the desktop only just came to the front: the click was made elsewhere");
+        assert!(!tap_counts(true, true, 3.0), "the previous frame is old (the pets were paused)");
+        assert!(!tap_counts(false, true, 0.033), "no press at all");
     }
 }
