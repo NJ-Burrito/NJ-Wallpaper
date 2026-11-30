@@ -8,6 +8,7 @@ mod media;
 mod monitors;
 mod pause;
 mod pet;
+mod pet_state;
 mod settings;
 #[cfg(test)]
 mod pet_checks;

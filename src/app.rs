@@ -68,6 +68,8 @@ struct App {
     update_tag: String,
     pet: Option<Host>,
     next_pet: Instant,
+    /// Writes the pets' mood and hunger for the settings window.
+    pet_state: crate::pet_state::Publisher,
     ar: bool,
 }
 
@@ -267,6 +269,7 @@ impl App {
         let s = &self.screens[i];
         let v = view(s, self.cfg.quality.scale());
         let calm = host.step(&v, &self.cfg.pet, self.ar, pause::desktop_in_front());
+        self.pet_state.publish(&host.stats(), Instant::now());
         if let Some(c) = &s.cache {
             if s.surface.restore(&self.gfx, c).is_ok() {
                 if let Ok(bb) = s.surface.backbuffer() { host.draw(&bb, &v, self.ar); }
@@ -369,7 +372,7 @@ pub fn run() -> Result<()> {
 
         let cfg = config::load_or_keep(None);
         if !cfg.library.exists() { let _ = std::fs::create_dir_all(&cfg.library); }
-        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, probe: pause::Probe::new(), update_tag: String::new(), pet: None, next_pet: Instant::now() };
+        let mut app = App { gfx: Gfx::new()?, hwnd, parent: HWND::default(), cfg_mtime: mtime(), ar: cfg.lang.is_arabic(), cfg, screens: vec![], locked: false, probe: pause::Probe::new(), update_tag: String::new(), pet: None, next_pet: Instant::now(), pet_state: crate::pet_state::Publisher::new() };
         app.rebuild();
         app.probe_pause();
         tray::add(hwnd, &app.tip());

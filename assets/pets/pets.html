@@ -55,6 +55,8 @@ const LAYOUT = {
   cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp"] },
   lizard:  { rows: ["idle", "walkA", "walkB", "walkC", "walkD", "bite"] },
   penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"], stand: true },
+  // the frog's two rump cheeks: their own sheet, drawn over the frog's body and made to jiggle by the app (see CHEEK_AT in draw.rs)
+  frogcheeks: { rows: ["left", "right"], helper: true },
 };
 let uid = 0, DEG = 0, SHEET = false, BAKED = false;
 const made = new Set();
@@ -97,9 +99,11 @@ const P2 = p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
 // one animal: seen from above with its head up and then turned to DEG, or (stand) upright on the ground
 function critter(o) {
   const id = "c" + (uid++);
+  // light and shade are centred on the body (or on a small part: o.gc = [cx, cy, shade radius, glow radius], o.so / o.ho = their offsets)
+  const gc = o.gc || [100, 100, 92, 60], so = o.so || [-14, -18], ho = o.ho || [-20, -26];
   return `<defs><clipPath id="${id}"><path d="${o.body}"/></clipPath>
-    <radialGradient id="${id}s" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="92" gradientTransform="rotate(${-DEG} 100 100) translate(-14 -18)"><stop offset=".5" stop-color="${o.pal.shade}" stop-opacity="0"/><stop offset="1" stop-color="${o.pal.shade}" stop-opacity=".6"/></radialGradient>
-    <radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="60" gradientTransform="rotate(${-DEG} 100 100) translate(-20 -26)"><stop offset="0" stop-color="${o.pal.glow}" stop-opacity=".85"/><stop offset="1" stop-color="${o.pal.glow}" stop-opacity="0"/></radialGradient></defs>
+    <radialGradient id="${id}s" gradientUnits="userSpaceOnUse" cx="${gc[0]}" cy="${gc[1]}" r="${gc[2]}" gradientTransform="rotate(${-DEG} ${gc[0]} ${gc[1]}) translate(${so[0]} ${so[1]})"><stop offset=".5" stop-color="${o.pal.shade}" stop-opacity="0"/><stop offset="1" stop-color="${o.pal.shade}" stop-opacity=".6"/></radialGradient>
+    <radialGradient id="${id}h" gradientUnits="userSpaceOnUse" cx="${gc[0]}" cy="${gc[1]}" r="${gc[3]}" gradientTransform="rotate(${-DEG} ${gc[0]} ${gc[1]}) translate(${ho[0]} ${ho[1]})"><stop offset="0" stop-color="${o.pal.glow}" stop-opacity=".85"/><stop offset="1" stop-color="${o.pal.glow}" stop-opacity="0"/></radialGradient></defs>
     <g class="pet" filter="url(#wob)"><g transform="rotate(${DEG} 100 100)"><g transform="translate(0 ${o.dy || 0})">${o.behind || ""}
       <g filter="${form()}"><path d="${o.body}" fill="${o.pal.base}"/>
       <g clip-path="url(#${id})"><rect x="-50" y="-50" width="300" height="300" fill="url(#${id}s)"/><rect x="-50" y="-50" width="300" height="300" fill="url(#${id}h)"/>${o.inside || ""}</g></g>
@@ -135,6 +139,15 @@ function frog(row) {
     front: ln("M100 173 C100 165 99 158 97 152", pal.line, 1.8, 0.45) +
       shape(oval(72, 58, 14, 14), pal.base, pal.line) + shape(oval(128, 58, 14, 14), pal.base, pal.line) +
       eye(71, 57, pal.ring) + eye(129, 57, pal.ring) + `<circle cx="94" cy="40" r="1.5" fill="${pal.line}"/><circle cx="106" cy="40" r="1.5" fill="${pal.line}"/>` + mouth });
+}
+
+// ---- FROG CHEEKS: two round, soft rump cheeks, painted like the body (same palette, ink line, form shadow and rim light) -----------
+// Drawn by the app over the frog's rump; each is scaled and nudged by a damped spring, so they jiggle after hops, landings and wiggles.
+function frogcheeks(row) {
+  const pal = FROG, cx = row === "left" ? 71 : 129, cy = 158;
+  const hi = `<ellipse cx="${cx - 9}" cy="${cy - 10}" rx="10" ry="6" fill="#fff6c8" opacity=".6" transform="rotate(-25 ${cx - 9} ${cy - 10})"/>`;
+  return critter({ pal, body: oval(cx, cy, 27, 24), gc: [cx, cy, 28, 20], so: [-5, -7], ho: [-8, -11],
+    inside: hi + dots([[cx + 9, cy + 7, 2.6], [cx - 5, cy + 12, 2.1], [cx + 4, cy - 5, 2.3]], pal.wart, 0.5) });
 }
 
 // ---- CRICKET: six legs; tripod gait (3 legs swing while 3 stand), hind-leg jump, wings that rise to chirp ------------------------
@@ -225,7 +238,7 @@ const POSES = {
   dip: { fa: [24, 24], foot: 0, lean: 24 }, toss: { fa: [34, 34], foot: 0, lean: -12, open: true }, slide: { fa: [70, 70], foot: 0 }, dangle: { fa: [66, 66], foot: 0, stretch: 1 },
 };
 function penguin(view, row) {
-  const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide", "dangle"].includes(row);
+  const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide"].includes(row); // the dangle has live eyes too (see draw.rs: its sockets sit where the stretch puts them)
   BAKED = baked;
   const hat = shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line) + ln("M72 44 q28 -10 56 0", "#f08a7c", 3) +
     shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
@@ -272,7 +285,7 @@ function penguin(view, row) {
   return wrap(body);
 }
 
-const MAKE = { frog, cricket, lizard, penguin };
+const MAKE = { frog, cricket, lizard, penguin, frogcheeks };
 const cell = (inner, px) => `<svg ${px ? `width="${px}" height="${px}"` : ""} viewBox="-40 -40 280 280">${inner}</svg>`;
 const sheet = /sheet=(\w+)/.exec(location.hash);
 if (sheet) {
@@ -296,6 +309,7 @@ if (sheet) {
   const cycles = { frog: ["idle", "crouch", "launch", "air", "land"], cricket: ["tripA", "idle", "tripB", "idle"], lizard: ["walkA", "walkB", "walkC", "walkD"], penguin: ["stepL", "idle", "stepR", "idle"] };
   const host = document.getElementById("pets");
   for (const [name, lay] of Object.entries(LAYOUT)) {
+    if (lay.helper) continue;
     let strip = "";
     DEG = 0;
     for (const row of lay.rows) strip += `<figure>${cell(lay.stand ? penguin("front", row) : MAKE[name](row))}<figcaption>${row}</figcaption></figure>`;

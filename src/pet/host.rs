@@ -182,7 +182,7 @@ impl Host {
             .map(|line| (line - if super::draw::art(species).stand { 2.0 * kp } else { body.r * 0.55 * kp }).min(v.size.1 as f32 - (body.r + 4.0) * kp));
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,
-            scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None };
+            scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods };
         // a dropped fly goes to the nearest pet
         let nearest = dbl.map(|(x, y)| (0..self.brains.len()).min_by(|&a, &b| {
             let d = |i: usize| { let q = self.brains[i].pos(); (q.0 - x).hypot(q.1 - y) };
@@ -193,7 +193,10 @@ impl Host {
             let w = World { click_frog: click == Some(i), dbl: if nearest == Some(i) { dbl } else { None },
                 drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, ..base };
             b.step(dt, &w);
-            for s in b.drain_sfx() { if cfg.sound { self.audio.play(s, species, cfg.volume, now); } }
+            for s in b.drain_sfx() {
+                // a bubble's own call only when the bubble is shown
+                if cfg.sound && (cfg.bubbles || !matches!(s, super::brain::Sfx::Bubble(_))) { self.audio.play(s, species, cfg.volume, now); }
+            }
             let mut pose = b.pose(&w);
             if !cfg.bubbles { pose.bubble = None; }
             calm &= b.calm();
@@ -202,6 +205,9 @@ impl Host {
         self.poses = poses; // in brain order: `press` and `grab` index into it
         calm && cursor.is_none() && self.press.is_none() && self.grab.is_none()
     }
+
+    /// Each pet's animal, feeling and hunger (1.0 = hungry enough to hunt), for the settings page's status (written by `pet_state`).
+    pub fn stats(&self) -> Vec<(Species, super::brain::Feel, f32)> { self.brains.iter().map(|b| (b.species, b.feel(), b.hunger_level())).collect() }
 
     pub fn draw(&self, target: &ID3D11Texture2D, v: &View, ar: bool) {
         if !self.poses.is_empty() {

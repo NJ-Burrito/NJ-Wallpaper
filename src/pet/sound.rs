@@ -3,37 +3,63 @@
 //! control and plays one sound at a time, so the volume is applied to a copy of the samples (rebuilt
 //! only when the volume changes) and a new sound simply cuts the old one. The brain only asks for
 //! sounds (`Sfx`); this module is the one place that makes noise.
-use super::brain::{EatKind, Sfx, Species};
+use super::brain::{EatKind, Feel, Sfx, Species};
 use std::time::{Duration, Instant};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT, SND_PURGE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Clip { FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinSquawk, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop }
+pub enum Clip {
+    FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop,
+    /// One call per animal and feeling (content = the animal's plain voice above).
+    Mood(Species, Feel),
+}
 
-pub const CLIPS: [(Clip, &str, &[u8]); 12] = [
-    (Clip::FrogCroak, "frog_croak", include_bytes!("../../assets/pets/sfx/frog_croak.wav")),
-    (Clip::FrogSnap, "frog_snap", include_bytes!("../../assets/pets/sfx/frog_snap.wav")),
-    (Clip::CricketChirp, "cricket_chirp", include_bytes!("../../assets/pets/sfx/cricket_chirp.wav")),
-    (Clip::LizardScuttle, "lizard_scuttle", include_bytes!("../../assets/pets/sfx/lizard_scuttle.wav")),
-    (Clip::LizardHiss, "lizard_hiss", include_bytes!("../../assets/pets/sfx/lizard_hiss.wav")),
-    (Clip::PenguinSquawk, "penguin_squawk", include_bytes!("../../assets/pets/sfx/penguin_squawk.wav")),
-    (Clip::PenguinFlap, "penguin_flap", include_bytes!("../../assets/pets/sfx/penguin_flap.wav")),
-    (Clip::EatCrunch, "eat_crunch", include_bytes!("../../assets/pets/sfx/eat_crunch.wav")),
-    (Clip::EatNibble, "eat_nibble", include_bytes!("../../assets/pets/sfx/eat_nibble.wav")),
-    (Clip::EatGulp, "eat_gulp", include_bytes!("../../assets/pets/sfx/eat_gulp.wav")),
-    (Clip::Pickup, "pickup", include_bytes!("../../assets/pets/sfx/pickup.wav")),
-    (Clip::Drop, "drop", include_bytes!("../../assets/pets/sfx/drop.wav")),
+macro_rules! wav { ($n:literal) => { include_bytes!(concat!("../../assets/pets/sfx/", $n, ".wav")) as &[u8] }; }
+
+pub const CLIPS: [(Clip, &str, &[u8]); 28] = [
+    (Clip::FrogCroak, "frog_croak", wav!("frog_croak")),
+    (Clip::FrogSnap, "frog_snap", wav!("frog_snap")),
+    (Clip::CricketChirp, "cricket_chirp", wav!("cricket_chirp")),
+    (Clip::LizardScuttle, "lizard_scuttle", wav!("lizard_scuttle")),
+    (Clip::LizardHiss, "lizard_hiss", wav!("lizard_hiss")),
+    (Clip::PenguinNoot, "penguin_noot", wav!("penguin_noot")),
+    (Clip::PenguinFlap, "penguin_flap", wav!("penguin_flap")),
+    (Clip::EatCrunch, "eat_crunch", wav!("eat_crunch")),
+    (Clip::EatNibble, "eat_nibble", wav!("eat_nibble")),
+    (Clip::EatGulp, "eat_gulp", wav!("eat_gulp")),
+    (Clip::Pickup, "pickup", wav!("pickup")),
+    (Clip::Drop, "drop", wav!("drop")),
+    (Clip::Mood(Species::Frog, Feel::Happy), "frog_happy", wav!("frog_happy")),
+    (Clip::Mood(Species::Frog, Feel::Annoyed), "frog_annoyed", wav!("frog_annoyed")),
+    (Clip::Mood(Species::Frog, Feel::Angry), "frog_angry", wav!("frog_angry")),
+    (Clip::Mood(Species::Frog, Feel::Dizzy), "frog_dizzy", wav!("frog_dizzy")),
+    (Clip::Mood(Species::Penguin, Feel::Happy), "penguin_happy", wav!("penguin_happy")),
+    (Clip::Mood(Species::Penguin, Feel::Annoyed), "penguin_annoyed", wav!("penguin_annoyed")),
+    (Clip::Mood(Species::Penguin, Feel::Angry), "penguin_angry", wav!("penguin_angry")),
+    (Clip::Mood(Species::Penguin, Feel::Dizzy), "penguin_dizzy", wav!("penguin_dizzy")),
+    (Clip::Mood(Species::Lizard, Feel::Happy), "lizard_happy", wav!("lizard_happy")),
+    (Clip::Mood(Species::Lizard, Feel::Annoyed), "lizard_annoyed", wav!("lizard_annoyed")),
+    (Clip::Mood(Species::Lizard, Feel::Angry), "lizard_angry", wav!("lizard_angry")),
+    (Clip::Mood(Species::Lizard, Feel::Dizzy), "lizard_dizzy", wav!("lizard_dizzy")),
+    (Clip::Mood(Species::Cricket, Feel::Happy), "cricket_happy", wav!("cricket_happy")),
+    (Clip::Mood(Species::Cricket, Feel::Annoyed), "cricket_annoyed", wav!("cricket_annoyed")),
+    (Clip::Mood(Species::Cricket, Feel::Angry), "cricket_angry", wav!("cricket_angry")),
+    (Clip::Mood(Species::Cricket, Feel::Dizzy), "cricket_dizzy", wav!("cricket_dizzy")),
 ];
+
+/// The animal's plain voice (also its content sound).
+fn voice(sp: Species) -> Clip {
+    match sp { Species::Frog => Clip::FrogCroak, Species::Cricket => Clip::CricketChirp, Species::Lizard => Clip::LizardHiss, Species::Penguin => Clip::PenguinNoot }
+}
 
 /// Which recording a sound request means for this animal (None = this animal is silent for it).
 pub fn clip_for(sfx: Sfx, sp: Species) -> Option<Clip> {
     Some(match (sfx, sp) {
-        (Sfx::Voice, Species::Frog) => Clip::FrogCroak,
-        (Sfx::Voice, Species::Cricket) => Clip::CricketChirp,
-        (Sfx::Voice, Species::Lizard) => Clip::LizardHiss,
-        (Sfx::Voice, Species::Penguin) => Clip::PenguinSquawk,
+        (Sfx::Voice, _) => voice(sp),
+        (Sfx::React(Feel::Content) | Sfx::Bubble(Feel::Content), _) => voice(sp),
+        (Sfx::React(f) | Sfx::Bubble(f), _) => Clip::Mood(sp, f),
         (Sfx::Step, Species::Lizard) => Clip::LizardScuttle,
         (Sfx::Step, Species::Penguin) => Clip::PenguinFlap,
         (Sfx::Step, _) => return None,
@@ -82,7 +108,8 @@ pub fn scaled(wav: &[u8], gain: f32) -> Vec<u8> {
 /// Volume 0..=100 to a gain: the clips are already quiet (-16 dBFS), so 100 doubles them and 35 stays soft.
 pub fn gain(volume: u8) -> f32 { 2.0 * (volume.min(100) as f32 / 100.0).powf(1.6) }
 
-pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant>, last_step: Option<Instant> }
+/// `last` = the last voice, call or bite; `last_foley` = the last pick-up rustle or thud (those never hold a call back, but a bubble's own call waits for them).
+pub struct Audio { vol: u8, cache: Vec<Option<Vec<u8>>>, last: Option<Instant>, last_step: Option<Instant>, last_bubble: Option<Instant>, last_foley: Option<Instant> }
 
 /// May this sound play now? Pick-up and drop always; voices and eating sounds a second after the last of them; a step
 /// sound only when nothing else sounded for 2.5 s and no step for 4 s, so it never swallows a bite or a croak.
@@ -95,21 +122,41 @@ pub fn allowed(sfx: Sfx, now: Instant, last: Option<Instant>, last_step: Option<
     }
 }
 
+/// A bubble's own call is a little extra: at most one every three seconds (and never inside the one-second gap of `allowed`).
+pub fn bubble_gap_ok(now: Instant, last_bubble: Option<Instant>, last_foley: Option<Instant>) -> bool {
+    last_bubble.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(3)) && last_foley.map_or(true, |t| now.duration_since(t) >= Duration::from_secs(1))
+}
+
 impl Audio {
-    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None, last_step: None } }
+    pub fn new() -> Audio { Audio { vol: u8::MAX, cache: vec![None; CLIPS.len()], last: None, last_step: None, last_bubble: None, last_foley: None } }
 
     /// Play the sound `sfx` of animal `sp` at `volume`. Pick-up and drop always play; the rest wait at least
     /// a second apart so a busy pet never chatters.
     pub fn play(&mut self, sfx: Sfx, sp: Species, volume: u8, now: Instant) {
         let Some(clip) = clip_for(sfx, sp) else { return };
         if volume == 0 { return; }
-        if !allowed(sfx, now, self.last, self.last_step) { return; }
+        if !self.may_play(sfx, now) { return; }
         if volume != self.vol { self.stop(); self.cache.iter_mut().for_each(|c| *c = None); self.vol = volume; }
         let i = CLIPS.iter().position(|c| c.0 == clip).unwrap_or(0);
         let buf = self.cache[i].get_or_insert_with(|| scaled(CLIPS[i].2, gain(volume)));
         // SND_MEMORY|SND_ASYNC: the buffer must outlive the sound, so it stays in the cache until the volume changes or we stop
         unsafe { let _ = PlaySoundW(PCWSTR(buf.as_ptr() as *const u16), HMODULE::default(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }
-        if sfx == Sfx::Step { self.last_step = Some(now); } else { self.last = Some(now); }
+        self.note(sfx, now);
+    }
+
+    /// The rate limits: see `allowed` and `bubble_gap_ok`.
+    fn may_play(&self, sfx: Sfx, now: Instant) -> bool {
+        allowed(sfx, now, self.last, self.last_step) && (!matches!(sfx, Sfx::Bubble(_)) || bubble_gap_ok(now, self.last_bubble, self.last_foley))
+    }
+
+    /// Remember that `sfx` played at `now`.
+    fn note(&mut self, sfx: Sfx, now: Instant) {
+        match sfx {
+            Sfx::Step => self.last_step = Some(now),
+            Sfx::Pickup | Sfx::Drop => self.last_foley = Some(now),
+            Sfx::Bubble(_) => { self.last_bubble = Some(now); self.last = Some(now); }
+            _ => self.last = Some(now),
+        }
     }
 
     /// Cut whatever is playing (before the buffers go away).
@@ -136,7 +183,7 @@ mod tests {
             let peak = wav[r].chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).max().unwrap_or(0);
             assert!(peak < 8200 && peak > 500, "{name} peak {peak}");
         }
-        assert!(total < 450_000, "sounds weigh {total} bytes");
+        assert!(total < 900_000, "sounds weigh {total} bytes");
     }
 
     #[test]
@@ -170,8 +217,61 @@ mod tests {
         assert!(clip_for(Sfx::Step, Frog).is_none() && clip_for(Sfx::Step, Lizard).is_some());
         // every clip is used by some request
         let used: Vec<Clip> = [Frog, Cricket, Lizard, Penguin].iter().flat_map(|&s| [Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop,
-            Sfx::Eat(EatKind::Tongue), Sfx::Eat(EatKind::Bite), Sfx::Eat(EatKind::Nibble), Sfx::Eat(EatKind::Swallow)].into_iter().filter_map(move |f| clip_for(f, s))).collect();
+            Sfx::Eat(EatKind::Tongue), Sfx::Eat(EatKind::Bite), Sfx::Eat(EatKind::Nibble), Sfx::Eat(EatKind::Swallow),
+            Sfx::React(Feel::Happy), Sfx::React(Feel::Annoyed), Sfx::React(Feel::Angry), Sfx::React(Feel::Dizzy)].into_iter().filter_map(move |f| clip_for(f, s))).collect();
         for (c, name, _) in CLIPS { assert!(used.contains(&c), "{name} is never played"); }
+    }
+
+    /// Every animal has its own call for every feeling; content falls back to its plain voice; a bubble sounds like the feeling it is said in.
+    #[test]
+    fn reaction_sounds_map_per_species_and_mood() {
+        use Species::*;
+        let feelings = [Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy];
+        for sp in [Frog, Cricket, Lizard, Penguin] {
+            let calls: Vec<_> = feelings.iter().map(|&f| clip_for(Sfx::React(f), sp).unwrap()).collect();
+            for i in 0..4 { for j in i + 1..4 { assert_ne!(calls[i], calls[j], "{sp:?}: two feelings share one call"); } }
+            assert!(calls.iter().all(|c| matches!(c, Clip::Mood(s, _) if *s == sp)), "{sp:?} plays another animal's call");
+            assert_eq!(clip_for(Sfx::React(Feel::Content), sp), clip_for(Sfx::Voice, sp), "content = the plain voice");
+            for f in feelings { assert_eq!(clip_for(Sfx::Bubble(f), sp), clip_for(Sfx::React(f), sp)); }
+            assert_eq!(clip_for(Sfx::Bubble(Feel::Content), sp), clip_for(Sfx::Voice, sp));
+        }
+        // the penguin's voice is the owner's own "noot"
+        assert_eq!(clip_for(Sfx::Voice, Penguin), Some(Clip::PenguinNoot));
+        assert!(CLIPS.iter().any(|c| c.1 == "penguin_noot") && !CLIPS.iter().any(|c| c.1.contains("squawk")));
+    }
+
+    /// A bubble's call waits three seconds after the last one, and a reaction call 1 s after any call (so it wins over the bubble that follows it).
+    #[test]
+    fn bubble_sounds_are_rate_limited() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        assert!(bubble_gap_ok(at(0), None, None));
+        assert!(!bubble_gap_ok(at(2900), Some(at(0)), None) && bubble_gap_ok(at(3000), Some(at(0)), None));
+        let b = Sfx::Bubble(Feel::Content);
+        assert!(!allowed(b, at(400), Some(at(0)), None), "a bubble right after a reaction call is dropped");
+        assert!(allowed(b, at(1200), Some(at(0)), None));
+        // sound off / volume 0 plays nothing and builds nothing
+        let mut a = Audio::new();
+        a.play(b, Species::Frog, 0, t0);
+        assert!(a.cache.iter().all(Option::is_none) && a.last_bubble.is_none());
+    }
+
+    /// A shake is seen under a second after the pick-up rustle: the dizzy call must still be heard (foley never holds a call back),
+    /// while the bubble's own call waits for the rustle and for the call before it.
+    #[test]
+    fn the_dizzy_call_is_heard_right_after_the_pickup_rustle() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let mut a = Audio::new();
+        assert!(a.may_play(Sfx::Pickup, at(0)));
+        a.note(Sfx::Pickup, at(0));
+        assert!(a.may_play(Sfx::React(Feel::Dizzy), at(800)), "the dizzy call was dropped after the rustle");
+        assert!(!a.may_play(Sfx::Bubble(Feel::Content), at(800)), "a bubble call must not cut the rustle");
+        a.note(Sfx::React(Feel::Dizzy), at(800));
+        assert!(!a.may_play(Sfx::Bubble(Feel::Dizzy), at(1000)), "the bubble that comes with the call is dropped, the call wins");
+        assert!(a.may_play(Sfx::Bubble(Feel::Dizzy), at(3900)) && a.may_play(Sfx::Pickup, at(1000)) && a.may_play(Sfx::Drop, at(1000)));
+        // two calls less than a second apart: the second is dropped
+        assert!(!a.may_play(Sfx::React(Feel::Angry), at(1300)) && a.may_play(Sfx::React(Feel::Angry), at(1900)));
     }
 
     /// Playing at volume 0 is a no-op; at the lowest audible volume the call goes through without a crash

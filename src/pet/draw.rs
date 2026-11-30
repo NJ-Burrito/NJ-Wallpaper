@@ -8,7 +8,10 @@
 //!
 //! The sprites have empty eye sockets: the pupils and the closed lids are drawn here, live, so the eyes follow the cursor.
 //! Squash, stretch, the step roll, lunges, the tongue, crumbs, shadows, the night cap and the food are drawn here too.
-use super::brain::{ease_in_out, ease_out, Anim, EatKind, Pose, Species};
+//! The frog's two rump cheeks are their own painted sheet (`frogcheeks.png`: 8 headings x left / right), drawn over the body
+//! with a small scale and offset driven by the brain's springs, so they jiggle. Faces (lids, spiral eyes, open mouth) and marks
+//! (hearts, veins, steam, stars, a rumbling tummy) are drawn live from `Pose::face`.
+use super::brain::{ease_in_out, ease_out, Anim, EatKind, Face, Pose, Species};
 use crate::gfx::Gfx;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -62,6 +65,11 @@ pub fn art(sp: Species) -> Art {
             eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
 }
+
+/// The frog's painted rump cheeks: 8 headings x (left, right).
+const CHEEKS_PNG: &[u8] = include_bytes!("../../assets/pets/frogcheeks.png");
+/// Where the cheeks sit on the frog (art units, head up): x of the left and right one, and their common y.
+const CHEEK_AT: ([f32; 2], f32) = ([71.0, 129.0], 158.0);
 
 /// Eye socket of the penguin seen from the side.
 const SIDE_EYE: (f32, f32) = (128.0, 90.0);
@@ -119,8 +127,10 @@ pub fn lunge(t: f32) -> f32 {
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
     /// Bubble tail and night cap, built once.
     tail: ID2D1PathGeometry1, cap: ID2D1PathGeometry1,
-    /// Only the animal on screen is kept decoded (and its pick-up mask).
-    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>> }
+    /// Unit half disc (flat edge on y = 0, round side up) for lids, and a unit heart.
+    half: ID2D1PathGeometry1, heart: ID2D1PathGeometry1,
+    /// Only the animal on screen is kept decoded (and its pick-up mask); the frog's cheeks only while the frog is.
+    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>> }
 
 const FONT: PCWSTR = w!("Thmanyah Sans");
 const NAVY: u32 = 0x15173A;
@@ -136,6 +146,16 @@ fn apply(m: M2, v: (f32, f32)) -> (f32, f32) { (v.0 * m[0] + v.1 * m[2], v.0 * m
 fn inverse(m: M2) -> Option<M2> {
     let det = m[0] * m[3] - m[1] * m[2];
     (det.abs() > 1e-6).then(|| [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det])
+}
+
+/// The deformation of cheek `i` (0 left, 1 right) at spring value `j`, in the sprite's own pixel space: a 2x2 matrix and a
+/// translation such that the cheek's centre stays where it is (plus a nudge back along the body). In the head-up frame the cheek
+/// grows along the body and narrows across it when `j` > 0 (and the reverse when squeezed); the sprite is baked turned by `ang`.
+pub fn cheek_local(ang: f32, u: f32, i: usize, j: f32) -> (M2, (f32, f32)) {
+    let c = apply(rot(ang), ((CHEEK_AT.0[i] - 100.0) * u, (CHEEK_AT.1 - 100.0) * u));
+    let r = mul(mul(rot(-ang), [1.0 - 0.10 * j, 0.0, 0.0, 1.0 + 0.22 * j]), rot(ang));
+    let off = apply(rot(ang), (0.0, 3.0 * j * u));
+    (r, (c.0 + off.0 - (c.0 * r[0] + c.1 * r[2]), c.1 + off.1 - (c.0 * r[1] + c.1 * r[3])))
 }
 
 /// Which sprite to show for a heading (radians, 0 = right, π/2 = towards the viewer): the column
@@ -155,6 +175,8 @@ struct Lay {
     mouth: (f32, f32), eyes: Vec<(f32, f32)>, live_eyes: bool,
     /// Screen pixels per art unit, and the pet's own pixels per logical unit.
     u: f32, kp: f32,
+    /// The heading step of the sprite (radians): the baked sprite is the head-up art rotated by this.
+    ang: f32,
 }
 
 fn layout(p: &Pose, k: f32) -> Lay {
@@ -167,6 +189,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
     // squash and stretch run along the body
     let mut stretch = p.squash;
     let (col, m, at, dest, mouth, eyes, live);
+    let mut ang_out = 0.0f32;
     if a.stand {
         let side = sn.abs() <= 0.5;
         col = if sn > 0.5 { 0 } else if side { 1 } else { 2 };
@@ -181,9 +204,11 @@ fn layout(p: &Pose, k: f32) -> Lay {
         let feet = FEET / UNITS * 2.0 * half;
         dest = rf(-half, -half - feet, half, half - feet);
         mouth = (p.x + cs * 10.0 * kp, p.y - p.lift - 36.0 * kp);
-        live = row <= 3 && col != 2;
-        eyes = if col == 1 { vec![((SIDE_EYE.0 - 100.0) * u, (SIDE_EYE.1 - 100.0) * u - feet)] }
-            else { a.eyes.iter().map(|e| ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet)).collect() };
+        // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets sit a little higher
+        live = (row <= 3 || row == 7) && col != 2;
+        let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e };
+        eyes = if col == 1 { vec![{ let e = at_row(SIDE_EYE); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }] }
+            else { a.eyes.iter().map(|&e| { let e = at_row(e); ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet) }).collect() };
     } else {
         let (i, mut rest) = heading_cell(p.heading);
         col = i;
@@ -194,6 +219,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
         let grow = 1.0 + up / 260.0;
         let (along, across) = (1.0 + stretch * 0.5, 1.0 - stretch * 0.25);
         let ang = i as f32 * PI / 4.0;
+        ang_out = ang;
         m = mul(mul(mul(rot(-ang), [across, 0.0, 0.0, along]), rot(ang + rest)), [grow, 0.0, 0.0, grow]);
         let lunge_px = 20.0 * kp * l;
         at = (p.x - p.lift * 0.25 + cs * lunge_px, p.y - p.lift * 0.6 + sn * lunge_px);
@@ -203,7 +229,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
         live = true;
         eyes = a.eyes.iter().map(|e| apply(rot(ang), ((e.0 - 100.0) * u, (e.1 - 100.0) * u))).collect();
     }
-    Lay { col, row, m, at, dest, mouth, eyes, live_eyes: live, u, kp }
+    Lay { col, row, m, at, dest, mouth, eyes, live_eyes: live, u, kp, ang: ang_out }
 }
 
 impl Painter {
@@ -230,7 +256,23 @@ impl Painter {
             s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-18.0, 4.0), point2: pt(-4.0, 12.0), point3: pt(6.0, 12.0) });
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, art: RefCell::new(None) };
+            let half = factory.CreatePathGeometry()?;
+            let s = half.Open()?;
+            s.BeginFigure(pt(-1.0, 0.0), D2D1_FIGURE_BEGIN_FILLED);
+            s.AddArc(&D2D1_ARC_SEGMENT { point: pt(1.0, 0.0), size: D2D_SIZE_F { width: 1.0, height: 1.0 }, rotationAngle: 0.0,
+                sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE, arcSize: D2D1_ARC_SIZE_SMALL });
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            s.Close()?;
+            let heart = factory.CreatePathGeometry()?;
+            let s = heart.Open()?;
+            s.BeginFigure(pt(0.0, 1.0), D2D1_FIGURE_BEGIN_FILLED);
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-0.2, 0.8), point2: pt(-1.0, 0.4), point3: pt(-1.0, -0.25) });
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-1.0, -0.85), point2: pt(-0.1, -0.9), point3: pt(0.0, -0.35) });
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(0.1, -0.9), point2: pt(1.0, -0.85), point3: pt(1.0, -0.25) });
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(1.0, 0.4), point2: pt(0.2, 0.8), point3: pt(0.0, 1.0) });
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            s.Close()?;
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, art: RefCell::new(None), cheeks: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -252,16 +294,23 @@ impl Painter {
     }
 
     /// The decoded sprite sheet of `sp` and its pick-up mask (made on first use; the previous animal's is dropped).
-    unsafe fn sheet(&self, sp: Species) -> Result<(ID2D1Bitmap1, Rc<Vec<u32>>)> {
-        if let Some((have, bmp, mask)) = &*self.art.borrow() { if *have == sp { return Ok((bmp.clone(), mask.clone())); } }
-        let a = art(sp);
+    unsafe fn decode(&self, png: &[u8]) -> Result<IWICFormatConverter> {
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = wic.CreateStream()?;
-        stream.InitializeFromMemory(a.png)?;
+        stream.InitializeFromMemory(png)?;
         let frame = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?.GetFrame(0)?;
         let conv = wic.CreateFormatConverter()?;
         conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        Ok(conv)
+    }
+
+    unsafe fn sheet(&self, sp: Species) -> Result<(ID2D1Bitmap1, Rc<Vec<u32>>)> {
+        if let Some((have, bmp, mask)) = &*self.art.borrow() { if *have == sp { return Ok((bmp.clone(), mask.clone())); } }
+        let a = art(sp);
+        let conv = self.decode(a.png)?;
         let bmp = self.dc.CreateBitmapFromWicBitmap(&conv, None)?;
+        // the cheeks belong to the frog alone: loaded with it, dropped with it
+        *self.cheeks.borrow_mut() = if sp == Species::Frog { Some(self.dc.CreateBitmapFromWicBitmap(&self.decode(CHEEKS_PNG)?, None)?) } else { None };
         // the pick-up mask: one bit per 5×5 block of each cell that holds any paint, read a row of cells at a time (no whole-sheet copy)
         let (w, cell) = (a.cols as usize * CELL as usize, CELL as usize);
         let mut band = vec![0u8; w * cell * 4];
@@ -337,29 +386,55 @@ impl Painter {
         let src = rf(lay.col as f32 * CELL, lay.row as f32 * CELL, (lay.col + 1) as f32 * CELL, (lay.row + 1) as f32 * CELL);
         dc.DrawBitmap(&bmp, Some(&lay.dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
 
-        // eyes: pupils that follow the look vector, or closed lids (still under the sprite's own transform)
+        // the frog's rump cheeks: a painted layer over the body, scaled and nudged by the brain's springs
+        if p.species == Species::Frog { self.draw_cheeks(p, &lay); }
+        dc.SetTransform(&m);
+
+        // eyes: pupils that follow the look vector, spiral eyes when dizzy, or closed lids (still under the sprite's own transform);
+        // lids drawn over them carry the expression (angry, annoyed, hungry, resigned, smiling)
         if lay.live_eyes {
             let s = a.eye_s;
             let inv = inverse(lay.m);
-            for &(ex, ey) in &lay.eyes {
-                match (p.look, inv) {
-                    (Some((lx, ly)), Some(inv)) => {
-                        let d = apply(inv, (lx * 2.6 * s * lay.u, ly * 2.6 * s * lay.u));
-                        let (cx, cy) = (ex + d.0, ey + d.1);
-                        dc.FillEllipse(&el(cx, cy, 5.2 * s * lay.u, 6.4 * s * lay.u), self.c(PUPIL, 1.0));
-                        dc.FillEllipse(&el(cx - 1.8 * s * lay.u, cy - 3.0 * s * lay.u, 1.8 * s * lay.u, 1.8 * s * lay.u), self.c(WHITE, 0.95));
+            let u = lay.u;
+            let n = lay.eyes.len();
+            for (ei, &(ex, ey)) in lay.eyes.iter().enumerate() {
+                let inner = if n == 1 || ei == 0 { 1.0 } else { -1.0 }; // +1: this eye's inner side is towards +x
+                if p.face == Face::Dizzy {
+                    let (rm, turns, w) = (6.4 * s * u, 3.0f32, 1.4 * u);
+                    let mut prev = (ex, ey);
+                    for k in 1..=24 {
+                        let t = k as f32 / 24.0;
+                        let th = p.fx * 8.0 * inner + t * turns * 2.0 * PI;
+                        let q = (ex + th.cos() * rm * t, ey + th.sin() * rm * t);
+                        dc.DrawLine(pt(prev.0, prev.1), pt(q.0, q.1), self.c(0x2A2118, 1.0), w, None);
+                        prev = q;
                     }
-                    _ => {
-                        // a closed lid: the socket filled with skin and a curved lash line
-                        let (rx, ry) = (8.9 * s * lay.u, 9.7 * s * lay.u);
-                        dc.FillEllipse(&el(ex, ey, rx, ry), self.c(a.lid, 1.0));
-                        let w = 2.0 * lay.u;
-                        let (l, r, mid) = (pt(ex - 6.0 * s * lay.u, ey - 0.5 * s * lay.u), pt(ex + 6.0 * s * lay.u, ey - 0.5 * s * lay.u), pt(ex, ey + 2.6 * s * lay.u));
-                        dc.DrawLine(l, mid, self.c(0x2A2118, 1.0), w, None);
-                        dc.DrawLine(mid, r, self.c(0x2A2118, 1.0), w, None);
-                    }
+                } else if let (Some((lx, ly)), Some(inv)) = (p.look, inv) {
+                    let ps = if p.face == Face::Surprised { 0.55 } else { 1.0 };
+                    let d = apply(inv, (lx * 2.6 * s * u, ly * 2.6 * s * u));
+                    let (cx, cy) = (ex + d.0, ey + d.1);
+                    dc.FillEllipse(&el(cx, cy, 5.2 * s * u * ps, 6.4 * s * u * ps), self.c(PUPIL, 1.0));
+                    dc.FillEllipse(&el(cx - 1.8 * s * u * ps, cy - 3.0 * s * u * ps, 1.8 * s * u * ps, 1.8 * s * u * ps), self.c(WHITE, 0.95));
+                } else {
+                    // a closed lid: the socket filled with skin and a curved lash line (an arch when content, a bowl when asleep)
+                    let (rx, ry) = (8.9 * s * u, 9.7 * s * u);
+                    dc.FillEllipse(&el(ex, ey, rx, ry), self.c(a.lid, 1.0));
+                    let w = 2.0 * u;
+                    let dip = if matches!(p.face, Face::Sated | Face::Happy) { -3.4 } else { 2.6 };
+                    let (l, r, mid) = (pt(ex - 6.0 * s * u, ey - 0.5 * s * u), pt(ex + 6.0 * s * u, ey - 0.5 * s * u), pt(ex, ey + dip * s * u));
+                    dc.DrawLine(l, mid, self.c(0x2A2118, 1.0), w, None);
+                    dc.DrawLine(mid, r, self.c(0x2A2118, 1.0), w, None);
                 }
+                if p.look.is_some() { self.lid(&lay, p.face, ex, ey, s, inner, a.lid); }
             }
+            dc.SetTransform(&m);
+        }
+        // an open mouth when surprised
+        if p.face == Face::Surprised {
+            dc.SetTransform(&id);
+            let mp = if a.stand { lay.mouth } else { (lay.at.0 + (lay.mouth.0 - lay.at.0) * 0.93, lay.at.1 + (lay.mouth.1 - lay.at.1) * 0.93) };
+            dc.FillEllipse(&el(mp.0, mp.1, 3.4 * kp, 4.4 * kp), self.c(0x8B2A3E, 1.0));
+            dc.DrawEllipse(&el(mp.0, mp.1, 3.4 * kp, 4.4 * kp), self.c(0x2A1A0E, 1.0), 1.1 * kp, None);
         }
         dc.SetTransform(&id);
 
@@ -407,6 +482,122 @@ impl Painter {
         Ok(())
     }
 
+    /// A transform for something placed in the sprite's own pixel space: `l` (2x2) and `t` first, then the sprite's matrix.
+    fn local(lay: &Lay, l: M2, t: (f32, f32)) -> Matrix3x2 {
+        let lin = mul(l, lay.m);
+        let tt = apply(lay.m, t);
+        Matrix3x2 { M11: lin[0], M12: lin[1], M21: lin[2], M22: lin[3], M31: tt.0 + lay.at.0, M32: tt.1 + lay.at.1 }
+    }
+
+    /// The frog's two cheeks, each bulging and pushed back by its own spring value `j` (+) or squeezed (-).
+    unsafe fn draw_cheeks(&self, p: &Pose, lay: &Lay) {
+        let Some(bmp) = self.cheeks.borrow().clone() else { return };
+        for i in 0..2 {
+            let (r, t) = cheek_local(lay.ang, lay.u, i, p.cheeks[i]);
+            self.dc.SetTransform(&Self::local(lay, r, t));
+            let src = rf(lay.col as f32 * CELL, i as f32 * CELL, (lay.col + 1) as f32 * CELL, (i + 1) as f32 * CELL);
+            self.dc.DrawBitmap(&bmp, Some(&lay.dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
+        }
+    }
+
+    /// The lid that gives an eye its expression: a half disc over the top (angry, annoyed, resigned, hungry) or the bottom
+    /// (smiling) of the socket at (`ex`, `ey`), tilted for anger (inner end down) or hunger (outer end down).
+    unsafe fn lid(&self, lay: &Lay, face: Face, ex: f32, ey: f32, s: f32, inner: f32, skin: u32) {
+        let (q, tilt, bottom) = match face {
+            Face::Angry => (0.55, 0.5 * inner, false), Face::Annoyed | Face::Resigned => (0.5, 0.0, false),
+            Face::Hungry => (0.38, -0.32 * inner, false), Face::Happy => (0.34, 0.0, true), _ => return };
+        let (u, hw, hh) = (lay.u, 8.9 * s * lay.u, 9.7 * s * lay.u);
+        let flat = if bottom { (1.0 - 2.0 * q) * hh } else { (2.0 * q - 1.0) * hh };
+        let ry = q * 2.0 * hh + 0.6 * s * u;
+        let off = apply(rot(lay.ang), (0.0, flat));
+        let centre = (ex + off.0, ey + off.1);
+        let turn = rot(tilt + lay.ang);
+        let l = mul([hw, 0.0, 0.0, if bottom { -ry } else { ry }], turn);
+        self.dc.SetTransform(&Self::local(lay, l, centre));
+        self.dc.FillGeometry(&self.half, self.c(skin, 1.0), None);
+        // the ink edge of the lid, drawn unscaled
+        self.dc.SetTransform(&Self::local(lay, [1.0, 0.0, 0.0, 1.0], (0.0, 0.0)));
+        let e = apply(turn, (hw, 0.0));
+        self.dc.DrawLine(pt(centre.0 - e.0, centre.1 - e.1), pt(centre.0 + e.0, centre.1 + e.1), self.c(0x2A2118, 1.0), 1.6 * u, None);
+    }
+
+    /// A small red anger mark (four corner brackets) at (`x`, `y`).
+    unsafe fn vein(&self, x: f32, y: f32, k: f32, pulse: f32) {
+        for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let (a, b) = (2.2 * k * pulse, 5.6 * k * pulse);
+            self.dc.DrawLine(pt(x + sx * a, y + sy * b), pt(x + sx * a, y + sy * a), self.c(0xD93A2B, 1.0), 1.9 * k, None);
+            self.dc.DrawLine(pt(x + sx * a, y + sy * a), pt(x + sx * b, y + sy * a), self.c(0xD93A2B, 1.0), 1.9 * k, None);
+        }
+    }
+
+    /// The marks that float near the head or body: hearts, veins, steam, a swirl with stars, "!", a sweat drop, a rumbling tummy.
+    unsafe fn marks(&self, p: &Pose, k: f32) {
+        let dc = &self.dc;
+        let kp = k * p.scale;
+        let body = p.species.body();
+        let (hx, hy) = (p.x + body.r * 0.45 * kp, p.y - p.lift - body.top * kp);
+        let f = p.fx;
+        match p.face {
+            Face::Happy => {
+                let ph = (f % 2.2) / 2.2;
+                let a = (ph * PI).sin();
+                let (cx, cy, sz) = (hx, hy - 2.0 * kp - ph * 26.0 * kp, 5.5 * kp);
+                dc.SetTransform(&Matrix3x2 { M11: sz, M12: 0.0, M21: 0.0, M22: sz, M31: cx, M32: cy });
+                dc.FillGeometry(&self.heart, self.c(0xF0587A, a), None);
+                dc.DrawGeometry(&self.heart, self.c(0x8A1F3C, a), 1.1 / sz.max(1.0), None);
+                dc.SetTransform(&Matrix3x2::identity());
+            }
+            Face::Annoyed => self.vein(hx, hy - 8.0 * kp, kp, 1.0 + 0.12 * (f * 10.0).sin()),
+            Face::Angry => {
+                self.vein(hx, hy - 9.0 * kp, kp * 1.15, 1.0 + 0.18 * (f * 14.0).sin());
+                for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+                    let ph = (f * 0.9 + i as f32 * 0.5) % 1.0;
+                    let (cx, cy, r) = (p.x + side * body.r * 0.62 * kp, hy + 8.0 * kp - ph * 26.0 * kp, (2.6 + ph * 3.6) * kp);
+                    dc.FillEllipse(&el(cx, cy, r, r), self.c(WHITE, 0.85 * (1.0 - ph)));
+                    dc.DrawEllipse(&el(cx, cy, r, r), self.c(0x6C7288, 0.8 * (1.0 - ph)), 1.0 * kp, None);
+                }
+            }
+            Face::Dizzy => {
+                let (cx, cy) = (p.x, hy - 9.0 * kp);
+                let mut prev = (cx, cy);
+                for i in 1..=28 {
+                    let t = i as f32 / 28.0;
+                    let th = f * 5.0 + t * 3.0 * 2.0 * PI;
+                    let q = (cx + th.cos() * 9.0 * kp * t, cy + th.sin() * 4.5 * kp * t);
+                    dc.DrawLine(pt(prev.0, prev.1), pt(q.0, q.1), self.c(0xFFFFFF, 0.95), 1.6 * kp, None);
+                    prev = q;
+                }
+                for i in 0..3 {
+                    let a = f * 3.5 + i as f32 * 2.094;
+                    let (sx, sy) = (cx + a.cos() * 16.0 * kp, cy + a.sin() * 5.5 * kp);
+                    dc.DrawLine(pt(sx - 3.0 * kp, sy), pt(sx + 3.0 * kp, sy), self.c(0xFFD84A, 1.0), 1.7 * kp, None);
+                    dc.DrawLine(pt(sx, sy - 3.0 * kp), pt(sx, sy + 3.0 * kp), self.c(0xFFD84A, 1.0), 1.7 * kp, None);
+                }
+            }
+            Face::Surprised => {
+                let (cx, cy) = (hx, hy - 12.0 * kp);
+                dc.DrawLine(pt(cx, cy - 7.0 * kp), pt(cx, cy + 1.0 * kp), self.c(0xE8453C, 1.0), 2.8 * kp, None);
+                dc.FillEllipse(&el(cx, cy + 6.0 * kp, 1.7 * kp, 1.7 * kp), self.c(0xE8453C, 1.0));
+            }
+            Face::Resigned => {
+                let (cx, cy) = (hx + 2.0 * kp, hy + 3.0 * kp);
+                dc.FillEllipse(&el(cx, cy, 2.4 * kp, 3.4 * kp), self.c(0x9CD3F2, 0.95));
+                dc.DrawEllipse(&el(cx, cy, 2.4 * kp, 3.4 * kp), self.c(NAVY, 0.9), 0.9 * kp, None);
+            }
+            Face::Hungry => {
+                // three short squiggles beside the body that shiver: the tummy rumbles
+                let (bx, by) = (p.x - body.r * 1.08 * kp, p.y - p.lift - 6.0 * kp);
+                for i in 0..3 {
+                    let x = bx - i as f32 * 5.0 * kp;
+                    let w = 1.7 * kp * (f * 26.0 + i as f32 * 1.7).sin();
+                    let pts = [(x, by - 7.0 * kp), (x + w, by - 3.0 * kp), (x - w, by + 1.0 * kp), (x, by + 5.0 * kp)];
+                    for s in pts.windows(2) { dc.DrawLine(pt(s[0].0, s[0].1), pt(s[1].0, s[1].1), self.c(NAVY, 0.85), 1.5 * kp, None); }
+                }
+            }
+            Face::Plain | Face::Sated => {}
+        }
+    }
+
     /// "z z" and the speech bubble: drawn after every body so they are never covered.
     unsafe fn overlay(&self, p: &Pose, k: f32, size: (f32, f32), ar: bool) -> Result<()> {
         let dc = &self.dc;
@@ -419,6 +610,7 @@ impl Painter {
             let x = p.x + body.r * 0.5 * kp;
             dc.DrawText(&w16("z z"), &f, &rf(x, top - 20.0 * k, x + 60.0 * k, top + 2.0 * k), self.c(0xE8EAFF, 0.9), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
+        self.marks(p, k);
         if let Some(text) = &p.bubble { self.bubble(text, p.x, top, k, size, ar)?; }
         Ok(())
     }
@@ -565,6 +757,33 @@ mod tests {
             let (w, h) = (u32::from_be_bytes(a.png[16..20].try_into().unwrap()), u32::from_be_bytes(a.png[20..24].try_into().unwrap()));
             assert_eq!((w, h), (a.cols * CELL as u32, a.rows * CELL as u32), "{sp:?} sheet is {w}x{h}");
         }
+        // the frog's cheeks: 8 headings x (left, right)
+        assert_eq!(&CHEEKS_PNG[1..4], b"PNG");
+        let (w, h) = (u32::from_be_bytes(CHEEKS_PNG[16..20].try_into().unwrap()), u32::from_be_bytes(CHEEKS_PNG[20..24].try_into().unwrap()));
+        assert_eq!((w, h), (8 * CELL as u32, 2 * CELL as u32), "cheek sheet is {w}x{h}");
+    }
+
+    /// At rest the cheeks are not deformed at all; bulging makes them longer along the body, narrower across and nudges them back;
+    /// the centre of the cheek stays put (bar the nudge), at every heading.
+    #[test]
+    fn cheek_deformation_keeps_the_cheek_in_place() {
+        let u = 0.5;
+        for i in 0..2 { for h in 0..8 {
+            let ang = h as f32 * PI / 4.0;
+            let (r, t) = cheek_local(ang, u, i, 0.0);
+            assert!(r.iter().zip([1.0f32, 0.0, 0.0, 1.0]).all(|(a, b)| (a - b).abs() < 1e-5) && t.0.abs() < 1e-4 && t.1.abs() < 1e-4, "rest is not identity: {r:?} {t:?}");
+            for j in [-1.0f32, 0.6, 1.2] {
+                let (r, t) = cheek_local(ang, u, i, j);
+                let c = apply(rot(ang), ((CHEEK_AT.0[i] - 100.0) * u, (CHEEK_AT.1 - 100.0) * u));
+                let moved = apply(r, c);
+                let nudge = apply(rot(ang), (0.0, 3.0 * j * u));
+                assert!((moved.0 + t.0 - c.0 - nudge.0).abs() < 1e-4 && (moved.1 + t.1 - c.1 - nudge.1).abs() < 1e-4, "centre drifted at heading {h}, j {j}");
+                // along the body (head-up y) it grows with j, across it (x) it shrinks
+                let along = apply(mul(mul(rot(ang), r), rot(-ang)), (0.0, 1.0));
+                let across = apply(mul(mul(rot(ang), r), rot(-ang)), (1.0, 0.0));
+                assert!((along.1 - (1.0 + 0.22 * j)).abs() < 1e-4 && (across.0 - (1.0 - 0.10 * j)).abs() < 1e-4, "wrong axes at heading {h}");
+            }
+        } }
     }
 
     /// Every pose of every animal names a row that exists, and the eating poses use the animal's own mouth frames.
