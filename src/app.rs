@@ -86,7 +86,25 @@ fn mtime() -> Option<SystemTime> { std::fs::metadata(config::path()).and_then(|m
 /// Same files and fits on every screen (a screen's sound settings are not a visual change).
 fn same_looks(a: &Config, b: &Config) -> bool {
     a.screens.len() == b.screens.len()
-        && a.screens.iter().zip(&b.screens).all(|((ka, sa), (kb, sb))| ka == kb && sa.file == sb.file && sa.fit == sb.fit)
+        && a.screens.iter().zip(&b.screens).all(|((ka, sa), (kb, sb))| ka == kb && sa.file == sb.file && sa.fit == sb.fit
+            && sa.anchor == sb.anchor && sa.zoom == sb.zoom && sa.bg == sb.bg && sa.blur == sb.blur)
+}
+
+#[cfg(test)]
+mod looks_tests {
+    use super::*;
+    #[test]
+    fn fit_options_rebuild_and_sound_does_not() {
+        let mut a = Config::default();
+        a.screens.insert("S".into(), config::ScreenCfg::default());
+        for f in [|s: &mut config::ScreenCfg| s.zoom = 150, |s: &mut config::ScreenCfg| s.blur = true,
+                  |s: &mut config::ScreenCfg| s.bg = "#112233".into(), |s: &mut config::ScreenCfg| s.anchor = config::Anchor::TopLeft] {
+            let mut b = a.clone(); f(b.screens.get_mut("S").unwrap());
+            assert!(needs_rebuild(&a, &b));
+        }
+        let mut b = a.clone(); b.screens.get_mut("S").unwrap().volume = Some(40);
+        assert!(!needs_rebuild(&a, &b));
+    }
 }
 
 /// Changes that need surfaces rebuilt (anything except pause, rules, sound, language, autostart).

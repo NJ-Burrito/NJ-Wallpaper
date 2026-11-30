@@ -13,8 +13,7 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
-- **v0.2.0 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.0
-  (exe 4,606,464 B, SHA-256 A9EF6FA7…0458140). Same file at `Desktop\NJ-Wallpaper.exe`.
+- **v0.2.1 released** 2026-11-30 (0.2.0 + fix: zoom/anchor/bg/blur changes now rebuild the wallpaper; a merge had lost it): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.1. Same file at `Desktop\NJ-Wallpaper.exe`. Updater verified live: check = UpToDate, real asset downloaded in dev mode.
 - `main` pushed to `origin`. 115 tests pass, 7 ignored (network/live). Anti-sabotage: PASS, 2 accepted
   (`online.rs` `.skip(1)` over feed preamble; README prose line).
 - Done in the 18-item session of 2026-11-30 (crew of 6 Sonnet agents in worktrees, merged by hand):

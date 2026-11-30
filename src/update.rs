@@ -121,6 +121,21 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Network: the real GitHub release. Run with NJW_DEV=1 so install() downloads and checks the exe but never starts it.
+    #[test]
+    #[ignore]
+    fn live_release_check_and_download() {
+        assert!(crate::install::dev(), "set NJW_DEV=1: without it install() would run the downloaded exe");
+        let out = check();
+        println!("check: {out:?}");
+        assert!(matches!(out, Outcome::UpToDate | Outcome::Newer { .. }), "{out:?}");
+        let url = format!("{ASSET_PREFIX}v{}/{ASSET}", env!("CARGO_PKG_VERSION"));
+        install(&url).unwrap();
+        let got = std::fs::metadata(std::env::temp_dir().join("NJ-Wallpaper-update").join(ASSET)).unwrap().len();
+        println!("downloaded {url}: {got} bytes");
+        assert!(got > 1_000_000);
+    }
+
     /// Shape of GitHub's real "latest release" reply (NJ-Sort's, trimmed to what matters), with this repo's names.
     fn release(tag: &str, asset: &str, url: &str) -> Value {
         json!({"url": "https://api.github.com/repos/NJ-Burrito/NJ-Wallpaper/releases/1", "tag_name": tag, "name": format!("NJ-Wallpaper {tag}"),
