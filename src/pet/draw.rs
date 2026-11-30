@@ -1,13 +1,18 @@
-//! Draws the pet and its speech bubble into a backbuffer with Direct2D on the wallpaper's own
+//! Draws the pets and their speech bubbles into a backbuffer with Direct2D on the wallpaper's own
 //! D3D11 device. The animals are painted sprites, rendered ahead of time from the one art source
-//! `assets/pets/pets.html` by `tools/make-sprites.ps1`:
-//! - frog, cricket, lizard: seen from above, 8 headings (45° steps, lit from the top left) by 3 rows
-//!   (at rest, moving, eyes closed). The nearest heading is picked and turned the last few degrees.
-//! - penguin: stands upright, front / side / back by 2 rows (eyes open, closed), and wiggles as it walks.
-use super::brain::{Pose, Species};
+//! `assets/pets/pets.html` by `tools/make-sprites.ps1` (that page's `LAYOUT` and the `ROWS` / `Art`
+//! tables below must agree; a test checks every sheet's size):
+//! - frog, cricket, lizard: seen from above, 8 headings (45° steps, lit from the top left) = columns,
+//!   one row per pose (crouch, leap, tripod step, walk phase, bite ...). The nearest heading is picked and turned the last few degrees.
+//! - penguin: stands upright, front / side / back = columns, one row per pose (steps, flap, dip, toss, slide, held).
+//!
+//! The sprites have empty eye sockets: the pupils and the closed lids are drawn here, live, so the eyes follow the cursor.
+//! Squash, stretch, the step roll, lunges, the tongue, crumbs, shadows, the night cap and the food are drawn here too.
+use super::brain::{ease_in_out, ease_out, Anim, EatKind, Pose, Species};
 use crate::gfx::Gfx;
 use std::cell::RefCell;
-use std::f32::consts::PI;
+use std::rc::Rc;
+use std::f32::consts::{FRAC_PI_2, PI};
 use windows::core::*;
 use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Foundation::BOOL;
@@ -21,38 +26,117 @@ use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
 /// Sprite cell in pixels, and the art units one cell spans (the animal's centre is the cell's centre).
-const CELL: f32 = 160.0;
+pub const CELL: f32 = 160.0;
 const UNITS: f32 = 280.0;
 /// Where the standing penguin's feet are below the cell centre, in art units.
 const FEET: f32 = 83.0;
+/// Occupancy mask resolution per cell (for picking the pet up by its pixels).
+const MASK: usize = 32;
 
-struct Sheet { png: &'static [u8], /// size of one cell on screen, logical units
-    size: f32, stand: bool }
+/// What the painter needs to know about one animal's sprite sheet.
+pub struct Art {
+    pub png: &'static [u8],
+    pub cols: u32, pub rows: u32,
+    /// Size of one cell on screen, logical units.
+    pub size: f32,
+    pub stand: bool,
+    /// Eye sockets in art units with the head up (front view for the penguin), and their scale.
+    eyes: &'static [(f32, f32)], eye_s: f32,
+    /// Colour of a closed lid.
+    lid: u32,
+    /// Distance from the cell centre to the snout, in art units (where the tongue starts).
+    snout: f32,
+    /// Ground shadow: half length, half width (logical units) along the body, and its shift towards the tail.
+    shadow: (f32, f32, f32),
+}
 
-fn sheet(sp: Species) -> Sheet {
+pub fn art(sp: Species) -> Art {
     match sp {
-        Species::Frog => Sheet { png: include_bytes!("../../assets/pets/frog.png"), size: 150.0, stand: false },
-        Species::Cricket => Sheet { png: include_bytes!("../../assets/pets/cricket.png"), size: 120.0, stand: false },
-        Species::Lizard => Sheet { png: include_bytes!("../../assets/pets/lizard.png"), size: 130.0, stand: false },
-        Species::Penguin => Sheet { png: include_bytes!("../../assets/pets/penguin.png"), size: 120.0, stand: true },
+        Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
+            eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 0.0) },
+        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 7, size: 120.0, stand: false,
+            eyes: &[(82.0, 48.0), (118.0, 48.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 70.0, shadow: (34.0, 22.0, 2.0) },
+        Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
+            eyes: &[(80.0, 30.0), (120.0, 30.0)], eye_s: 0.85, lid: 0xE5752F, snout: 92.0, shadow: (50.0, 21.0, 6.0) },
+        Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 8, size: 120.0, stand: true,
+            eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
 }
 
+/// Eye socket of the penguin seen from the side.
+const SIDE_EYE: (f32, f32) = (128.0, 90.0);
+
+/// Per-species row of the sprite sheet for a pose (the order is `LAYOUT` in pets.html).
+pub fn row_of(p: &Pose) -> u32 {
+    let alt = |rate: f32| ((p.t * rate) as u32) % 2 == 0;
+    let step4 = || ((p.cycle.rem_euclid(2.0 * PI) / FRAC_PI_2) as usize) % 4;
+    match p.species {
+        // idle, crouch, launch, air, land, mouth
+        Species::Frog => match p.anim {
+            Anim::Crouch => 1, Anim::Launch => 2, Anim::Air => 3, Anim::Land => 4,
+            Anim::Held => if alt(8.0) { 3 } else { 2 },
+            Anim::Eat(_) => if p.eat.is_some_and(|e| tongue_ext(e.t) > 0.0) { 5 } else { 0 },
+            _ => 0,
+        },
+        // idle, tripA, tripB, crouch, air, nibble, chirp
+        Species::Cricket => match p.anim {
+            Anim::Walk => [1, 0, 2, 0][step4()],
+            Anim::Crouch | Anim::Land => 3, Anim::Launch | Anim::Air => 4,
+            Anim::Held => if alt(10.0) { 1 } else { 2 },
+            Anim::Eat(_) => if alt(5.0) { 5 } else { 0 },
+            Anim::Chirp => 6,
+            _ => 0,
+        },
+        // idle, walkA, walkB, walkC, walkD, bite
+        Species::Lizard => match p.anim {
+            Anim::Walk => 1 + step4() as u32,
+            Anim::Launch | Anim::Air => 1,
+            Anim::Held => if alt(10.0) { 1 } else { 3 },
+            Anim::Eat(_) => if p.eat.is_some_and(|e| (0.06..0.34).contains(&e.t)) { 5 } else { 0 },
+            _ => 0,
+        },
+        // idle, stepL, stepR, flap, dip, toss, slide, dangle
+        Species::Penguin => match p.anim {
+            Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
+            Anim::Launch | Anim::Air => 3,
+            Anim::Slide => 6, Anim::Held => 7,
+            Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < 0.32 => 4, Some(t) if t < 0.62 => 5, _ => 0 },
+            _ => 0,
+        },
+    }
+}
+
+/// How far the tongue is out (0..1): flicks out fast, holds a beat, snaps back.
+pub fn tongue_ext(t: f32) -> f32 {
+    if t < 0.05 { 0.0 } else if t < 0.17 { ease_out((t - 0.05) / 0.12) } else if t < 0.28 { 1.0 } else if t < 0.42 { 1.0 - ease_in_out((t - 0.28) / 0.14) } else { 0.0 }
+}
+
+/// The lizard's lunge (0..1): a quick dart forward and a slower recovery.
+pub fn lunge(t: f32) -> f32 {
+    if t < 0.12 { ease_out(t / 0.12) } else if t < 0.4 { 1.0 - ease_in_out((t - 0.12) / 0.28) } else { 0.0 }
+}
+
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
-    /// Bubble tail, built once.
-    tail: ID2D1PathGeometry1,
-    /// Only the animal on screen is kept decoded.
-    art: RefCell<Option<(Species, ID2D1Bitmap1)>> }
+    /// Bubble tail and night cap, built once.
+    tail: ID2D1PathGeometry1, cap: ID2D1PathGeometry1,
+    /// Only the animal on screen is kept decoded (and its pick-up mask).
+    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>> }
 
 const FONT: PCWSTR = w!("Thmanyah Sans");
 const NAVY: u32 = 0x15173A;
 const WHITE: u32 = 0xFFFFFF;
+const PUPIL: u32 = 0x1C150F;
 
 /// Row-vector 2×2 matrices, as Direct2D uses them: [m11, m12, m21, m22].
 type M2 = [f32; 4];
 fn mul(a: M2, b: M2) -> M2 { [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3]] }
 /// Clockwise on the screen.
 fn rot(a: f32) -> M2 { let (s, c) = a.sin_cos(); [c, s, -s, c] }
+fn apply(m: M2, v: (f32, f32)) -> (f32, f32) { (v.0 * m[0] + v.1 * m[2], v.0 * m[1] + v.1 * m[3]) }
+fn inverse(m: M2) -> Option<M2> {
+    let det = m[0] * m[3] - m[1] * m[2];
+    (det.abs() > 1e-6).then(|| [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det])
+}
 
 /// Which sprite to show for a heading (radians, 0 = right, π/2 = towards the viewer): the column
 /// of the nearest 45° step and the turn left over, in radians.
@@ -62,6 +146,65 @@ pub fn heading_cell(heading: f32) -> (u32, f32) {
     let mut rest = deg - i as f32 * 45.0;
     if rest > 180.0 { rest -= 360.0; }
     (i, rest.to_radians())
+}
+
+/// Where and how one pose is drawn: the sprite cell, the 2×2 transform around the anchor, and where the anchor goes.
+struct Lay {
+    col: u32, row: u32, m: M2, at: (f32, f32), dest: D2D_RECT_F,
+    /// The snout in screen pixels, and the eye sockets in the sprite's own coordinates (relative to `at`).
+    mouth: (f32, f32), eyes: Vec<(f32, f32)>, live_eyes: bool,
+    /// Screen pixels per art unit, and the pet's own pixels per logical unit.
+    u: f32, kp: f32,
+}
+
+fn layout(p: &Pose, k: f32) -> Lay {
+    let a = art(p.species);
+    let kp = k * p.scale;
+    let half = a.size * kp / 2.0;
+    let u = 2.0 * half / UNITS;
+    let row = row_of(p);
+    let (sn, cs) = p.heading.sin_cos();
+    // squash and stretch run along the body
+    let mut stretch = p.squash;
+    let (col, m, at, dest, mouth, eyes, live);
+    if a.stand {
+        let side = sn.abs() <= 0.5;
+        col = if sn > 0.5 { 0 } else if side { 1 } else { 2 };
+        let mut flip = if side && cs < 0.0 { -1.0 } else { 1.0 };
+        if p.anim == Anim::Held && ((p.t * 9.0) as u32) % 2 == 1 { flip = -flip; } // the legs kick
+        // waddle: the body rolls from foot to foot; dangling: it swings
+        let roll = match p.anim { Anim::Walk => 0.14 * p.cycle.sin(), Anim::Held => 0.15 * (p.t * 17.0).sin(), _ => 0.0 };
+        if p.anim == Anim::Slide { stretch = (stretch + 0.04).min(0.2); }
+        let (along, across) = (1.0 + stretch * 0.5, 1.0 - stretch * 0.25);
+        m = mul([flip * across, 0.0, 0.0, along], rot(roll));
+        let sway = if p.anim == Anim::Walk { 3.0 * kp * p.cycle.sin() } else { 0.0 };
+        at = (p.x + sway, p.y - p.lift);
+        let feet = FEET / UNITS * 2.0 * half;
+        dest = rf(-half, -half - feet, half, half - feet);
+        mouth = (p.x + cs * 10.0 * kp, p.y - p.lift - 36.0 * kp);
+        live = row <= 3 && col != 2;
+        eyes = if col == 1 { vec![((SIDE_EYE.0 - 100.0) * u, (SIDE_EYE.1 - 100.0) * u - feet)] }
+            else { a.eyes.iter().map(|e| ((e.0 - 100.0) * u, (e.1 - 100.0) * u - feet)).collect() };
+    } else {
+        let (i, mut rest) = heading_cell(p.heading);
+        col = i;
+        if p.anim == Anim::Held { rest += 0.12 * (p.t * 17.0).sin(); }
+        let l = if let (Species::Lizard, Anim::Eat(EatKind::Bite), Some(e)) = (p.species, p.anim, p.eat) { lunge(e.t) } else { 0.0 };
+        stretch += 0.14 * l;
+        let up = p.lift / kp; // logical units
+        let grow = 1.0 + up / 260.0;
+        let (along, across) = (1.0 + stretch * 0.5, 1.0 - stretch * 0.25);
+        let ang = i as f32 * PI / 4.0;
+        m = mul(mul(mul(rot(-ang), [across, 0.0, 0.0, along]), rot(ang + rest)), [grow, 0.0, 0.0, grow]);
+        let lunge_px = 20.0 * kp * l;
+        at = (p.x - p.lift * 0.25 + cs * lunge_px, p.y - p.lift * 0.6 + sn * lunge_px);
+        dest = rf(-half, -half, half, half);
+        let reach = a.snout * u * (1.0 + stretch * 0.5);
+        mouth = (at.0 + cs * reach, at.1 + sn * reach);
+        live = true;
+        eyes = a.eyes.iter().map(|e| apply(rot(ang), ((e.0 - 100.0) * u, (e.1 - 100.0) * u))).collect();
+    }
+    Lay { col, row, m, at, dest, mouth, eyes, live_eyes: live, u, kp }
 }
 
 impl Painter {
@@ -80,7 +223,15 @@ impl Painter {
             s.AddLine(pt(0.0, 10.0));
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, art: RefCell::new(None) };
+            // night cap in logical units, +x = the way the animal faces: a cone that droops back, a pompom at its tip
+            let cap = factory.CreatePathGeometry()?;
+            let s = cap.Open()?;
+            s.BeginFigure(pt(6.0, -12.0), D2D1_FIGURE_BEGIN_FILLED);
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-8.0, -16.0), point2: pt(-22.0, -8.0), point3: pt(-30.0, 8.0) });
+            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: pt(-18.0, 4.0), point2: pt(-4.0, 12.0), point3: pt(6.0, 12.0) });
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            s.Close()?;
+            let p = Painter { dc, dw, ink, tail, cap, art: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -101,23 +252,40 @@ impl Painter {
         &self.ink
     }
 
-    /// The decoded sprite sheet of `sp` (decoded on first use; the previous animal's is dropped).
-    unsafe fn art(&self, sp: Species) -> Result<ID2D1Bitmap1> {
-        if let Some((have, bmp)) = &*self.art.borrow() { if *have == sp { return Ok(bmp.clone()); } }
+    /// The decoded sprite sheet of `sp` and its pick-up mask (made on first use; the previous animal's is dropped).
+    unsafe fn sheet(&self, sp: Species) -> Result<(ID2D1Bitmap1, Rc<Vec<u32>>)> {
+        if let Some((have, bmp, mask)) = &*self.art.borrow() { if *have == sp { return Ok((bmp.clone(), mask.clone())); } }
+        let a = art(sp);
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = wic.CreateStream()?;
-        stream.InitializeFromMemory(sheet(sp).png)?;
+        stream.InitializeFromMemory(a.png)?;
         let frame = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?.GetFrame(0)?;
         let conv = wic.CreateFormatConverter()?;
         conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
         let bmp = self.dc.CreateBitmapFromWicBitmap(&conv, None)?;
-        *self.art.borrow_mut() = Some((sp, bmp.clone()));
-        Ok(bmp)
+        // the pick-up mask: one bit per 5×5 block of each cell that holds any paint, read a row of cells at a time (no whole-sheet copy)
+        let (w, cell) = (a.cols as usize * CELL as usize, CELL as usize);
+        let mut band = vec![0u8; w * cell * 4];
+        let mut mask = Vec::with_capacity((a.cols * a.rows) as usize * MASK);
+        for r in 0..a.rows as usize {
+            let rect = WICRect { X: 0, Y: (r * cell) as i32, Width: w as i32, Height: cell as i32 };
+            conv.CopyPixels(&rect, (w * 4) as u32, &mut band)?;
+            mask.extend(build_mask(&band, a.cols as usize));
+        }
+        let mask = Rc::new(mask);
+        *self.art.borrow_mut() = Some((sp, bmp.clone(), mask.clone()));
+        Ok((bmp, mask))
     }
 
-    /// Draw `pose` into `target` (a backbuffer already holding the wallpaper frame).
+    /// Is the screen point `pt` on the pet's own pixels (with a little slack)? Used to pick it up.
+    pub fn hit(&self, p: &Pose, k: f32, pt: (f32, f32)) -> bool {
+        let Ok((_, mask)) = (unsafe { self.sheet(p.species) }) else { return false };
+        hit_mask(&mask, p, k, pt)
+    }
+
+    /// Draw the pets into `target` (a backbuffer already holding the wallpaper frame), back to front.
     /// `k` = pixels per logical unit; `size` = target size in pixels.
-    pub fn draw(&self, target: &ID3D11Texture2D, pose: &Pose, k: f32, size: (f32, f32), ar: bool) -> Result<()> {
+    pub fn draw(&self, target: &ID3D11Texture2D, poses: &[Pose], k: f32, size: (f32, f32), ar: bool) -> Result<()> {
         unsafe {
             let props = D2D1_BITMAP_PROPERTIES1 {
                 pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
@@ -125,85 +293,167 @@ impl Painter {
             let bmp = self.dc.CreateBitmapFromDxgiSurface(&target.cast::<IDXGISurface>()?, Some(&props))?;
             self.dc.SetTarget(&bmp);
             self.dc.BeginDraw();
-            let r = self.paint(pose, k, size, ar);
+            let mut r = Ok(());
+            for p in poses { r = r.and(self.paint(p, k)); }
+            for p in poses { r = r.and(self.overlay(p, k, size, ar)); }
             let end = self.dc.EndDraw(None, None);
             self.dc.SetTarget(None); // let the swapchain release its buffers on rebuild
             r.and(end)
         }
     }
 
-    unsafe fn paint(&self, p: &Pose, k: f32, size: (f32, f32), ar: bool) -> Result<()> {
+    unsafe fn paint(&self, p: &Pose, k: f32) -> Result<()> {
         let dc = &self.dc;
-        let sh = sheet(p.species);
+        let a = art(p.species);
         let body = p.species.body();
-        let art = self.art(p.species)?;
+        let (bmp, _) = self.sheet(p.species)?;
         let id = Matrix3x2::identity();
-        let half = sh.size * k / 2.0;
-        let closed = p.look.is_none();
+        let lay = layout(p, k);
+        let kp = lay.kp;
         let (sn, cs) = p.heading.sin_cos();
-        // squash and stretch run along the body
-        let (along, across) = (1.0 + p.squash * 0.5, 1.0 - p.squash * 0.25);
         dc.SetTransform(&id);
-        if let Some((fx, fy)) = p.fly { self.fly(fx, fy, k); }
+        if let Some((fx, fy)) = p.fly { self.food(p.species, fx, fy, kp); }
 
-        // (column, row) of the sprite, the 2×2 transform around the anchor, and where the anchor goes
-        let (col, row, m, at, dest, mouth);
-        if sh.stand {
+        // ground shadow
+        if a.stand {
             // upright: the shadow lies at the feet, the body rocks around them
-            dc.FillEllipse(&el(p.x, p.y, body.r * k * 0.9, body.r * k * 0.24), self.c(0, 0.3));
-            let side = sn.abs() <= 0.5;
-            col = if sn > 0.5 { 0 } else if side { 1 } else { 2 };
-            row = closed as u32;
-            let flip = if side && cs < 0.0 { -1.0 } else { 1.0 };
-            m = mul([flip * across, 0.0, 0.0, along], rot(0.14 * p.cycle.sin()));
-            at = (p.x + 3.0 * k * p.cycle.sin(), p.y - p.lift);
-            let feet = FEET / UNITS * 2.0 * half;
-            dest = rf(-half, -half - feet, half, half - feet);
-            mouth = (p.x + cs * 10.0 * k, p.y - p.lift - body.top * 0.5 * k);
+            let up = p.lift / kp;
+            dc.FillEllipse(&el(p.x, p.y, body.r * kp * 0.9 * (1.0 - up / 160.0).max(0.6), body.r * kp * 0.24), self.c(0, 0.3));
         } else {
-            // from above: height shows as a bigger body and a shadow that slides away and shrinks
-            let up = p.lift / k; // logical units
-            let grow = 1.0 + up / 260.0;
+            // shaped to the body and turned with it; height shows as a shadow that slides away and shrinks
+            let up = p.lift / kp;
             let shr = (1.0 - up / 160.0).max(0.55);
-            dc.FillEllipse(&el(p.x + (3.0 + up * 0.35) * k, p.y + (5.0 + up * 0.45) * k, body.r * k * 0.78 * shr, body.r * k * 0.74 * shr), self.c(0, 0.2));
-            let (i, rest) = heading_cell(p.heading);
-            col = i;
-            let moving = match p.species { Species::Lizard => p.cycle.sin() > 0.0, _ => p.legs > 0.3 };
-            row = if closed { 2 } else { moving as u32 };
-            let a = i as f32 * PI / 4.0;
-            m = mul(mul(mul(rot(-a), [across, 0.0, 0.0, along]), rot(a + rest)), [grow, 0.0, 0.0, grow]);
-            at = (p.x - p.lift * 0.25, p.y - p.lift * 0.6);
-            dest = rf(-half, -half, half, half);
-            mouth = (at.0 + cs * body.top * 0.9 * k, at.1 + sn * body.top * 0.9 * k);
+            let (hl, hw, shift) = a.shadow;
+            let (ox, oy) = ((3.0 + up * 0.35) * kp, (5.0 + up * 0.45) * kp);
+            let c = (p.x + ox - cs * shift * kp, p.y + oy - sn * shift * kp);
+            dc.SetTransform(&Matrix3x2 { M11: cs, M12: sn, M21: -sn, M22: cs, M31: c.0, M32: c.1 });
+            dc.FillEllipse(&el(0.0, 0.0, hl * kp * shr, hw * kp * shr), self.c(0, 0.13));
+            dc.FillEllipse(&el(0.0, 0.0, hl * kp * shr * 0.78, hw * kp * shr * 0.78), self.c(0, 0.13));
+            dc.SetTransform(&id);
         }
-        dc.SetTransform(&Matrix3x2 { M11: m[0], M12: m[1], M21: m[2], M22: m[3], M31: at.0, M32: at.1 });
-        let src = rf(col as f32 * CELL, row as f32 * CELL, (col + 1) as f32 * CELL, (row + 1) as f32 * CELL);
-        dc.DrawBitmap(&art, Some(&dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
+
+        // the sprite
+        let m = Matrix3x2 { M11: lay.m[0], M12: lay.m[1], M21: lay.m[2], M22: lay.m[3], M31: lay.at.0, M32: lay.at.1 };
+        dc.SetTransform(&m);
+        let src = rf(lay.col as f32 * CELL, lay.row as f32 * CELL, (lay.col + 1) as f32 * CELL, (lay.row + 1) as f32 * CELL);
+        dc.DrawBitmap(&bmp, Some(&lay.dest), 1.0, D2D1_INTERPOLATION_MODE_LINEAR, Some(&src), None);
+
+        // eyes: pupils that follow the look vector, or closed lids (still under the sprite's own transform)
+        if lay.live_eyes {
+            let s = a.eye_s;
+            let inv = inverse(lay.m);
+            for &(ex, ey) in &lay.eyes {
+                match (p.look, inv) {
+                    (Some((lx, ly)), Some(inv)) => {
+                        let d = apply(inv, (lx * 2.6 * s * lay.u, ly * 2.6 * s * lay.u));
+                        let (cx, cy) = (ex + d.0, ey + d.1);
+                        dc.FillEllipse(&el(cx, cy, 5.2 * s * lay.u, 6.4 * s * lay.u), self.c(PUPIL, 1.0));
+                        dc.FillEllipse(&el(cx - 1.8 * s * lay.u, cy - 3.0 * s * lay.u, 1.8 * s * lay.u, 1.8 * s * lay.u), self.c(WHITE, 0.95));
+                    }
+                    _ => {
+                        // a closed lid: the socket filled with skin and a curved lash line
+                        let (rx, ry) = (8.9 * s * lay.u, 9.7 * s * lay.u);
+                        dc.FillEllipse(&el(ex, ey, rx, ry), self.c(a.lid, 1.0));
+                        let w = 2.0 * lay.u;
+                        let (l, r, mid) = (pt(ex - 6.0 * s * lay.u, ey - 0.5 * s * lay.u), pt(ex + 6.0 * s * lay.u, ey - 0.5 * s * lay.u), pt(ex, ey + 2.6 * s * lay.u));
+                        dc.DrawLine(l, mid, self.c(0x2A2118, 1.0), w, None);
+                        dc.DrawLine(mid, r, self.c(0x2A2118, 1.0), w, None);
+                    }
+                }
+            }
+        }
         dc.SetTransform(&id);
 
-        if let Some((tx, ty)) = p.tongue {
-            dc.DrawLine(pt(mouth.0, mouth.1), pt(tx, ty), self.c(0xF06E8C, 1.0), 3.2 * k, None);
-            dc.FillEllipse(&el(tx, ty, 4.2 * k, 4.2 * k), self.c(0xF06E8C, 1.0));
+        // the night cap, on the head of an animal seen from above
+        if p.cap && !a.stand {
+            let hc = (lay.at.0 + cs * a.snout * 0.5 * lay.u, lay.at.1 + sn * a.snout * 0.5 * lay.u);
+            dc.SetTransform(&Matrix3x2 { M11: cs * kp, M12: sn * kp, M21: -sn * kp, M22: cs * kp, M31: hc.0, M32: hc.1 });
+            dc.FillGeometry(&self.cap, self.c(0xD9584A, 1.0), None);
+            dc.DrawGeometry(&self.cap, self.c(0x4A1C0A, 1.0), 1.4, None);
+            dc.FillEllipse(&el(-30.0, 8.0, 5.5, 5.5), self.c(0xFFF3DF, 1.0));
+            dc.DrawEllipse(&el(-30.0, 8.0, 5.5, 5.5), self.c(0x4A1C0A, 1.0), 1.2, None);
+            dc.DrawLine(pt(6.0, -12.0), pt(6.0, 12.0), self.c(0xFFF3DF, 1.0), 4.0, None);
+            dc.SetTransform(&id);
+        }
+
+        if let Some(e) = p.eat {
+            match e.kind {
+                EatKind::Tongue => {
+                    let ext = tongue_ext(e.t);
+                    if ext > 0.0 {
+                        // aimed at the target, at most about two body lengths out
+                        let (dx, dy) = (e.target.0 - lay.mouth.0, e.target.1 - lay.mouth.1);
+                        let d = dx.hypot(dy).max(1.0);
+                        let len = (d * ext).min(150.0 * kp * ext.max(0.0));
+                        let tip = (lay.mouth.0 + dx / d * len, lay.mouth.1 + dy / d * len);
+                        dc.DrawLine(pt(lay.mouth.0, lay.mouth.1), pt(tip.0, tip.1), self.c(0xF06E8C, 1.0), 3.2 * kp, None);
+                        dc.FillEllipse(&el(tip.0, tip.1, 4.2 * kp, 4.2 * kp), self.c(0xF06E8C, 1.0));
+                    }
+                }
+                // crumbs fly off a nibbled leaf
+                EatKind::Nibble => for i in 0..4 {
+                    let ph = (e.t * 2.5 + i as f32 * 0.27) % 1.0;
+                    let (bx, by) = (lay.mouth.0 + ((i as f32 * 2.1).sin() * 9.0 + (i as f32 - 1.5) * 3.0) * kp, lay.mouth.1 + (ph * 16.0 - 2.0) * kp);
+                    dc.FillEllipse(&el(bx, by, 1.8 * kp, 1.5 * kp), self.c(0x6FC25A, 1.0 - ph));
+                },
+                EatKind::Bite | EatKind::Swallow => {}
+            }
         }
         if p.dig {
             for (x, y) in [(-1.0, -0.2), (-1.15, -0.55), (1.05, -0.3), (1.2, -0.65)] {
-                dc.FillEllipse(&el(p.x + x * body.r * k, p.y + y * body.r * k, 2.4 * k, 2.4 * k), self.c(0x8A6A48, 1.0));
+                dc.FillEllipse(&el(p.x + x * body.r * kp, p.y + y * body.r * kp, 2.4 * kp, 2.4 * kp), self.c(0x8A6A48, 1.0));
             }
         }
-        let top = p.y - p.lift - body.top * k;
+        Ok(())
+    }
+
+    /// "z z" and the speech bubble: drawn after every body so they are never covered.
+    unsafe fn overlay(&self, p: &Pose, k: f32, size: (f32, f32), ar: bool) -> Result<()> {
+        let dc = &self.dc;
+        let kp = k * p.scale;
+        let body = p.species.body();
+        dc.SetTransform(&Matrix3x2::identity());
+        let top = p.y - p.lift - body.top * kp;
         if p.zz {
             let f = self.format(13.0 * k, DWRITE_FONT_WEIGHT_BOLD, false)?;
-            let x = p.x + body.r * 0.5 * k;
+            let x = p.x + body.r * 0.5 * kp;
             dc.DrawText(&w16("z z"), &f, &rf(x, top - 20.0 * k, x + 60.0 * k, top + 2.0 * k), self.c(0xE8EAFF, 0.9), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         if let Some(text) = &p.bubble { self.bubble(text, p.x, top, k, size, ar)?; }
         Ok(())
     }
 
-    unsafe fn fly(&self, x: f32, y: f32, k: f32) {
-        self.dc.FillEllipse(&el(x - 3.0 * k, y - 3.5 * k, 3.2 * k, 2.2 * k), self.c(WHITE, 0.94));
-        self.dc.FillEllipse(&el(x + 3.0 * k, y - 3.5 * k, 3.2 * k, 2.2 * k), self.c(WHITE, 0.94));
-        self.dc.FillEllipse(&el(x, y, 3.0 * k, 2.4 * k), self.c(0x191E19, 1.0));
+    /// The thing the pet is after: a fly for the frog, a beetle for the lizard, a leaf for the cricket, a fish for the penguin.
+    unsafe fn food(&self, sp: Species, x: f32, y: f32, k: f32) {
+        let dc = &self.dc;
+        match sp {
+            Species::Frog => {
+                dc.FillEllipse(&el(x - 3.0 * k, y - 3.5 * k, 3.2 * k, 2.2 * k), self.c(WHITE, 0.94));
+                dc.FillEllipse(&el(x + 3.0 * k, y - 3.5 * k, 3.2 * k, 2.2 * k), self.c(WHITE, 0.94));
+                dc.FillEllipse(&el(x, y, 3.0 * k, 2.4 * k), self.c(0x191E19, 1.0));
+            }
+            Species::Lizard => {
+                for s in [-1.0f32, 1.0] { for dy in [-3.0f32, 0.0, 3.0] {
+                    dc.DrawLine(pt(x + s * 3.0 * k, y + dy * k), pt(x + s * 7.0 * k, y + (dy * 1.6) * k), self.c(0x2A1A0E, 1.0), 1.1 * k, None);
+                } }
+                dc.FillEllipse(&el(x, y, 4.6 * k, 6.0 * k), self.c(0x5B3A1E, 1.0));
+                dc.FillEllipse(&el(x, y - 7.0 * k, 2.4 * k, 2.4 * k), self.c(0x2A1A0E, 1.0));
+                dc.DrawLine(pt(x, y - 4.0 * k), pt(x, y + 5.0 * k), self.c(0x2A1A0E, 0.7), 0.9 * k, None);
+            }
+            Species::Cricket => {
+                dc.SetTransform(&Matrix3x2 { M11: 0.8 * k, M12: -0.6 * k, M21: 0.6 * k, M22: 0.8 * k, M31: x, M32: y });
+                dc.FillEllipse(&el(0.0, 0.0, 10.0, 5.2), self.c(0x6FC25A, 1.0));
+                dc.DrawEllipse(&el(0.0, 0.0, 10.0, 5.2), self.c(0x22330D, 1.0), 1.0, None);
+                dc.DrawLine(pt(-10.0, 0.0), pt(10.0, 0.0), self.c(0x22330D, 0.8), 0.9, None);
+                dc.SetTransform(&Matrix3x2::identity());
+            }
+            Species::Penguin => {
+                dc.FillEllipse(&el(x, y, 8.5 * k, 3.6 * k), self.c(0xC5D6E6, 1.0));
+                dc.DrawEllipse(&el(x, y, 8.5 * k, 3.6 * k), self.c(0x34506B, 1.0), 0.9 * k, None);
+                for dy in [-4.0f32, 4.0] { dc.DrawLine(pt(x + 7.5 * k, y), pt(x + 13.0 * k, y + dy * k), self.c(0xA9BFD3, 1.0), 2.0 * k, None); }
+                dc.FillEllipse(&el(x - 5.0 * k, y - 0.8 * k, 0.9 * k, 0.9 * k), self.c(0x11162A, 1.0));
+            }
+        }
     }
 
     fn format(&self, px: f32, weight: DWRITE_FONT_WEIGHT, ar: bool) -> Result<IDWriteTextFormat> {
@@ -239,6 +489,42 @@ impl Painter {
     }
 }
 
+/// One `MASK`×`MASK` bit grid per cell of one row of cells (`band` = that row's pixels), set where the cell holds paint.
+fn build_mask(band: &[u8], cols: usize) -> Vec<u32> {
+    let cell = CELL as usize;
+    let block = cell / MASK;
+    let stride = cols * cell * 4;
+    let mut out = vec![0u32; cols * MASK];
+    for c in 0..cols { for by in 0..MASK {
+        let mut bits = 0u32;
+        for bx in 0..MASK {
+            let (x0, y0) = (c * cell + bx * block, by * block);
+            let painted = (0..block).any(|dy| (0..block).any(|dx| band[(y0 + dy) * stride + (x0 + dx) * 4 + 3] > 40));
+            if painted { bits |= 1 << bx; }
+        }
+        out[c * MASK + by] = bits;
+    } }
+    out
+}
+
+/// Is `pt` on the sprite of pose `p`? Undoes the draw transform, then looks the spot up in the cell's mask
+/// (a one-block margin makes a thin leg easy to grab).
+fn hit_mask(mask: &[u32], p: &Pose, k: f32, pt: (f32, f32)) -> bool {
+    let lay = layout(p, k);
+    let Some(inv) = inverse(lay.m) else { return false };
+    let (lx, ly) = apply(inv, (pt.0 - lay.at.0, pt.1 - lay.at.1));
+    let (w, h) = (lay.dest.right - lay.dest.left, lay.dest.bottom - lay.dest.top);
+    let (fx, fy) = ((lx - lay.dest.left) / w, (ly - lay.dest.top) / h);
+    if !(0.0..1.0).contains(&fx) || !(0.0..1.0).contains(&fy) { return false; }
+    let (bx, by) = ((fx * MASK as f32) as i32, (fy * MASK as f32) as i32);
+    let cols = art(p.species).cols as usize;
+    let base = (lay.row as usize * cols + lay.col as usize) * MASK;
+    (-1..=1).any(|dy| (-1..=1).any(|dx| {
+        let (x, y) = (bx + dx, by + dy);
+        x >= 0 && y >= 0 && x < MASK as i32 && y < MASK as i32 && mask.get(base + y as usize).is_some_and(|row| row >> x & 1 == 1)
+    }))
+}
+
 fn rgba(rgb: u32, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: (rgb >> 16 & 255) as f32 / 255.0, g: (rgb >> 8 & 255) as f32 / 255.0, b: (rgb & 255) as f32 / 255.0, a }
 }
@@ -250,6 +536,8 @@ fn w16(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::brain::{Eating, SPECIES};
+
     #[test]
     fn heading_picks_the_nearest_sprite() {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
@@ -266,5 +554,93 @@ mod tests {
         let (i, rest) = heading_cell((-90.0f32 - 5.0).to_radians());
         assert!(i == 0 && near(rest, (-5.0f32).to_radians()), "{i} {rest}");
         for d in 0..720 { let (_, rest) = heading_cell((d as f32 - 360.0).to_radians()); assert!(rest.abs() <= 22.6f32.to_radians()); }
+    }
+
+    /// The sheets the app embeds are exactly cols×160 by rows×160: the art page, the render script and this table agree.
+    #[test]
+    fn sheet_sizes_match_the_layout() {
+        for sp in SPECIES {
+            let a = art(sp);
+            assert_eq!(&a.png[1..4], b"PNG");
+            let (w, h) = (u32::from_be_bytes(a.png[16..20].try_into().unwrap()), u32::from_be_bytes(a.png[20..24].try_into().unwrap()));
+            assert_eq!((w, h), (a.cols * CELL as u32, a.rows * CELL as u32), "{sp:?} sheet is {w}x{h}");
+        }
+    }
+
+    /// Every pose of every animal names a row that exists, and the eating poses use the animal's own mouth frames.
+    #[test]
+    fn every_pose_maps_to_a_real_row() {
+        let anims = [Anim::Idle, Anim::Walk, Anim::Crouch, Anim::Launch, Anim::Air, Anim::Land, Anim::Slide, Anim::Held, Anim::Chirp,
+            Anim::Eat(EatKind::Tongue), Anim::Eat(EatKind::Bite), Anim::Eat(EatKind::Nibble), Anim::Eat(EatKind::Swallow)];
+        for sp in SPECIES {
+            let rows = art(sp).rows;
+            for an in anims { for cyc in 0..40 { for t in 0..60 {
+                let p = Pose { anim: an, cycle: cyc as f32 * 0.4, t: t as f32 * 0.03, eat: Some(Eating { kind: sp.eat_kind(), t: t as f32 * 0.03, target: (0.0, 0.0) }), ..Pose::at_rest(sp) };
+                assert!(row_of(&p) < rows, "{sp:?} {an:?} -> row {}", row_of(&p));
+            } } }
+        }
+        let at = |sp, t| row_of(&Pose { anim: Anim::Eat(sp_kind(sp)), t, eat: Some(Eating { kind: sp_kind(sp), t, target: (0.0, 0.0) }), ..Pose::at_rest(sp) });
+        fn sp_kind(sp: Species) -> EatKind { sp.eat_kind() }
+        assert_eq!((at(Species::Frog, 0.01), at(Species::Frog, 0.2)), (0, 5), "the frog opens its mouth for the tongue");
+        assert_eq!((at(Species::Lizard, 0.01), at(Species::Lizard, 0.15)), (0, 5), "the lizard opens its jaws to bite");
+        assert_eq!((at(Species::Penguin, 0.1), at(Species::Penguin, 0.4), at(Species::Penguin, 0.8)), (4, 5, 0), "dip, toss, swallow");
+        assert_ne!(at(Species::Cricket, 0.0), at(Species::Cricket, 0.25), "the cricket's head bobs");
+    }
+
+    #[test]
+    fn tongue_and_lunge_curves() {
+        assert_eq!(tongue_ext(0.0), 0.0);
+        assert!(tongue_ext(0.17) > 0.99 && tongue_ext(0.25) == 1.0 && tongue_ext(0.5) == 0.0);
+        assert!(tongue_ext(0.1) > 0.0 && tongue_ext(0.1) < 1.0 && tongue_ext(0.35) > 0.0 && tongue_ext(0.35) < 1.0);
+        assert!(lunge(0.12) > 0.99 && lunge(0.0) == 0.0 && lunge(0.45) == 0.0 && lunge(0.26) > 0.2 && lunge(0.26) < 0.8);
+    }
+
+    /// The hit test follows the drawn pixels: the middle of the body is a hit, empty corners and far-away points are not,
+    /// and it still works when the pet is turned, scaled and lifted.
+    #[test]
+    fn hit_test_uses_the_sprites_own_pixels() {
+        // a fake mask: a solid disc in the middle of every cell
+        let (cols, rows) = (8usize, 7usize);
+        let mut mask = vec![0u32; cols * rows * MASK];
+        for cell in 0..cols * rows { for y in 0..MASK { for x in 0..MASK {
+            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
+            if dx * dx + dy * dy < 100.0 { mask[cell * MASK + y] |= 1 << x; }
+        } } }
+        let k = 1.25;
+        for sp in [Species::Frog, Species::Lizard, Species::Cricket] {
+            for heading in [0.0f32, 1.0, 2.5, -1.2] {
+                let p = Pose { x: 500.0, y: 400.0, heading, scale: 1.3, lift: 12.0, ..Pose::at_rest(sp) };
+                let lay = layout(&p, k);
+                assert!(hit_mask(&mask, &p, k, lay.at), "{sp:?} {heading}: the centre is a hit");
+                assert!(!hit_mask(&mask, &p, k, (lay.at.0 + 600.0, lay.at.1)), "far away is not");
+                // the corner of the cell is empty in the mask
+                let corner = apply(lay.m, (lay.dest.left * 0.95, lay.dest.top * 0.95));
+                assert!(!hit_mask(&mask, &p, k, (lay.at.0 + corner.0, lay.at.1 + corner.1)), "{sp:?} {heading}: a corner of the cell is empty");
+            }
+        }
+    }
+
+    /// The painter's own mask of the real sheets: the centre of every frog frame is paint.
+    #[test]
+    fn real_sheets_have_paint_where_the_body_is() {
+        use crate::gfx::Gfx;
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let gfx = Gfx::new().expect("d3d device");
+            let painter = Painter::new(&gfx).expect("painter");
+            for sp in SPECIES {
+                let rows = art(sp).rows;
+                for row in 0..rows {
+                    let an = match (sp, row) { (_, 0) => Anim::Idle, (Species::Frog, 1) => Anim::Crouch, (Species::Frog, 2) => Anim::Launch, (Species::Frog, 3) => Anim::Air, (Species::Frog, 4) => Anim::Land,
+                        (Species::Lizard, 1..=4) => Anim::Walk, (Species::Cricket, 1..=2) => Anim::Walk, (Species::Penguin, 1..=2) => Anim::Walk, _ => Anim::Idle };
+                    let p = Pose { x: 400.0, y: 400.0, anim: an, cycle: match (sp, row) { (Species::Lizard, r) => (r as f32 - 1.0) * FRAC_PI_2 + 0.1, (Species::Cricket, 2) => PI, (Species::Penguin, 1) => 1.2, (Species::Penguin, 2) => -1.2, _ => 0.1 }, heading: 0.0, ..Pose::at_rest(sp) };
+                    if row_of(&p) != row || (sp == Species::Penguin && row > 2) { continue; } // frames reached only through eating poses are checked below
+                    let lay = layout(&p, 1.25);
+                    let inside = painter.hit(&p, 1.25, (lay.at.0, lay.at.1 - if art(sp).stand { 40.0 } else { 0.0 }));
+                    assert!(inside, "{sp:?} row {row}: no paint at the body's centre");
+                }
+            }
+        }
     }
 }

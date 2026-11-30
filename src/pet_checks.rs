@@ -1,8 +1,8 @@
 //! Checks on the pet that must live outside `src/pet/`: the no-write gate (so its own patterns
-//! don't match themselves) and a rendered preview (which writes a PNG).
+//! don't match themselves), a rendered contact sheet (which writes a PNG) and the memory budget.
 use crate::pet::brain::Pose;
 
-/// The frog is pretend-only: its module must never write, move, rename or delete anything,
+/// The pet is pretend-only: its module must never write, move, rename or delete anything,
 /// touch the registry, or reposition icons.
 #[test]
 fn pet_module_has_no_writes() {
@@ -12,21 +12,25 @@ fn pet_module_has_no_writes() {
         ("brain.rs", include_str!("pet/brain.rs")),
         ("draw.rs", include_str!("pet/draw.rs")),
         ("host.rs", include_str!("pet/host.rs")),
+        ("sound.rs", include_str!("pet/sound.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "Reg", "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",
         "CopyFile", "SetItemPosition", "LVM_SETITEMPOSITION"];
     for (name, src) in sources {
         for b in banned {
-            assert!(!src.contains(b), "src/pet/{name} contains `{b}`: the frog must not change anything");
+            assert!(!src.contains(b), "src/pet/{name} contains `{b}`: the pet must not change anything");
         }
     }
 }
 
-/// Renders every animal in six poses to target/frog-preview.png for a look by eye.
+/// Renders every animal in a dozen poses (gait phases, leap, eating, picked up, asleep ...) to
+/// measurements/ui/pets-contact-sheet.png for a look by eye.
 #[test]
 fn render_preview() {
     use crate::gfx::Gfx;
+    use crate::pet::brain::{Anim, Eating, Species};
+    use std::f32::consts::{FRAC_PI_2, PI};
     use windows::core::*;
     use windows::Win32::Graphics::Direct3D11::*;
     use windows::Win32::Graphics::Dxgi::Common::*;
@@ -35,7 +39,7 @@ fn render_preview() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let gfx = Gfx::new().expect("d3d device");
-        let (w, h) = (1320u32, 760u32);
+        let (w, h) = (2080u32, 1000u32);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
@@ -47,24 +51,60 @@ fn render_preview() {
 
         let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
         let k = 1.25;
-        use crate::pet::brain::Species;
-        use std::f32::consts::PI;
-        // one row per animal: sitting, crouched, mid-leap, seen from behind, asleep, towards the viewer
-        for (row, sp) in [Species::Frog, Species::Penguin, Species::Lizard, Species::Cricket].into_iter().enumerate() {
-            let y = 160.0 + row as f32 * 180.0;
-            let base = Pose { species: sp, x: 0.0, y, lift: 0.0, heading: 0.5, squash: 0.0, legs: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
-                tongue: None, bubble: None, zz: false, cap: false, dig: false, fly: None };
-            let poses = [
-                Pose { x: 120.0, bubble: Some(crate::pet::brain::naming("This PC", &crate::pet::icons::Kind::ThisPc, false, sp)), ..base.clone() },
-                Pose { x: 330.0, squash: -0.22, heading: 0.0, ..base.clone() },
-                Pose { x: 540.0, lift: 36.0, squash: 0.2, legs: 0.9, heading: 0.0, tongue: (sp == Species::Frog).then_some((650.0, y - 90.0)), ..base.clone() },
-                Pose { x: 760.0, heading: -PI / 2.0, look: Some((0.0, -0.8)), cycle: 2.6, ..base.clone() },
-                Pose { x: 960.0, heading: -2.4, look: None, zz: true, cap: true, ..base.clone() },
-                Pose { x: 1180.0, heading: PI / 2.0, look: Some((0.0, 0.6)), bubble: Some(crate::pet::brain::sound(sp, true).into()), dig: true, ..base.clone() },
+        let bg = [115i32, 77, 41]; // the clear colour as BGR bytes
+        // one row per animal: what each does, in the order of its motion, then picked up, asleep, blinking, after food
+        for (row, sp) in [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin].into_iter().enumerate() {
+            let y = 150.0 + row as f32 * 240.0;
+            let eat = |t: f32| Some(Eating { kind: sp.eat_kind(), t, target: (100.0 + 188.0 * 5.0 + 160.0, y - 40.0) });
+            let mk = |n: usize, f: &dyn Fn(Pose) -> Pose| f(Pose { x: 100.0 + n as f32 * 188.0, y, ..Pose::at_rest(sp) });
+            let frames: Vec<Pose> = match sp {
+                Species::Frog => vec![
+                    mk(0, &|p| p),
+                    mk(1, &|p| Pose { anim: Anim::Crouch, squash: -0.2, heading: 0.0, ..p }),
+                    mk(2, &|p| Pose { anim: Anim::Launch, squash: 0.2, lift: 14.0, heading: 0.0, ..p }),
+                    mk(3, &|p| Pose { anim: Anim::Air, squash: 0.12, lift: 34.0, heading: 0.0, ..p }),
+                    mk(4, &|p| Pose { anim: Anim::Land, squash: -0.25, heading: 0.0, ..p }),
+                    mk(5, &|p| Pose { anim: Anim::Eat(sp.eat_kind()), eat: eat(0.2), t: 0.2, heading: 0.0, ..p }),
+                ],
+                Species::Cricket => vec![
+                    mk(0, &|p| p),
+                    mk(1, &|p| Pose { anim: Anim::Walk, cycle: 0.1, heading: 0.0, ..p }),
+                    mk(2, &|p| Pose { anim: Anim::Walk, cycle: PI, heading: 0.0, ..p }),
+                    mk(3, &|p| Pose { anim: Anim::Crouch, squash: -0.2, heading: 0.0, ..p }),
+                    mk(4, &|p| Pose { anim: Anim::Air, lift: 40.0, squash: 0.15, heading: 0.0, ..p }),
+                    mk(5, &|p| Pose { anim: Anim::Eat(sp.eat_kind()), eat: eat(0.1), t: 0.1, heading: 0.0, ..p }),
+                    mk(6, &|p| Pose { anim: Anim::Chirp, ..p }),
+                ],
+                Species::Lizard => vec![
+                    mk(0, &|p| p),
+                    mk(1, &|p| Pose { anim: Anim::Walk, cycle: 0.1, heading: 0.0, ..p }),
+                    mk(2, &|p| Pose { anim: Anim::Walk, cycle: FRAC_PI_2 + 0.1, heading: 0.0, ..p }),
+                    mk(3, &|p| Pose { anim: Anim::Walk, cycle: PI + 0.1, heading: 0.0, ..p }),
+                    mk(4, &|p| Pose { anim: Anim::Walk, cycle: 3.0 * FRAC_PI_2 + 0.1, heading: 0.0, ..p }),
+                    mk(5, &|p| Pose { anim: Anim::Eat(sp.eat_kind()), eat: eat(0.15), t: 0.15, heading: 0.0, ..p }),
+                ],
+                Species::Penguin => vec![
+                    mk(0, &|p| Pose { heading: PI / 2.0, ..p }),
+                    mk(1, &|p| Pose { anim: Anim::Walk, cycle: 1.2, heading: PI / 2.0, ..p }),
+                    mk(2, &|p| Pose { anim: Anim::Walk, cycle: -1.2, heading: PI / 2.0, ..p }),
+                    mk(3, &|p| Pose { anim: Anim::Walk, cycle: 1.2, heading: 0.0, ..p }),
+                    mk(4, &|p| Pose { anim: Anim::Air, lift: 20.0, heading: 0.0, ..p }),
+                    mk(5, &|p| Pose { anim: Anim::Eat(sp.eat_kind()), eat: eat(0.1), t: 0.1, heading: 0.0, ..p }),
+                    mk(6, &|p| Pose { anim: Anim::Eat(sp.eat_kind()), eat: eat(0.4), t: 0.4, heading: 0.0, ..p }),
+                    mk(7, &|p| Pose { anim: Anim::Slide, heading: 0.0, ..p }),
+                ],
+            };
+            let n = frames.len();
+            let extra = [
+                mk(n, &|p| Pose { anim: Anim::Held, t: 0.02, lift: 42.0, ..p }),
+                mk(n + 1, &|p| Pose { anim: Anim::Held, t: 0.16, lift: 42.0, ..p }),
+                mk(n + 2, &|p| Pose { zz: true, cap: true, look: None, heading: if sp == Species::Penguin { PI / 2.0 } else { -2.4 }, ..p }),
+                mk(n + 3, &|p| Pose { look: None, heading: 2.2, ..p }),
+                mk(n + 4, &|p| Pose { look: Some((-0.9, 0.2)), heading: 0.4, fly: Some((p.x + 70.0, p.y + 30.0)),
+                    bubble: Some(crate::pet::brain::line(crate::pet::brain::Line::NotFood, false, sp).into()), ..p }),
             ];
-            for (n, p) in poses.iter().enumerate() {
-                painter.draw(&tex, p, k, (w as f32, h as f32), n == 5).expect("draw");
-            }
+            let all: Vec<Pose> = frames.into_iter().chain(extra).collect();
+            painter.draw(&tex, &all, k, (w as f32, h as f32), false).expect("draw");
         }
 
         let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
@@ -78,13 +118,14 @@ fn render_preview() {
         gfx.ctx.Unmap(&st, 0);
         // every animal's row holds a real drawing: plenty of pixels that are not the background (BGRA)
         let stride = map.RowPitch as usize;
-        for (row, name) in ["frog", "penguin", "lizard", "cricket"].into_iter().enumerate() {
-            let band = &px[(40 + row * 180) * stride..(220 + row * 180) * stride];
-            let n = band.chunks(4).filter(|c| (c[0] as i32 - 115).abs() + (c[1] as i32 - 77).abs() + (c[2] as i32 - 41).abs() > 90).count();
-            assert!(n > 12_000, "too little of the {name} drawn: {n} pixels");
+        for (row, name) in ["frog", "cricket", "lizard", "penguin"].into_iter().enumerate() {
+            let band = &px[(40 + row * 240) * stride..(260 + row * 240) * stride];
+            let n = band.chunks(4).filter(|c| (c[0] as i32 - bg[0]).abs() + (c[1] as i32 - bg[1]).abs() + (c[2] as i32 - bg[2]).abs() > 90).count();
+            assert!(n > 30_000, "too little of the {name} drawn: {n} pixels");
         }
 
-        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("frog-preview.png");
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join("pets-contact-sheet.png");
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
         let stream = wic.CreateStream().unwrap();
         stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
@@ -101,6 +142,66 @@ fn render_preview() {
         frame.Commit().unwrap();
         enc.Commit().unwrap();
         println!("preview: {}", out.display());
+    }
+}
+
+/// Memory the pet layer adds to the process, per animal (working set and private commit), printed
+/// for the report and held to a budget: the painter plus one decoded sheet at a time. The other tests
+/// allocate in parallel and would blur the numbers, so the measuring runs in a child copy of this test
+/// binary that runs only this test.
+#[test]
+fn ram_of_the_pet_layer() {
+    if std::env::var_os("NJW_RAM_CHILD").is_none() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "pet_checks::ram_of_the_pet_layer", "--nocapture", "--test-threads=1"]).env("NJW_RAM_CHILD", "1").output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        println!("{}", text.lines().filter(|l| l.contains("RAM") || l.contains("own sheet")).collect::<Vec<_>>().join("
+"));
+        assert!(out.status.success(), "the measuring child failed:
+{text}
+{}", String::from_utf8_lossy(&out.stderr));
+        return;
+    }
+    use crate::gfx::Gfx;
+    use crate::pet::brain::Species;
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    fn mem() -> (f64, f64) {
+        unsafe {
+            let mut c = PROCESS_MEMORY_COUNTERS::default();
+            let cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            c.cb = cb;
+            let _ = K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, cb);
+            (c.WorkingSetSize as f64 / 1048576.0, c.PagefileUsage as f64 / 1048576.0)
+        }
+    }
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let desc = D3D11_TEXTURE2D_DESC { Width: 800, Height: 600, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mut tex = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        let tex = tex.unwrap();
+        let (ws0, pv0) = mem();
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let (ws1, pv1) = mem();
+        println!("RAM painter only: working set +{:.1} MB, private +{:.1} MB", ws1 - ws0, pv1 - pv0);
+        let (mut worst, mut prev) = ((0.0f64, 0.0f64), (ws1, pv1));
+        for sp in [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin] {
+            let pose = Pose { x: 300.0, y: 300.0, ..Pose::at_rest(sp) };
+            painter.draw(&tex, &[pose], 1.25, (800.0, 600.0), false).expect("draw");
+            let (ws, pv) = mem();
+            println!("RAM {sp:?} drawn: working set +{:.1} MB, private +{:.1} MB over the start", ws - ws0, pv - pv0);
+            println!("    that animal's own sheet: working set +{:.1} MB, private +{:.1} MB", ws - prev.0, pv - prev.1);
+            worst = (worst.0.max(ws - prev.0), worst.1.max(pv - prev.1));
+            prev = (ws, pv);
+        }
+        println!("RAM worst single sheet: working set +{:.1} MB, private +{:.1} MB", worst.0, worst.1);
+        assert!(worst.0 < 40.0 && worst.1 < 40.0, "the pet layer is too heavy: {worst:?}");
     }
 }
 

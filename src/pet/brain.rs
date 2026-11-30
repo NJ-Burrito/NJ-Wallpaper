@@ -1,7 +1,9 @@
-//! The pet's mind: mood, hunger, what to do next, where to hop. Pure: time, hour and dice come in
-//! as arguments, so every rule is testable. Positions are backbuffer pixels; `k` = pixels per
-//! logical (96-dpi) unit.
+//! The pet's mind: mood, hunger, what to do next, where to hop, how it eats, how it is picked up and
+//! dropped. Pure: time, hour and dice come in as arguments, so every rule is testable. Positions are
+//! backbuffer pixels; `k` = pixels per logical (96-dpi) unit, `kp` = `k` times the pet's size setting.
 use super::icons::Kind;
+use crate::config::Freq;
+use std::f32::consts::TAU;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood { Sleepy, Active, Tired, Asleep }
@@ -11,43 +13,60 @@ pub fn mood(hour: u32) -> Mood {
     match hour { 6..=9 => Mood::Sleepy, 10..=17 => Mood::Active, 18..=22 => Mood::Tired, _ => Mood::Asleep }
 }
 
-/// The animal on the desktop. Each has its own way of moving.
+/// The animal on the desktop. Each has its own way of moving and its own diet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Species { Frog, Penguin, Lizard, Cricket }
+
+pub const SPECIES: [Species; 4] = [Species::Frog, Species::Penguin, Species::Lizard, Species::Cricket];
+
+/// How an animal eats: the frog flicks its tongue, the lizard lunges and bites, the cricket nibbles,
+/// the penguin dips its beak, tosses its head and swallows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EatKind { Tongue, Bite, Nibble, Swallow }
+
+/// Seconds an eating animation lasts.
+pub fn eat_len(k: EatKind) -> f32 {
+    match k { EatKind::Tongue => 0.5, EatKind::Bite => 0.55, EatKind::Nibble => 2.0, EatKind::Swallow => 0.95 }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Gait {
     /// Sit, crouch, leap at 45° on a ballistic arc (range d: apex d/4, air time √(2d/g)), land, pause.
     /// `max` = longest leap in logical units.
     Leap { max: f32 },
-    /// Short fast runs with a freeze between them; never leaves the ground.
-    Scurry { speed: f32 },
-    /// Slow side-to-side walk.
-    Waddle { speed: f32 },
+    /// Short fast runs with a freeze between them; never leaves the ground. `stride` = logical units per step cycle.
+    Scurry { speed: f32, stride: f32 },
+    /// Side-to-side walk.
+    Waddle { speed: f32, stride: f32 },
 }
 
 /// Gravity in logical units per s².
 pub const G: f32 = 900.0;
-/// Height of the on-the-spot jump when clicked.
+/// Height of the on-the-spot jump when clicked, and of the pet in the hand.
 pub const JUMP: f32 = 30.0;
+pub const HELD_LIFT: f32 = 34.0;
 
 /// One place for the sizes the brain, the hit test and the drawing all need (logical units):
 /// `r` = half-width on the ground, `top` = how far the body reaches above its pose point (the centre
 /// of an animal seen from above, the feet of the standing penguin).
-pub struct Body { pub r: f32, pub top: f32, pub gait: Gait }
+pub struct Body { pub r: f32, pub top: f32, pub gait: Gait, /// (speed, stride, farthest distance) of a short walk between leaps
+    pub walk: Option<(f32, f32, f32)> }
 
 impl Species {
     pub fn body(self) -> Body {
         match self {
-            Species::Frog => Body { r: 40.0, top: 50.0, gait: Gait::Leap { max: 130.0 } },
-            Species::Penguin => Body { r: 28.0, top: 72.0, gait: Gait::Waddle { speed: 45.0 } },
-            Species::Lizard => Body { r: 34.0, top: 46.0, gait: Gait::Scurry { speed: 240.0 } },
-            Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 } },
+            Species::Frog => Body { r: 40.0, top: 50.0, gait: Gait::Leap { max: 130.0 }, walk: None },
+            Species::Penguin => Body { r: 28.0, top: 72.0, gait: Gait::Waddle { speed: 45.0, stride: 22.0 }, walk: None },
+            Species::Lizard => Body { r: 34.0, top: 46.0, gait: Gait::Scurry { speed: 240.0, stride: 56.0 }, walk: None },
+            Species::Cricket => Body { r: 32.0, top: 44.0, gait: Gait::Leap { max: 190.0 }, walk: Some((62.0, 20.0, 80.0)) },
         }
     }
     /// Highest the body ever rises above the ground.
     pub fn max_lift(self) -> f32 {
-        match self.body().gait { Gait::Leap { max } => (max / 4.0).max(JUMP), _ => JUMP }
+        match self.body().gait { Gait::Leap { max } => (max / 4.0).max(JUMP).max(HELD_LIFT), _ => JUMP.max(HELD_LIFT) }
+    }
+    pub fn eat_kind(self) -> EatKind {
+        match self { Species::Frog => EatKind::Tongue, Species::Lizard => EatKind::Bite, Species::Cricket => EatKind::Nibble, Species::Penguin => EatKind::Swallow }
     }
     /// (English, Arabic) name of the animal.
     fn noun(self) -> (&'static str, &'static str) {
@@ -55,6 +74,11 @@ impl Species {
             Species::Lizard => ("Lizard", "السحلية"), Species::Cricket => ("Cricket", "صرار الليل") }
     }
 }
+
+/// Smooth start and stop, 0..1 to 0..1.
+pub fn ease_in_out(u: f32) -> f32 { let t = u.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
+/// Fast start, soft stop.
+pub fn ease_out(u: f32) -> f32 { let t = 1.0 - u.clamp(0.0, 1.0); 1.0 - t * t * t }
 
 #[derive(Debug, Clone)]
 pub struct Item { pub name: String, pub kind: Kind, pub l: f32, pub t: f32, pub r: f32, pub b: f32 }
@@ -67,21 +91,24 @@ pub const HUNGRY: f32 = 1.0;
 /// Hunger fills in 20 minutes.
 const HUNGER_PER_S: f32 = 1.0 / 1200.0;
 
-/// What to do next. `roll` is a fresh random number.
-pub fn pick(m: Mood, hunger: f32, cursor_resting: bool, hunt_on: bool, items: &[Item], roll: u32) -> Goal {
-    if m == Mood::Asleep { return Goal::Wander; } // never used: asleep frogs stay in Sleep
+fn mul_of(f: Freq) -> f32 { match f { Freq::Rare => 0.3, Freq::Normal => 1.0, Freq::Often => 2.2 } }
+
+/// What to do next. `roll` is a fresh random number; `eat` and `talk` tilt the weights.
+pub fn pick(m: Mood, hunger: f32, cursor_resting: bool, hunt_on: bool, items: &[Item], roll: u32, eat: Freq, talk: Freq) -> Goal {
+    if m == Mood::Asleep { return Goal::Wander; } // never used: asleep animals stay in Sleep
     if hunt_on && hunger >= HUNGRY && cursor_resting { return Goal::Hunt; }
     let files: Vec<usize> = idx(items, |k| matches!(k, Kind::File(_)));
     let folders: Vec<usize> = idx(items, |k| matches!(k, Kind::Folder));
     let named: Vec<usize> = (0..items.len()).collect();
     let bin = items.iter().any(|i| i.kind == Kind::Bin);
-    // weights: wander, bin, tongue, visit, name
+    // weights: wander, bin, eat a file, visit, name
     let w: [u32; 5] = match m {
         Mood::Active => [30, 20, 20, 15, 15],
         _ => [50, 30, 10, 0, 10],
     };
-    let w = [w[0], if bin { w[1] } else { 0 }, if files.is_empty() { 0 } else { w[2] },
-        if folders.is_empty() { 0 } else { w[3] }, if named.is_empty() { 0 } else { w[4] }];
+    let scale = |x: u32, f: Freq| if f == Freq::Rare && x > 0 { 1 } else { (x as f32 * mul_of(f)).round() as u32 };
+    let w = [w[0], if bin { w[1] } else { 0 }, if files.is_empty() { 0 } else { scale(w[2], eat) },
+        if folders.is_empty() { 0 } else { w[3] }, if named.is_empty() || talk == Freq::Rare { 0 } else { scale(w[4], talk) }];
     let total: u32 = w.iter().sum();
     let mut r = roll % total.max(1);
     let choice = w.iter().position(|&x| { if r < x { true } else { r -= x; false } }).unwrap_or(0);
@@ -145,29 +172,51 @@ fn flavour(ext: &str) -> (&'static str, &'static str) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Line { Grumble, BinFull, BinNap, BinEmptied, Downloads, DesktopDir, Hello, Missed, NotAFly, Yum, Yawn }
+pub enum Line { Grumble, BinFull, BinNap, BinEmptied, Downloads, DesktopDir, Hello, Missed, NotFood, Yum, Yawn, Held, Dropped }
 
-pub fn line(l: Line, ar: bool) -> &'static str {
-    let (en, a) = match l {
-        Line::Grumble => ("Mmh… five more minutes", "همم… خمس دقائق بعد"),
-        Line::BinFull => ("So much junk!", "كم هذه الخردة!"),
-        Line::BinNap => ("Cosy pond…", "بركة دافئة…"),
-        Line::BinEmptied => ("Hey! Where did it all go?", "هيه! أين ذهب كل شيء؟"),
-        Line::Downloads => ("So messy!", "يا للفوضى!"),
-        Line::DesktopDir => ("Turtles all the way down", "سلاحف حتى القاع"),
-        Line::Hello => ("Nice pond!", "بركة جميلة!"),
-        Line::Missed => ("Missed!", "فاتني!"),
-        Line::NotAFly => ("Gulp… not a fly", "بلعته… ليس ذبابة"),
-        Line::Yum => ("Yum!", "لذيذ!"),
-        Line::Yawn => ("*yawn*", "*تثاؤب*"),
+/// Every line is the animal's own: nothing about ponds or flies for the lizard, the cricket or the penguin.
+pub fn line(l: Line, ar: bool, sp: Species) -> &'static str {
+    use Species::*;
+    let (en, a) = match (l, sp) {
+        (Line::Grumble, _) => ("Mmh… five more minutes", "همم… خمس دقائق بعد"),
+        (Line::BinFull, _) => ("So much junk!", "كم هذه الخردة!"),
+        (Line::BinNap, Frog) => ("Cosy pond…", "بركة دافئة…"),
+        (Line::BinNap, Penguin) => ("Cosy snow bank…", "كثيب ثلج دافئ…"),
+        (Line::BinNap, Lizard) => ("Warm rock…", "صخرة دافئة…"),
+        (Line::BinNap, Cricket) => ("Cosy grass…", "عشب دافئ…"),
+        (Line::BinEmptied, _) => ("Hey! Where did it all go?", "هيه! أين ذهب كل شيء؟"),
+        (Line::Downloads, _) => ("So messy!", "يا للفوضى!"),
+        (Line::DesktopDir, _) => ("A folder inside a folder…", "مجلد داخل مجلد…"),
+        (Line::Hello, Frog) => ("Nice pond!", "بركة جميلة!"),
+        (Line::Hello, Penguin) => ("Nice iceberg!", "جبل جليدي جميل!"),
+        (Line::Hello, Lizard) => ("Nice rock!", "صخرة جميلة!"),
+        (Line::Hello, Cricket) => ("Nice meadow!", "مرج جميل!"),
+        (Line::Missed, Frog) => ("Missed!", "فاتني!"),
+        (Line::Missed, Lizard) => ("Missed the bug!", "فاتتني الحشرة!"),
+        (Line::Missed, Cricket) => ("Too crunchy!", "قاسية جدًا!"),
+        (Line::Missed, Penguin) => ("Missed the fish!", "فاتتني السمكة!"),
+        (Line::NotFood, Frog) => ("Gulp… not a fly", "بلعته… ليس ذبابة"),
+        (Line::NotFood, Lizard) => ("Crunch… not a bug", "قرمشة… ليست حشرة"),
+        (Line::NotFood, Cricket) => ("Nibble… not a leaf", "قضمة… ليست ورقة"),
+        (Line::NotFood, Penguin) => ("Gulp… not a fish", "بلعتها… ليست سمكة"),
+        (Line::Yum, Frog) => ("Yum, a fly!", "لذيذ، ذبابة!"),
+        (Line::Yum, Lizard) => ("Yum, a beetle!", "لذيذ، خنفساء!"),
+        (Line::Yum, Cricket) => ("Yum, a leaf!", "لذيذ، ورقة!"),
+        (Line::Yum, Penguin) => ("Yum, a fish!", "لذيذ، سمكة!"),
+        (Line::Yawn, _) => ("*yawn*", "*تثاؤب*"),
+        (Line::Held, _) => ("Whoa! Put me down!", "واو! أنزلني!"),
+        (Line::Dropped, _) => ("Phew…", "هوه…"),
     };
     if ar { a } else { en }
 }
 
-pub fn burp(ext: &str, ar: bool) -> String {
+/// "*burp* crunchy .pdf": each animal's own eating sound, then what the file tasted like.
+pub fn burp(ext: &str, ar: bool, sp: Species) -> String {
     let (en, a) = flavour(ext);
     let e = if ext.is_empty() { String::new() } else { format!(" .{ext}") };
-    if ar { format!("*تجشؤ* ملف{e} {a}") } else { format!("*burp* {en}{e}") }
+    let (se, sa) = match sp { Species::Frog => ("*burp*", "*تجشؤ*"), Species::Lizard => ("*crunch*", "*قرمشة*"),
+        Species::Cricket => ("*nom nom*", "*قضم*"), Species::Penguin => ("*gulp*", "*بلع*") };
+    if ar { format!("{sa} ملف{e} {a}") } else { format!("{se} {en}{e}") }
 }
 
 /// What each animal says when clicked.
@@ -186,7 +235,12 @@ pub fn naming(name: &str, kind: &Kind, ar: bool, sp: Species) -> String {
 pub enum BinAct { Nap, Dig }
 pub fn bin_act(full: bool) -> BinAct { if full { BinAct::Dig } else { BinAct::Nap } }
 
-/// Everything the frog knows about this moment.
+/// What the mouse is doing to this pet right now (the host decides which pet, if any).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Drag { None, Start((f32, f32)), Hold((f32, f32)), Release }
+
+/// Everything the pet knows about this moment.
+#[derive(Clone, Copy)]
 pub struct World<'a> {
     pub w: f32, pub h: f32, pub k: f32,
     pub hour: u32,
@@ -196,20 +250,66 @@ pub struct World<'a> {
     pub cursor: Option<(f32, f32)>,
     pub cursor_still_s: f32,
     pub click_frog: bool,
-    /// Double-click on empty desktop: drop a fly there.
+    /// Double-click on empty desktop: drop food there.
     pub dbl: Option<(f32, f32)>,
     pub hunt: bool,
     pub ar: bool,
+    // settings
+    /// Size factor (1.0 = normal) and energy factor (1.0 = normal).
+    pub scale: f32, pub energy: f32,
+    pub eat: Freq, pub talk: Freq,
+    pub night_sleep: bool,
+    /// Backbuffer y of the line above the taskbar when the pet may not roam.
+    pub floor: Option<f32>,
+    pub drag: Drag,
+}
+
+impl<'a> World<'a> {
+    /// A plain world: noon, nothing on the desktop, every setting at its default.
+    pub fn plain(w: f32, h: f32, k: f32, hour: u32, items: &'a [Item]) -> World<'a> {
+        World { w, h, k, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false,
+            scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None }
+    }
+    fn kp(&self) -> f32 { self.k * self.scale }
+    fn mood(&self) -> Mood {
+        let m = mood(self.hour);
+        if !self.night_sleep && m == Mood::Asleep { Mood::Tired } else { m }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Act { Rest(f32), Travel { to: (f32, f32), then: Goal }, Do { goal: Goal, dur: f32 }, Jump, Sleep }
+enum Act { Rest(f32), Travel { to: (f32, f32), then: Goal }, Do { goal: Goal, dur: f32 }, Jump, Sleep, Held, Fall }
 
 /// Where a leaping animal is in one leap.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Hop { Crouch, Air { from: (f32, f32), to: (f32, f32), dur: f32, apex: f32 }, Land }
 const CROUCH_S: f32 = 0.18;
 const LAND_S: f32 = 0.14;
+
+/// Which set of frames to show. The painter turns it into a row of the animal's sprite sheet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Anim {
+    Idle,
+    /// Walking or running: the step cycle is `Pose::cycle`.
+    Walk,
+    /// Anticipation before a leap, the first and last part of the air time, and the landing.
+    Crouch, Launch, Air, Land,
+    Eat(EatKind),
+    /// Penguin on its belly.
+    Slide,
+    /// Picked up: the legs wiggle.
+    Held,
+    /// Cricket chirping.
+    Chirp,
+}
+
+/// An eating animation in progress: `t` seconds in, aimed at `target`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Eating { pub kind: EatKind, pub t: f32, pub target: (f32, f32) }
+
+/// Sounds the pet asks for; the host plays them (so the tests stay silent).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sfx { Voice, Step, Eat(EatKind), Pickup, Drop }
 
 /// What to draw this frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,40 +320,71 @@ pub struct Pose {
     pub heading: f32,
     /// Squash and stretch along the body: below 0 squashed (crouch, landing), above 0 stretched (take-off).
     pub squash: f32,
-    /// Hind legs: 0 folded, 1 fully kicked out.
-    pub legs: f32,
+    pub anim: Anim,
+    /// Seconds in the current action (drives the wiggle when held).
+    pub t: f32,
     /// Step cycle in radians (legs, tail, waddle).
     pub cycle: f32,
     /// Pupil direction (-1..1) or None for closed eyes.
     pub look: Option<(f32, f32)>,
-    pub tongue: Option<(f32, f32)>,
+    pub eat: Option<Eating>,
     pub bubble: Option<String>,
     pub zz: bool, pub cap: bool, pub dig: bool,
+    /// The food the pet is after (a fly, a beetle, a leaf, a fish).
     pub fly: Option<(f32, f32)>,
+    /// Size factor.
+    pub scale: f32,
+}
+
+impl Pose {
+    /// A resting pose of `sp` at the origin (for previews and tests).
+    pub fn at_rest(sp: Species) -> Pose {
+        Pose { species: sp, x: 0.0, y: 0.0, lift: 0.0, heading: 0.5, squash: 0.0, anim: Anim::Idle, t: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
+            eat: None, bubble: None, zz: false, cap: false, dig: false, fly: None, scale: 1.0 }
+    }
 }
 
 pub struct Pet {
     pub species: Species,
-    x: f32, y: f32, heading: f32, lift: f32, squash: f32, legs: f32, cycle: f32, breath: f32,
+    x: f32, y: f32, heading: f32, lift: f32, squash: f32, cycle: f32, breath: f32,
     hop: Hop, ht: f32,
     act: Act, t: f32,
     pub hunger: f32,
     bubble: Option<(String, f32)>,
-    tongue: Option<(f32, f32)>,
+    eat_target: Option<(f32, f32)>,
     fly: Option<(f32, f32)>,
     hunt_cool: f32,
     blink: f32,
     bin_was_full: bool,
     dig: bool,
     rng: u32,
+    // movement state
+    moving: bool, frozen: bool, slide: bool, burst: i32,
+    // held and falling
+    grab_off: (f32, f32), vy: f32,
+    /// Seconds since the last hard landing (drives the damped wobble).
+    settle: f32,
+    chirp: f32,
+    did_sfx: bool,
+    sfx: Vec<Sfx>,
+    cur: Anim,
 }
 
 impl Pet {
     pub fn new(seed: u32, w: f32, h: f32) -> Pet {
-        Pet { species: Species::Frog, x: w * 0.5, y: h * 0.6, heading: 0.6, lift: 0.0, squash: 0.0, legs: 0.0, cycle: 0.0, breath: 0.0,
+        Pet { species: Species::Frog, x: w * 0.5, y: h * 0.6, heading: 0.6, lift: 0.0, squash: 0.0, cycle: 0.0, breath: 0.0,
             hop: Hop::Crouch, ht: 0.0, act: Act::Rest(2.0), t: 0.0, hunger: 0.0,
-            bubble: None, tongue: None, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1 }
+            bubble: None, eat_target: None, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
+            moving: false, frozen: false, slide: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
+            sfx: Vec::new(), cur: Anim::Idle }
     }
+
+    /// Put the pet at a spot (several pets start apart).
+    pub fn place(&mut self, x: f32, y: f32) { self.x = x; self.y = y; }
+    pub fn pos(&self) -> (f32, f32) { (self.x, self.y) }
+    pub fn is_held(&self) -> bool { matches!(self.act, Act::Held) }
+    /// The sounds asked for since the last call.
+    pub fn drain_sfx(&mut self) -> Vec<Sfx> { std::mem::take(&mut self.sfx) }
 
     fn roll(&mut self) -> u32 { // xorshift32
         let mut x = self.rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; self.rng = x; x
@@ -261,10 +392,12 @@ impl Pet {
     fn rand(&mut self, lo: f32, hi: f32) -> f32 { lo + (self.roll() % 10_000) as f32 / 10_000.0 * (hi - lo) }
 
     fn say(&mut self, s: impl Into<String>, secs: f32) { self.bubble = Some((s.into(), secs)); }
+    /// A line nobody asked for: skipped when the pet is set to talk rarely.
+    fn chat(&mut self, s: impl Into<String>, secs: f32, w: &World) { if w.talk != Freq::Rare { self.say(s, secs); } }
 
     fn set(&mut self, a: Act) {
-        self.act = a; self.t = 0.0; self.tongue = None; self.dig = false;
-        self.hop = Hop::Crouch; self.ht = 0.0; self.squash = 0.0; self.legs = 0.0;
+        self.act = a; self.t = 0.0; self.eat_target = None; self.dig = false;
+        self.hop = Hop::Crouch; self.ht = 0.0; self.squash = 0.0; self.slide = false; self.did_sfx = false; self.frozen = false;
     }
 
     fn turn(&mut self, tx: f32, ty: f32) {
@@ -273,6 +406,7 @@ impl Pet {
 
     /// One frame of a leaping animal's travel: crouch, fly, land, pause, repeat until `to`.
     fn leap(&mut self, dt: f32, to: (f32, f32), then: Goal, max: f32, pause: f32, w: &World) {
+        let kp = w.kp();
         self.ht += dt;
         match self.hop {
             Hop::Crouch => {
@@ -280,11 +414,12 @@ impl Pet {
                 let d = dx.hypot(dy);
                 if d < 1.0 { self.x = to.0; self.y = to.1; return self.arrive(then, w); }
                 self.heading = dy.atan2(dx);
-                self.squash = -0.22 * (self.ht / CROUCH_S).min(1.0);
+                // anticipation: the body sinks and gathers (eased), then the leap
+                self.squash = -0.24 * ease_in_out(self.ht / CROUCH_S);
                 if self.ht >= CROUCH_S {
-                    let leg = d.min(max * w.k);
+                    let leg = d.min(max * kp);
                     self.hop = Hop::Air { from: (self.x, self.y), to: (self.x + dx / d * leg, self.y + dy / d * leg),
-                        dur: (2.0 * leg / (G * w.k)).sqrt(), apex: leg / 4.0 };
+                        dur: (2.0 * leg / (G * kp)).sqrt(), apex: leg / 4.0 };
                     self.ht = 0.0;
                 }
             }
@@ -294,36 +429,63 @@ impl Pet {
                 self.y = from.1 + (land.1 - from.1) * u;
                 self.lift = 4.0 * apex * u * (1.0 - u); // = v0·t − ½g·t²
                 self.squash = 0.25 * (1.0 - 2.0 * u).max(0.0);
-                self.legs = (1.0 - u / 0.45).max(0.0);
-                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.legs = 0.0; self.hop = Hop::Land; self.ht = 0.0; }
+                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.hop = Hop::Land; self.ht = 0.0; }
             }
             Hop::Land => {
-                self.squash = -0.28 * (1.0 - self.ht / LAND_S).max(0.0);
+                // follow-through: the squash overshoots once and settles
+                self.squash = -0.28 * (-9.0 * self.ht).exp() * (16.0 * self.ht).cos();
                 if self.ht >= LAND_S + pause { self.hop = Hop::Crouch; self.ht = 0.0; }
             }
         }
+    }
+
+    /// One frame of walking, scurrying or waddling towards `to`. `stride` = logical units per step cycle.
+    fn walk(&mut self, dt: f32, to: (f32, f32), then: Goal, speed: f32, stride: f32, w: &World) {
+        let kp = w.kp();
+        let (dx, dy) = (to.0 - self.x, to.1 - self.y);
+        let d = dx.hypot(dy);
+        let mv = speed * kp * dt;
+        if d <= mv.max(1.0) { self.x = to.0; self.y = to.1; return self.arrive(then, w); }
+        self.heading = dy.atan2(dx);
+        self.x += dx / d * mv; self.y += dy / d * mv;
+        self.cycle += mv / kp * TAU / stride;
+        self.moving = true;
     }
 
     /// Where to stand for a goal.
     fn spot(&mut self, g: Goal, w: &World) -> (f32, f32) {
         let it = |i: usize| &w.items[i.min(w.items.len().saturating_sub(1))];
         let beside = |i: &Item| if i.r + 30.0 * w.k < w.w { (i.r + 22.0 * w.k, i.b - 6.0 * w.k) } else { (i.l - 22.0 * w.k, i.b - 6.0 * w.k) };
-        let p = match g {
+        let mut p = match g {
             Goal::Wander => (self.rand(0.0, w.w), self.rand(0.0, w.h)),
             Goal::Bin => w.items.iter().find(|i| i.kind == Kind::Bin).map(|i| (i.cx(), i.t + (i.b - i.t) * 0.55)).unwrap_or((self.x, self.y)),
             Goal::Tongue(i) => beside(it(i)),
             Goal::Visit(i) => { let i = it(i); (i.cx(), i.t + (i.b - i.t) * 0.5) }
             Goal::Name(i) => { let i = it(i); (i.cx(), i.b + 40.0 * w.k) }
-            Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.k, cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
-            Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * 60.0 * w.k, fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
+            Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
+            Goal::Fly => self.fly.map(|(fx, fy)| (fx - (fx - self.x).signum() * 60.0 * w.kp(), fy + 20.0 * w.k)).unwrap_or((self.x, self.y)),
         };
-        clamp(p, w.w, w.h, w.k, self.species)
+        if let Some(fy) = w.floor { p.1 = fy; }
+        clamp(p, w.w, w.h, w.kp(), self.species)
     }
 
     fn begin(&mut self, g: Goal, w: &World) {
         let to = self.spot(g, w);
-        self.set(Act::Travel { to, then: g });
+        self.go(to, g, w);
     }
+
+    fn go(&mut self, to: (f32, f32), g: Goal, w: &World) {
+        self.set(Act::Travel { to, then: g });
+        // a long way on the ice: the penguin sometimes goes on its belly
+        if self.species == Species::Penguin {
+            let d = (to.0 - self.x).hypot(to.1 - self.y);
+            self.slide = d > 260.0 * w.kp() && self.roll() % 3 == 0;
+            if self.slide { self.sfx.push(Sfx::Step); }
+        }
+    }
+
+    #[cfg(test)]
+    fn begin_to(&mut self, to: (f32, f32), w: &World) { self.go(to, Goal::Wander, w); }
 
     fn arrive(&mut self, g: Goal, w: &World) {
         let dur = match g { Goal::Wander => 0.0, Goal::Visit(_) => 2.5, Goal::Bin => 6.0, _ => 3.0 };
@@ -333,64 +495,124 @@ impl Pet {
     }
 
     fn rest_for(&mut self, w: &World) -> f32 {
-        match mood(w.hour) { Mood::Active => self.rand(3.0, 6.0), _ => self.rand(6.0, 12.0) }
+        let base = match w.mood() { Mood::Active => self.rand(3.0, 6.0), _ => self.rand(6.0, 12.0) };
+        base / w.energy
     }
 
     pub fn step(&mut self, dt: f32, w: &World) {
         let dt = dt.clamp(0.0, 0.25);
-        let m = mood(w.hour);
+        let kp = w.kp();
+        let m = w.mood();
         self.t += dt;
-        self.hunger += dt * HUNGER_PER_S;
+        self.settle = (self.settle + dt).min(10.0);
+        self.hunger += dt * HUNGER_PER_S * mul_of(w.eat);
         self.hunt_cool = (self.hunt_cool - dt).max(0.0);
+        self.chirp = (self.chirp - dt).max(0.0);
         self.breath += dt * 2.2;
         self.blink -= dt;
+        self.moving = false;
         if self.blink < -0.15 { self.blink = self.rand(2.5, 6.0); }
         if let Some((_, left)) = &mut self.bubble { *left -= dt; if *left <= 0.0 { self.bubble = None; } }
-        if self.lift > 0.0 && !matches!(self.act, Act::Travel { .. } | Act::Jump) { self.lift = 0.0; }
+        if self.lift > 0.0 && !matches!(self.act, Act::Travel { .. } | Act::Jump | Act::Held | Act::Fall) { self.lift = 0.0; }
 
-        if let Some(p) = w.dbl { self.fly = Some(p); if m != Mood::Asleep { self.begin(Goal::Fly, w); } }
-        if w.click_frog {
-            if m == Mood::Asleep { let s = line(Line::Grumble, w.ar); self.say(s, 2.5); }
-            else { self.set(Act::Jump); let s = sound(self.species, w.ar); self.say(s, 1.5); }
+        // picked up with the mouse: from any state, even asleep or mid-air
+        if let Drag::Start(c) = w.drag {
+            if !self.is_held() {
+                self.grab_off = (self.x - c.0, self.y - c.1);
+                self.set(Act::Held);
+                self.sfx.push(Sfx::Pickup);
+                self.say(line(Line::Held, w.ar, self.species), 2.4);
+            }
         }
-        if m == Mood::Asleep && !matches!(self.act, Act::Sleep) { self.set(Act::Sleep); }
+        if let Some(p) = w.dbl { self.fly = Some(p); if m != Mood::Asleep && !self.is_held() && self.act != Act::Fall { self.begin(Goal::Fly, w); } }
+        if w.click_frog && !self.is_held() {
+            if m == Mood::Asleep { let s = line(Line::Grumble, w.ar, self.species); self.say(s, 2.5); }
+            else { self.set(Act::Jump); let s = sound(self.species, w.ar); self.say(s, 1.5); self.sfx.push(Sfx::Voice); self.chirp = 1.0; }
+        }
+        let busy = matches!(self.act, Act::Held | Act::Fall);
+        if m == Mood::Asleep && !matches!(self.act, Act::Sleep) && !busy { self.set(Act::Sleep); }
         if m != Mood::Asleep && self.act == Act::Sleep { self.set(Act::Rest(1.0)); }
 
         match self.act.clone() {
             Act::Sleep => {}
+            Act::Held => match w.drag {
+                Drag::Start(c) | Drag::Hold(c) => {
+                    let (tx, ty) = (c.0 + self.grab_off.0, c.1 + self.grab_off.1);
+                    let a = 1.0 - (-dt * 20.0).exp(); // follows the hand a hair late
+                    self.x += (tx - self.x) * a; self.y += (ty - self.y) * a;
+                    let p = clamp((self.x, self.y), w.w, w.h, kp, self.species);
+                    self.x = p.0; self.y = p.1;
+                    self.lift += (HELD_LIFT * kp - self.lift) * (1.0 - (-dt * 14.0).exp());
+                    self.squash = 0.07 * (self.t * 9.0).sin(); // it dangles and struggles
+                }
+                _ => { self.vy = 0.0; self.set(Act::Fall); }
+            },
+            Act::Fall => {
+                self.vy += G * kp * dt;
+                self.lift -= self.vy * dt;
+                if self.lift <= 0.0 {
+                    self.lift = 0.0; self.settle = 0.0;
+                    self.sfx.push(Sfx::Drop);
+                    self.set(Act::Rest(1.4));
+                    if w.talk != Freq::Rare { let s = line(Line::Dropped, w.ar, self.species); self.say(s, 1.8); }
+                }
+            }
             Act::Jump => {
                 // straight up and down under the same gravity: apex h takes √(8h/g) in the air
                 let u = (self.t - CROUCH_S) / (8.0 * JUMP / G).sqrt();
-                if u < 0.0 { self.squash = -0.22 * (self.t / CROUCH_S); }
+                if u < 0.0 { self.squash = -0.24 * ease_in_out(self.t / CROUCH_S); }
                 else if u < 1.0 {
-                    self.lift = 4.0 * JUMP * w.k * u * (1.0 - u);
+                    self.lift = 4.0 * JUMP * kp * u * (1.0 - u);
                     self.squash = 0.25 * (1.0 - 2.0 * u).max(0.0);
-                    self.legs = (1.0 - u / 0.45).max(0.0);
-                } else { self.lift = 0.0; self.set(Act::Rest(1.5)); }
+                } else { self.lift = 0.0; self.settle = 0.0; self.set(Act::Rest(1.5)); }
             }
             Act::Rest(d) => if self.t >= d {
                 let resting = w.cursor.is_some() && w.cursor_still_s >= 1.0 && self.hunt_cool == 0.0;
                 let r = self.roll();
-                let g = pick(m, self.hunger, resting, w.hunt, w.items, r);
-                if m == Mood::Sleepy && r % 5 == 0 { let s = line(Line::Yawn, w.ar); self.say(s, 2.0); }
+                let items: &[Item] = if w.floor.is_some() { &[] } else { w.items };
+                let g = pick(m, self.hunger, resting, w.hunt, items, r, w.eat, w.talk);
+                if m == Mood::Sleepy && r % 5 == 0 { let s = line(Line::Yawn, w.ar, self.species); self.chat(s, 2.0, w); }
+                // now and then it makes its own sound (a croak, a chirp ...)
+                let every = match w.talk { Freq::Rare => 0, Freq::Normal => 11, Freq::Often => 4 };
+                if every > 0 && (r / 13) % every == 0 { self.sfx.push(Sfx::Voice); self.chirp = 1.0; if w.talk == Freq::Often && self.bubble.is_none() { let s = sound(self.species, w.ar); self.say(s, 1.5); } }
                 self.begin(g, w);
             },
             Act::Travel { to, then } => {
                 let active = m == Mood::Active;
-                match self.species.body().gait {
-                    Gait::Leap { max } => self.leap(dt, to, then, if active { max } else { max * 0.6 }, if active { 0.35 } else { 0.9 }, w),
-                    gait @ (Gait::Scurry { speed } | Gait::Waddle { speed }) => {
+                let e = w.energy;
+                let body = self.species.body();
+                match body.gait {
+                    Gait::Leap { max } => {
+                        let d = (to.0 - self.x).hypot(to.1 - self.y);
+                        match body.walk {
+                            // a cricket walks a short way on its six legs instead of leaping
+                            Some((speed, stride, below)) if matches!(self.hop, Hop::Crouch) && d < below * kp => {
+                                self.ht = 0.0;
+                                self.walk(dt, to, then, speed * e * if active { 1.0 } else { 0.7 }, stride, w);
+                            }
+                            _ => { self.leap(dt, to, then, if active { max } else { max * 0.6 }, (if active { 0.35 } else { 0.9 }) / e, w) }
+                        }
+                    }
+                    Gait::Scurry { speed, stride } => {
                         self.ht += dt;
-                        // a lizard runs for half a second, then freezes
-                        let frozen = matches!(gait, Gait::Scurry { .. }) && self.ht % 1.1 >= 0.5;
-                        let (dx, dy) = (to.0 - self.x, to.1 - self.y);
-                        let d = dx.hypot(dy);
-                        let mv = speed * if active { 1.0 } else { 0.6 } * w.k * dt;
-                        if d <= mv.max(1.0) { self.x = to.0; self.y = to.1; self.arrive(then, w); }
-                        else if !frozen {
-                            self.heading = dy.atan2(dx);
-                            self.x += dx / d * mv; self.y += dy / d * mv;
-                            self.cycle += mv / w.k * 0.22;
+                        // a lizard runs for half a second (quick start, soft stop), then freezes
+                        let u = (self.ht % 1.1) / 0.5;
+                        self.frozen = u >= 1.0;
+                        let id = (self.ht / 1.1).floor() as i32;
+                        if id != self.burst { self.burst = id; self.sfx.push(Sfx::Step); }
+                        let v = if self.frozen { 0.0 } else { (std::f32::consts::PI * u).sin().max(0.0).powf(0.6) * 1.25 };
+                        if self.frozen { self.arrive_if_near(to, then, w); } else { self.walk(dt, to, then, speed * v * e * if active { 1.0 } else { 0.6 }, stride, w); }
+                    }
+                    Gait::Waddle { speed, stride } => {
+                        self.ht += dt;
+                        if self.slide {
+                            // belly slide: eases into speed, glides, slows into the spot
+                            let d = (to.0 - self.x).hypot(to.1 - self.y);
+                            let v = ease_out(self.ht / 0.35) * (0.3 + 0.7 * (d / (70.0 * kp)).min(1.0));
+                            self.walk(dt, to, then, speed * 3.0 * v.max(0.12) * e, stride, w);
+                            self.moving = false;
+                        } else {
+                            self.walk(dt, to, then, speed * e * if active { 1.0 } else { 0.6 }, stride, w);
                         }
                     }
                 }
@@ -400,70 +622,112 @@ impl Pet {
                 if self.t >= dur { let r = self.rest_for(w); self.set(Act::Rest(r)); }
             }
         }
+        self.cur = self.derive_anim();
+    }
+
+    fn arrive_if_near(&mut self, to: (f32, f32), then: Goal, w: &World) {
+        if (to.0 - self.x).hypot(to.1 - self.y) <= 1.0 { self.x = to.0; self.y = to.1; self.arrive(then, w); }
+    }
+
+    /// Start (or continue) the species' own way of eating at `target`.
+    fn eating(&mut self, target: (f32, f32)) {
+        let kind = self.species.eat_kind();
+        self.eat_target = (self.t < eat_len(kind)).then_some(target);
+        if !self.did_sfx { self.did_sfx = true; self.sfx.push(Sfx::Eat(kind)); }
     }
 
     fn act_do(&mut self, g: Goal, w: &World) {
         let first = self.t <= 0.0001 + 1.0 / 240.0 || self.bubble.is_none() && self.t < 0.3;
         let item = |i: usize| w.items.get(i);
+        let len = eat_len(self.species.eat_kind());
         match g {
             Goal::Bin => {
-                if self.bin_was_full && !w.bin_full { let s = line(Line::BinEmptied, w.ar); self.say(s, 2.5); self.bin_was_full = false; }
+                if self.bin_was_full && !w.bin_full { let s = line(Line::BinEmptied, w.ar, self.species); self.say(s, 2.5); self.bin_was_full = false; }
                 self.dig = bin_act(w.bin_full) == BinAct::Dig;
-                if first { let s = line(if self.dig { Line::BinFull } else { Line::BinNap }, w.ar); self.say(s, 3.0); }
+                if first { let s = line(if self.dig { Line::BinFull } else { Line::BinNap }, w.ar, self.species); self.say(s, 3.0); }
             }
             Goal::Tongue(i) => if let Some(it) = item(i) {
-                self.turn(it.cx(), it.t + (it.b - it.t) * 0.35);
-                self.tongue = (self.t < 0.45).then(|| (it.cx(), it.t + (it.b - it.t) * 0.35));
-                if self.t >= 0.45 && self.bubble.is_none() {
+                let tg = (it.cx(), it.t + (it.b - it.t) * 0.35);
+                self.turn(tg.0, tg.1);
+                self.eating(tg);
+                if self.t >= len && self.bubble.is_none() {
                     let ext = if let Kind::File(e) = &it.kind { e.clone() } else { String::new() };
-                    self.say(burp(&ext, w.ar), 2.5);
+                    self.say(burp(&ext, w.ar, self.species), 2.5);
                 }
             },
             Goal::Visit(i) => if let Some(it) = item(i) {
                 if self.t >= 1.5 && self.bubble.is_none() {
                     let n = it.name.to_lowercase();
-                    let s = if n == "downloads" || it.name == "التنزيلات" { line(Line::Downloads, w.ar).to_string() }
-                        else if n == "desktop" || it.name == "سطح المكتب" { line(Line::DesktopDir, w.ar).to_string() }
-                        else { line(Line::Hello, w.ar).to_string() };
-                    self.say(s, 2.5);
+                    let l = if n == "downloads" || it.name == "التنزيلات" { Line::Downloads }
+                        else if n == "desktop" || it.name == "سطح المكتب" { Line::DesktopDir } else { Line::Hello };
+                    let s = line(l, w.ar, self.species);
+                    self.chat(s, 2.5, w);
                     self.y = (it.b + 30.0 * w.k).min(w.h - 8.0 * w.k); // pops out below the icon
                 }
             },
-            Goal::Name(i) => if let Some(it) = item(i) { if first { let s = naming(&it.name, &it.kind, w.ar, self.species); self.say(s, 3.0); } },
+            Goal::Name(i) => if let Some(it) = item(i) { if first { let s = naming(&it.name, &it.kind, w.ar, self.species); self.chat(s, 3.0, w); } },
             Goal::Hunt => {
                 self.hunt_cool = 40.0;
-                if let Some(c) = w.cursor { self.turn(c.0, c.1); self.tongue = (self.t < 0.4).then_some(c); }
-                if self.t >= 0.4 && self.bubble.is_none() { let l = if self.roll() % 2 == 0 { Line::Missed } else { Line::NotAFly }; let s = line(l, w.ar); self.say(s, 2.0); }
+                if let Some(c) = w.cursor { self.turn(c.0, c.1); self.eating(c); }
+                if self.t >= len && self.bubble.is_none() { let l = if self.roll() % 2 == 0 { Line::Missed } else { Line::NotFood }; let s = line(l, w.ar, self.species); self.say(s, 2.0); }
             }
             Goal::Fly => {
-                if let Some(f) = self.fly { self.turn(f.0, f.1); self.tongue = (self.t < 0.4).then_some(f); }
-                if self.t >= 0.4 && self.fly.is_some() { self.fly = None; self.hunger = 0.0; let s = line(Line::Yum, w.ar); self.say(s, 2.0); }
+                if let Some(f) = self.fly { self.turn(f.0, f.1); self.eating(f); }
+                if self.t >= len * 0.7 && self.fly.is_some() { self.fly = None; self.hunger = 0.0; let s = line(Line::Yum, w.ar, self.species); self.say(s, 2.0); }
             }
             Goal::Wander => {}
         }
     }
 
+    fn derive_anim(&self) -> Anim {
+        let kind = self.species.eat_kind();
+        match &self.act {
+            Act::Held => Anim::Held,
+            Act::Fall => Anim::Air,
+            Act::Sleep => Anim::Idle,
+            Act::Jump => {
+                let u = (self.t - CROUCH_S) / (8.0 * JUMP / G).sqrt();
+                if u < 0.0 { Anim::Crouch } else if u < 0.18 { Anim::Launch } else if u < 0.8 { Anim::Air } else { Anim::Land }
+            }
+            Act::Travel { .. } => match self.hop {
+                _ if self.moving => if self.slide { Anim::Slide } else { Anim::Walk },
+                _ if self.slide => Anim::Slide,
+                _ if self.frozen => Anim::Idle,
+                Hop::Crouch if matches!(self.species.body().gait, Gait::Leap { .. }) => if self.squash < -0.02 { Anim::Crouch } else { Anim::Idle },
+                Hop::Air { dur, .. } => { let u = self.ht / dur; if u < 0.18 { Anim::Launch } else if u > 0.8 { Anim::Land } else { Anim::Air } }
+                Hop::Land => if self.ht < LAND_S + 0.06 { Anim::Land } else { Anim::Idle },
+                _ => Anim::Idle,
+            },
+            Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else { Anim::Idle },
+            Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else { Anim::Idle },
+        }
+    }
+
     pub fn pose(&self, w: &World) -> Pose {
+        let mood = w.mood();
         let asleep = matches!(self.act, Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Bin, .. }) && !self.dig && self.t > 1.0;
+        let kp = w.kp();
         let look = if asleep || self.blink < 0.0 { None } else {
-            let target = self.tongue.or(w.cursor);
+            let target = self.eat_target.or(w.cursor);
             Some(target.map(|(tx, ty)| {
-                let (dx, dy) = (tx - self.x, ty - (self.y - 30.0 * w.k));
+                let (dx, dy) = (tx - self.x, ty - (self.y - 30.0 * kp));
                 let d = (dx * dx + dy * dy).sqrt().max(1.0);
                 (dx / d, dy / d)
             }).unwrap_or((self.heading.cos() * 0.4, self.heading.sin() * 0.4)))
         };
-        // never frozen: a resting body breathes
+        // never frozen: a resting body breathes; a hard landing wobbles once and settles
         let resting = matches!(self.act, Act::Rest(_) | Act::Sleep | Act::Do { .. });
-        let squash = self.squash + if resting { 0.02 * self.breath.sin() } else { 0.0 };
-        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, legs: self.legs, cycle: self.cycle, look, tongue: self.tongue,
-            bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: mood(w.hour) == Mood::Tired,
-            dig: self.dig, fly: self.fly }
+        let wobble = if self.settle < 0.8 { -0.3 * (-7.0 * self.settle).exp() * (18.0 * self.settle).cos() } else { 0.0 };
+        let squash = self.squash + wobble + if resting { 0.02 * self.breath.sin() } else { 0.0 };
+        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
+            eat: self.eat_target.map(|target| Eating { kind: self.species.eat_kind(), t: self.t, target }),
+            bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
+            dig: self.dig, fly: self.fly, scale: w.scale }
     }
 
     /// True when nothing moves but blinking: the app can draw at 10 fps.
     pub fn calm(&self) -> bool {
-        matches!(self.act, Act::Rest(_) | Act::Sleep) && self.bubble.is_none() && self.fly.is_none()
+        matches!(self.act, Act::Rest(_) | Act::Sleep) && self.bubble.is_none() && self.fly.is_none() && self.chirp <= 0.0 && self.settle >= 0.8
     }
 }
 
@@ -471,9 +735,7 @@ impl Pet {
 mod tests {
     use super::*;
     fn item(name: &str, kind: Kind, x: f32) -> Item { Item { name: name.into(), kind, l: x, t: 10.0, r: x + 95.0, b: 132.0 } }
-    fn world<'a>(items: &'a [Item], hour: u32) -> World<'a> {
-        World { w: 1920.0, h: 1200.0, k: 1.25, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false }
-    }
+    fn world<'a>(items: &'a [Item], hour: u32) -> World<'a> { World::plain(1920.0, 1200.0, 1.25, hour, items) }
 
     #[test]
     fn mood_by_hour() {
@@ -508,23 +770,38 @@ mod tests {
 
     #[test]
     fn picker_hunger_and_bin() {
+        let (n, t) = (Freq::Normal, Freq::Normal);
         let items = [item("Recycle Bin", Kind::Bin, 0.0), item("a.pdf", Kind::File("pdf".into()), 200.0)];
-        assert_eq!(pick(Mood::Active, 1.2, true, true, &items, 5), Goal::Hunt);
-        assert_ne!(pick(Mood::Active, 0.5, true, true, &items, 5), Goal::Hunt);
-        assert_ne!(pick(Mood::Active, 1.2, false, true, &items, 5), Goal::Hunt);
-        assert_ne!(pick(Mood::Active, 1.2, true, false, &items, 5), Goal::Hunt);
+        assert_eq!(pick(Mood::Active, 1.2, true, true, &items, 5, n, t), Goal::Hunt);
+        assert_ne!(pick(Mood::Active, 0.5, true, true, &items, 5, n, t), Goal::Hunt);
+        assert_ne!(pick(Mood::Active, 1.2, false, true, &items, 5, n, t), Goal::Hunt);
+        assert_ne!(pick(Mood::Active, 1.2, true, false, &items, 5, n, t), Goal::Hunt);
         let no_bin = [item("a.pdf", Kind::File("pdf".into()), 200.0)];
-        assert!((0..500).all(|r| pick(Mood::Active, 0.0, false, true, &no_bin, r) != Goal::Bin));
-        assert!((0..500).any(|r| pick(Mood::Active, 0.0, false, true, &items, r) == Goal::Bin));
-        assert!((0..500).all(|r| pick(Mood::Active, 0.0, false, true, &[], r) == Goal::Wander));
+        assert!((0..500).all(|r| pick(Mood::Active, 0.0, false, true, &no_bin, r, n, t) != Goal::Bin));
+        assert!((0..500).any(|r| pick(Mood::Active, 0.0, false, true, &items, r, n, t) == Goal::Bin));
+        assert!((0..500).all(|r| pick(Mood::Active, 0.0, false, true, &[], r, n, t) == Goal::Wander));
         assert_eq!(bin_act(true), BinAct::Dig);
         assert_eq!(bin_act(false), BinAct::Nap);
+    }
+
+    /// How often it eats and talks changes what it picks.
+    #[test]
+    fn eat_and_talk_frequency_tilt_the_picker() {
+        let items = [item("a.pdf", Kind::File("pdf".into()), 200.0), item("Reports", Kind::Folder, 400.0)];
+        let count = |eat, talk, f: &dyn Fn(Goal) -> bool| (0..2000).filter(|&r| f(pick(Mood::Active, 0.0, false, true, &items, r, eat, talk))).count();
+        let eats = |g: Goal| matches!(g, Goal::Tongue(_));
+        let names = |g: Goal| matches!(g, Goal::Name(_));
+        assert!(count(Freq::Often, Freq::Normal, &eats) > count(Freq::Normal, Freq::Normal, &eats));
+        assert!(count(Freq::Normal, Freq::Normal, &eats) > count(Freq::Rare, Freq::Normal, &eats));
+        assert!(count(Freq::Rare, Freq::Normal, &eats) > 0, "rare is not never");
+        assert_eq!(count(Freq::Normal, Freq::Rare, &names), 0, "a pet set to talk rarely never volunteers a naming bubble");
+        assert!(count(Freq::Normal, Freq::Often, &names) > count(Freq::Normal, Freq::Normal, &names));
     }
 
     #[test]
     fn every_animal_stays_inside_the_monitor() {
         let items = [item("Recycle Bin", Kind::Bin, 0.0), item("edge.pdf", Kind::File("pdf".into()), 1825.0), item("Reports", Kind::Folder, 900.0)];
-        for sp in [Species::Frog, Species::Penguin, Species::Lizard, Species::Cricket] {
+        for sp in SPECIES {
             let mut p = Pet::new(42, 1920.0, 1200.0);
             p.species = sp;
             let mut w = world(&items, 12);
@@ -541,6 +818,7 @@ mod tests {
                 assert!(s.y - s.lift - sp.body().top * w.k >= 0.0, "{sp:?}'s head left the top at {n}");
                 assert!(s.lift <= sp.max_lift() * w.k + 0.01, "{sp:?} flew too high at {n}: {}", s.lift);
                 if !matches!(sp.body().gait, Gait::Leap { .. }) && !matches!(p.act, Act::Jump) { assert_eq!(s.lift, 0.0, "{sp:?} left the ground walking"); }
+                p.drain_sfx();
             }
             assert!(seen_travel > 100, "{sp:?} never moved");
         }
@@ -558,11 +836,13 @@ mod tests {
         let range = 130.0 * w.k; // the frog's longest leap, in pixels
         let dt = 1.0 / 240.0;
         let (mut apex, mut air, mut crouched, mut stretched, mut landed_squash) = (0f32, 0f32, false, false, false);
+        let mut anims = std::collections::BTreeSet::new();
         for _ in 0..2000 {
             p.step(dt, &w);
+            anims.insert(format!("{:?}", p.pose(&w).anim));
             match p.hop {
                 Hop::Crouch => { assert_eq!(p.lift, 0.0); crouched |= p.squash < -0.1; }
-                Hop::Air { .. } => { air += dt; apex = apex.max(p.lift); stretched |= p.squash > 0.1 && p.legs > 0.5; }
+                Hop::Air { .. } => { air += dt; apex = apex.max(p.lift); stretched |= p.squash > 0.1; }
                 Hop::Land => { landed_squash |= p.squash < -0.1; break; }
             }
         }
@@ -571,6 +851,8 @@ mod tests {
         assert!((apex - range / 4.0).abs() < range * 0.01, "apex {apex}, expected {}", range / 4.0);
         let t = (2.0 * range / (G * w.k)).sqrt();
         assert!((air - t).abs() <= 2.0 * dt, "air time {air}, expected {t}");
+        // the frames follow the motion: crouch, launch, air, land
+        for a in ["Crouch", "Launch", "Air", "Land"] { assert!(anims.contains(a), "no {a} frame in {anims:?}"); }
     }
 
     #[test]
@@ -589,7 +871,206 @@ mod tests {
         assert!(p.pose(&night).zz);
         night.click_frog = true;
         p.step(0.03, &night);
-        assert_eq!(p.pose(&night).bubble.as_deref(), Some(line(Line::Grumble, false)));
+        assert_eq!(p.pose(&night).bubble.as_deref(), Some(line(Line::Grumble, false, Species::Frog)));
         assert!(p.pose(&night).zz, "goes back to sleep");
+        // with night sleep off it stays up at 02:00
+        let mut up = world(&items, 2);
+        up.night_sleep = false;
+        let mut q = Pet::new(7, 1920.0, 1200.0);
+        for _ in 0..60 { q.step(1.0 / 30.0, &up); }
+        assert!(!q.pose(&up).zz && !matches!(q.act, Act::Sleep));
+    }
+
+    /// Each animal eats its own way, with its own words: no tongue and no fly for anybody but the frog.
+    #[test]
+    fn every_animal_eats_its_own_way() {
+        let items = [item("Recycle Bin", Kind::Bin, 0.0), item("a.pdf", Kind::File("pdf".into()), 300.0), item("Reports", Kind::Folder, 600.0)];
+        let want = [(Species::Frog, EatKind::Tongue), (Species::Lizard, EatKind::Bite), (Species::Cricket, EatKind::Nibble), (Species::Penguin, EatKind::Swallow)];
+        for (sp, kind) in want {
+            assert_eq!(sp.eat_kind(), kind);
+            for goal in [Goal::Tongue(1), Goal::Hunt, Goal::Fly] {
+                let mut p = Pet::new(9, 1920.0, 1200.0);
+                p.species = sp;
+                p.fly = Some((800.0, 700.0));
+                let mut w = world(&items, 12);
+                w.cursor = Some((900.0, 600.0));
+                p.begin(goal, &w);
+                let (mut ate, mut said) = (false, Vec::new());
+                for _ in 0..1500 {
+                    p.step(1.0 / 30.0, &w);
+                    let pose = p.pose(&w);
+                    if let Some(e) = pose.eat { assert_eq!(e.kind, kind, "{sp:?} {goal:?}"); ate = true; assert!(matches!(pose.anim, Anim::Eat(k) if k == kind)); }
+                    if let Some(b) = pose.bubble { said.push(b); }
+                }
+                assert!(ate, "{sp:?} never ate for {goal:?}");
+                let sfx = p.drain_sfx();
+                assert!(sfx.contains(&Sfx::Eat(kind)), "{sp:?} made no {kind:?} sound: {sfx:?}");
+                if sp != Species::Frog { assert!(!said.is_empty()); }
+            }
+        }
+    }
+
+    /// Nothing a non-frog says mentions ponds, flies, frogs or tongues, in English or Arabic.
+    #[test]
+    fn lines_belong_to_the_animal() {
+        let lines = [Line::Grumble, Line::BinFull, Line::BinNap, Line::BinEmptied, Line::Downloads, Line::DesktopDir, Line::Hello, Line::Missed,
+            Line::NotFood, Line::Yum, Line::Yawn, Line::Held, Line::Dropped];
+        let kinds = [Kind::Bin, Kind::ThisPc, Kind::Folder, Kind::File("pdf".into())];
+        for sp in [Species::Penguin, Species::Lizard, Species::Cricket] {
+            let mut all: Vec<String> = Vec::new();
+            for ar in [false, true] {
+                all.extend(lines.iter().map(|&l| line(l, ar, sp).to_string()));
+                all.push(sound(sp, ar).into());
+                all.push(burp("pdf", ar, sp));
+                all.extend(kinds.iter().map(|k| naming("Reports", k, ar, sp)));
+            }
+            for s in &all {
+                let l = s.to_lowercase();
+                for bad in ["pond", "fly", "frog", "tongue", "ribbit", "croak", "بركة", "ذباب", "ضفد"] {
+                    assert!(!l.contains(bad), "{sp:?} says `{s}` (contains `{bad}`)");
+                }
+            }
+        }
+        // and the frog still has them
+        assert!(line(Line::BinNap, false, Species::Frog).contains("pond"));
+        assert!(line(Line::NotFood, false, Species::Frog).contains("fly"));
+        // the four animals do not share one set of words
+        let sets: Vec<String> = SPECIES.iter().map(|&s| format!("{}|{}|{}|{}", line(Line::NotFood, false, s), line(Line::Yum, false, s), line(Line::Hello, false, s), burp("pdf", false, s))).collect();
+        for i in 0..sets.len() { for j in i + 1..sets.len() { assert_ne!(sets[i], sets[j]); } }
+    }
+
+    /// Penguin: long trips are sometimes a belly slide; cricket: short trips are a six-legged walk, long ones a leap.
+    #[test]
+    fn gaits_differ_by_animal() {
+        let items: [Item; 0] = [];
+        let w = world(&items, 12);
+        let anims = |sp: Species, dist: f32, seed: u32| {
+            let mut p = Pet::new(seed, 1920.0, 1200.0);
+            p.species = sp;
+            let (x0, y0) = (p.x, p.y);
+            p.begin_to((x0 + dist, y0), &w);
+            let mut set = std::collections::BTreeSet::new();
+            for _ in 0..3000 { p.step(1.0 / 60.0, &w); set.insert(format!("{:?}", p.pose(&w).anim)); if matches!(p.act, Act::Rest(_)) { break; } }
+            set
+        };
+        let short = anims(Species::Cricket, 60.0, 3);
+        assert!(short.contains("Walk") && !short.contains("Air"), "{short:?}");
+        let long = anims(Species::Cricket, 600.0, 3);
+        assert!(long.contains("Air") && long.contains("Crouch"), "{long:?}");
+        let slid = (1..40).any(|seed| anims(Species::Penguin, 700.0, seed).contains("Slide"));
+        assert!(slid, "the penguin never slid");
+        let waddle = (1..8).all(|seed| anims(Species::Penguin, 120.0, seed).contains("Walk"));
+        assert!(waddle);
+        let liz = anims(Species::Lizard, 500.0, 5);
+        assert!(liz.contains("Walk") && liz.contains("Idle"), "the lizard runs and freezes: {liz:?}");
+    }
+
+    /// Press, hold, move, release: picked up, follows the hand, dangles, falls, lands with a squash, goes on.
+    #[test]
+    fn drag_state_machine() {
+        let items: [Item; 0] = [];
+        for sp in SPECIES {
+            let mut p = Pet::new(11, 1920.0, 1200.0);
+            p.species = sp;
+            let mut w = world(&items, 12);
+            for _ in 0..30 { p.step(1.0 / 30.0, &w); }
+            let (x0, y0) = p.pos();
+            // press on the pet
+            w.drag = Drag::Start((x0 + 5.0, y0 + 5.0));
+            p.step(1.0 / 60.0, &w);
+            assert!(p.is_held(), "{sp:?} not picked up");
+            assert!(p.drain_sfx().contains(&Sfx::Pickup));
+            assert_eq!(p.pose(&w).anim, Anim::Held);
+            assert!(p.pose(&w).bubble.is_some(), "it says something when picked up");
+            // drag it across the screen, also off the edge
+            let mut max_lift = 0f32;
+            for n in 0..120 {
+                let c = (x0 + 5.0 + n as f32 * 9.0, y0 + 5.0 - n as f32 * 6.0);
+                w.drag = Drag::Hold(if n > 100 { (5000.0, -300.0) } else { c });
+                p.step(1.0 / 60.0, &w);
+                let s = p.pose(&w);
+                assert!(s.x >= 0.0 && s.x <= 1920.0 && s.y - s.lift - sp.body().top * w.k >= 0.0 && s.y <= 1200.0, "{sp:?} left the screen while held: {s:?}");
+                max_lift = max_lift.max(s.lift);
+                assert!(s.lift <= sp.max_lift() * w.k + 0.01);
+            }
+            assert!(p.is_held() && max_lift > 20.0 * w.k, "{sp:?} not lifted: {max_lift}");
+            let (hx, hy) = p.pos();
+            assert!(hx > x0 + 400.0 && hy < y0 - 200.0, "{sp:?} did not follow the hand: {hx},{hy}");
+            // release: falls under gravity, lands, squashes, then carries on
+            w.drag = Drag::Release;
+            p.step(1.0 / 60.0, &w);
+            w.drag = Drag::None;
+            assert!(!p.is_held());
+            let at = p.pos();
+            let (mut fell, mut dropped, mut squashed, mut steps) = (false, false, false, 0);
+            while steps < 600 && !(dropped && steps > 120) {
+                p.step(1.0 / 60.0, &w);
+                steps += 1;
+                let s = p.pose(&w);
+                fell |= s.lift > 0.0 && s.anim == Anim::Air;
+                squashed |= s.squash < -0.1;
+                dropped |= p.drain_sfx().contains(&Sfx::Drop);
+                if !dropped { assert_eq!(p.pos(), at, "it slid sideways while falling"); }
+            }
+            assert!(fell && dropped && squashed, "{sp:?}: fell {fell}, landed {dropped}, squashed {squashed}");
+            // the air time of a fall from the hand is the ballistic one: √(2h/g)
+            for _ in 0..1200 { p.step(1.0 / 30.0, &w); }
+            let moved = (p.pos().0 - at.0).hypot(p.pos().1 - at.1);
+            assert!(moved > 1.0, "{sp:?} never went on after the drop");
+        }
+    }
+
+    /// A sleeping pet can be picked up too, and falls back asleep where it is put down.
+    #[test]
+    fn sleeping_pet_can_be_carried() {
+        let items: [Item; 0] = [];
+        let mut p = Pet::new(5, 1920.0, 1200.0);
+        let mut w = world(&items, 2);
+        for _ in 0..10 { p.step(1.0 / 30.0, &w); }
+        assert!(p.pose(&w).zz);
+        w.drag = Drag::Start((p.pos().0, p.pos().1));
+        p.step(1.0 / 30.0, &w);
+        assert!(p.is_held());
+        for n in 0..30 { w.drag = Drag::Hold((300.0 + n as f32, 300.0)); p.step(1.0 / 30.0, &w); assert!(p.is_held(), "asleep rule must not drop it"); }
+        w.drag = Drag::Release;
+        p.step(1.0 / 30.0, &w);
+        w.drag = Drag::None;
+        for _ in 0..120 { p.step(1.0 / 30.0, &w); }
+        assert!(p.pose(&w).zz && (p.pos().0 - 300.0).abs() < 60.0, "asleep again near where it was put: {:?}", p.pos());
+    }
+
+    /// Energy speeds the animal up; the floor setting keeps it on one line; size scales its leap.
+    #[test]
+    fn settings_change_the_motion() {
+        let items = [item("a.pdf", Kind::File("pdf".into()), 300.0)];
+        let travelled = |energy: f32| {
+            let mut p = Pet::new(2, 1920.0, 1200.0);
+            p.species = Species::Penguin;
+            let mut w = world(&items, 12);
+            w.energy = energy;
+            p.begin_to((p.x + 1500.0, p.y), &w);
+            let x0 = p.x;
+            for _ in 0..300 { p.step(1.0 / 60.0, &w); }
+            p.x - x0
+        };
+        assert!(travelled(1.5) > travelled(1.0) * 1.3 && travelled(1.0) > travelled(0.5) * 1.3);
+        // floor: after the first goal every spot lies on the line
+        let mut p = Pet::new(3, 1920.0, 1200.0);
+        let mut w = world(&items, 12);
+        w.floor = Some(1080.0);
+        for n in 0..6000 {
+            p.step(1.0 / 30.0, &w);
+            if n > 300 && matches!(p.act, Act::Travel { .. } | Act::Rest(_)) && p.lift == 0.0 { assert!((p.y - 1080.0).abs() < 1.0 || matches!(p.hop, Hop::Air { .. }) , "off the line at {n}: {}", p.y); }
+        }
+        // size: a bigger frog leaps further
+        let reach = |scale: f32| {
+            let mut p = Pet::new(1, 1920.0, 1200.0);
+            let mut w = world(&[], 12);
+            w.scale = scale;
+            p.set(Act::Travel { to: (p.x + 900.0, p.y), then: Goal::Wander });
+            for _ in 0..200 { p.step(1.0 / 120.0, &w); if matches!(p.hop, Hop::Land) { break; } }
+            p.x - 960.0
+        };
+        assert!(reach(1.5) > reach(1.0) * 1.4);
     }
 }
