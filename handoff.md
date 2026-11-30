@@ -24,8 +24,10 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
   - RAM with Nader's own video at High: 0.2.1 286 MB vs 0.2.2 208 MB (video decoder dominates; not a regression).
 - **Anti-sabotage audit** 2026-11-30: `docs/audits/2026-11-30-anti-sabotage.md`. Gate over `ecc3107..HEAD`
   PASS with 12 accepted (reasons in the audit); the skill was improved from it (NJ-Kit 3.6.1/3.6.2: Rust
-  tests, `#[ignore]`, condition widened, `--transcript`). A client name was removed from two docs in a new
-  commit; it stays in pushed history (rewriting it is Nader's call).
+  tests, `#[ignore]`, condition widened, `--transcript`). A client name was removed from every commit
+  (Nader approved the rewrite 2026-11-30): `git filter-repo --replace-text`, force-pushed `main` + tags
+  v0.2.0..v0.2.4; HEAD tree unchanged, releases and their exes intact. Pre-rewrite backup:
+  `njw-before-rewrite.bundle` in that session's scratchpad.
 - **v0.2.4 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.4 (Desktop exe). Nader: mood sounds were bad -> one voice per pet, 16 mood clips removed; penguin = his noot, unaltered, for every call (the old conversion had trimmed and lowered it); frog cheeks now in the body outline, cheek sheet = outline-free sheen. 201 tests pass; anti-sabotage v0.2.3..HEAD PASS, 16 accepted (the requested clip removals).
 - **v0.2.3 released** 2026-11-30: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.3, same exe at
   `Desktop\NJ-Wallpaper.exe`. Pets round 3 merged (brief `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`):
