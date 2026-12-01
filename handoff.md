@@ -13,7 +13,20 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
-- **v0.2.6 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.6, Desktop exe = 0.2.6.
+- **v0.2.7 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.7. Desktop exe and the installed
+  copy (`%LOCALAPPDATA%\NJ-Wallpaper`) are 0.2.7; the installed copy was started after the update. 276 tests pass, 12 ignored.
+  Anti-sabotage `v0.2.6..HEAD --per-commit`: PASS, 5 accepted (penguin sheet 8->10 rows; old-placement ink check 0.4->0.2 because the
+  penguin left that sum; frog pen test tightened 14->12; CLIPS 13->17 for four CC0 hop clips). Round 5 brief:
+  `docs/superpowers/specs/2026-12-01-round5-brief.md`. Five Sonnet crews, merged by hand:
+  - frog: pen and bug thread in its own right hand (`brain/frog.rs`, `draw/frog.rs`), webbed feet, chunkier limbs, hop/land sounds for frog and cricket (stand-ins: water plop, leaf taps; no CC0 real hop found).
+  - cricket: V-parting shivering chirp wings, eyes 1.35x, marks at the head 1.5x, folded sleep row, pen in a live-drawn front leg (`draw/cricket.rs`, `brain/play/cricket_pen.rs`); sheet 8->12 rows (+~3 MB decoded).
+  - lizard: five-toed feet, pen in its own painted front foot (`draw/lizard_r5.rs`, `brain/lizard_hand.rs`), marks at the head 1.5x.
+  - penguin: live flipper holds pen and net (`draw/penguin_gear.rs`, `brain/penguin.rs`), sleeps on the igloo doorstep (`Species::home_dy`).
+  - colony (`src/pet/colony.rs`, `brain/social.rs`): one personality table for all species (main / kinder brighter / grumpier darker), greet, follow, shoo, share meals, mood spread, beds; runtime tint; names + signatures AR/EN; settings show who is who. A lone pet behaves as before.
+  Live dev run with 3 pets: no panic, 96 MB WS. Not seen live by anyone: the new poses, tints, colony behaviour, hop sounds.
+  Open: cricket sleep "z z"/bubble anchors still high; lizard ink can run ~40 px past the pen on long words; frog hunt arm reads as a straight tube;
+  penguin scarf end flips with the mirrored sprite; colony mate portraits in scribbles are untinted; full test runs flaked twice under heavy parallel load (GPU repaint check, Recycle Bin test), green when quiet.
+- **v0.2.6 released** 2026-12-01: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.6, Desktop exe = 0.2.6.
   Scribble tool names fixed to the real public ones (QA-Wrap, Business-Wrap; "NJ-QA-Wrap" was wrong). The dice-based test
   `every_animal_does_every_job_and_never_gets_stuck` now unions three seeded afternoons (one afternoon missed Home/Play for ~half of seeds
   once scribbles wrote whole words); the play crew had earlier moved its seed 0xBEEF->0xBEF0 to pass, now reverted.
@@ -104,7 +117,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
-0. **Nader tries v0.2.6 live:** run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
+0. **Nader tries v0.2.7 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 
 1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
    eye and ear: each pet walking, eating, picked up and dropped, its sounds; a video wallpaper's sound and
