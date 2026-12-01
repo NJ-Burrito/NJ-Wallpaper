@@ -57,11 +57,12 @@ pub fn hand(sp: Species) -> (u8, bool, f32) {
 }
 
 /// The public NJ tools they write about, as (name, English phrase, Arabic phrase). Only tools that are published; never an internal one.
-pub const NJ_TOOLS: [(&str, &str, &str); 4] = [
+pub const NJ_TOOLS: [(&str, &str, &str); 5] = [
     ("NJ-Wallpaper", "I live in NJ-Wallpaper", "أعيش في NJ-Wallpaper"),
     ("NJ-Sort", "NJ-Sort tidies files", "NJ-Sort يرتّب الملفات"),
     ("NJ-Kit", "NJ-Kit has the tools", "NJ-Kit فيه الأدوات"),
-    ("NJ-QA-Wrap", "NJ-QA-Wrap hunts bugs", "NJ-QA-Wrap يصطاد الأخطاء"),
+    ("QA-Wrap", "QA-Wrap hunts bugs", "QA-Wrap يصطاد الأخطاء"),
+    ("Business-Wrap", "Business-Wrap writes the specs", "Business-Wrap يكتب المتطلبات"),
 ];
 
 /// Does the text read right to left (it has Arabic letters)?
@@ -279,12 +280,12 @@ mod tests {
         assert!(ar.iter().all(|s| is_rtl(s)) && names.iter().all(|s| !is_rtl(s)));
         let hands: Vec<_> = SPECIES.iter().map(|&s| hand(s)).collect();
         for i in 0..4 { for j in i + 1..4 { assert_ne!(hands[i], hands[j], "the animals do not write alike"); } }
-        let public = ["NJ-Wallpaper", "NJ-Sort", "NJ-Kit", "NJ-QA-Wrap"];
+        let public = ["NJ-Wallpaper", "NJ-Sort", "NJ-Kit", "QA-Wrap", "Business-Wrap"];
         for (name, en, a) in NJ_TOOLS {
             assert!(public.contains(&name) && en.contains(name) && a.contains(name), "{name}");
-            // no internal tool is ever named: with the one public NJ-QA-Wrap taken out, no nj-qa, nj-jira or nj-rank is left
+            // no internal tool is ever named: no nj-qa, nj-jira or nj-rank
             for text in [en, a] {
-                let low = text.to_lowercase().replace("nj-qa-wrap", "");
+                let low = text.to_lowercase();
                 for private in ["nj-qa", "nj-jira", "nj-rank", "nj-method", "nj-roles"] { assert!(!low.contains(private), "{text} names {private}"); }
             }
         }

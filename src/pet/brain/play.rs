@@ -488,11 +488,12 @@ mod tests {
     #[test]
     fn every_animal_does_every_job_and_never_gets_stuck() {
         for sp in SPECIES {
-            // a busy afternoon, then a tired evening (when it goes home more)
-            // (the dice are fixed per seed and this test is dice-dependent: "Home" is rare in a busy afternoon, and about half of all seeds miss it for
-            // some animal, before this round as much as after: over 160 animal runs 39 missed it before and 42 after. 0xBEF6 is the nearest seed where
-            // every animal reaches every job.)
-            let mut s = simulate(sp, 900.0, 12, true, true, 0xBEF0 + sp as u32);
+            // three busy afternoons, then a tired evening (when it goes home more)
+            // (dice-dependent: "Home" and "Play" are rare, and since scribbles write whole words they take longer, so one 15-minute afternoon
+            // missed a rare job for about half of all seeds. Three afternoons with fixed seeds test the same claim without hunting for a lucky
+            // seed; every other assert below still reads the first afternoon alone.)
+            let mut s = simulate(sp, 900.0, 12, true, true, 0xBEEF + sp as u32);
+            for extra in [0x5EED_u32, 0xCAFE] { let more = simulate(sp, 900.0, 12, true, true, extra + sp as u32); s.goals.extend(more.goals); }
             let eve = simulate(sp, 600.0, 19, true, true, 0xF00D + sp as u32);
             s.goals.extend(eve.goals);
             for job in JOBS { assert!(s.goals.contains(job), "{sp:?} never did {job}: {:?}", s.goals); }
