@@ -305,6 +305,7 @@ impl Painter {
 
     /// The marker in the pet's hand or the net it swings.
     unsafe fn gear(&self, g: &Gear, p: &Pose, k: f32) {
+        if p.species == Species::Penguin { return self.penguin_gear(g, p, k); }
         let dc = &self.dc;
         dc.SetTransform(&Matrix3x2::identity());
         let kp = k * p.scale;

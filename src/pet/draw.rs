@@ -4,7 +4,9 @@
 //! tables below must agree; a test checks every sheet's size):
 //! - frog, cricket, lizard: seen from above, 8 headings (45° steps, lit from the top left) = columns,
 //!   one row per pose (crouch, leap, tripod step, walk phase, bite ...). The nearest heading is picked and turned the last few degrees.
-//! - penguin: stands upright, front / side / back = columns, one row per pose (steps, flap, dip, toss, slide, held).
+//! - penguin: stands upright, front / side / back = columns, one row per pose (steps, flap, dip, toss, slide, held, arm, sleep). The arm row
+//!   has no flipper on the right: `draw/penguin_gear.rs` draws it live, holding the marker or the net's pole. The sleep row is the squat
+//!   front picture with its eyes shut, whichever way it faces.
 //!
 //! The sprites have empty eye sockets: the pupils and the closed lids are drawn here, live, so the eyes follow the cursor.
 //! Squash, stretch, the step roll, lunges, the tongue, crumbs, shadows, the night cap and the food are drawn here too.
@@ -64,7 +66,7 @@ pub fn art(sp: Species) -> Art {
             eyes: &[(82.0, 43.0), (118.0, 43.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
-        Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 8, size: 120.0, stand: true,
+        Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 10, size: 120.0, stand: true,
             eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
 }
@@ -127,14 +129,14 @@ pub fn row_of(p: &Pose) -> u32 {
             Anim::Eat(_) => if p.eat.is_some_and(|e| (0.06..0.34).contains(&e.t)) { 5 } else { 0 },
             _ => 0,
         },
-        // idle, stepL, stepR, flap, dip, toss, slide, dangle
-        Species::Penguin => match p.anim {
+        // idle, stepL, stepR, flap, dip, toss, slide, dangle, arm (no flipper on the right: the app draws it, holding the gear), sleep
+        Species::Penguin => if p.zz && p.anim == Anim::Idle { 9 } else if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 8 } else { match p.anim {
             Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
             Anim::Launch | Anim::Air => 3,
             Anim::Slide => 6, Anim::Held => if alt(9.0) { 7 } else { 3 }, // the flippers and legs kick: two real frames
             Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < TOSS_AT => 4, Some(t) if t < 0.62 => 5, _ => 0 },
             _ => 0,
-        },
+        } },
     }
 }
 
@@ -149,6 +151,7 @@ pub fn lunge(t: f32) -> f32 {
 }
 
 mod props;
+mod penguin_gear;
 pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
@@ -199,6 +202,7 @@ pub fn cheek_local(ang: f32, u: f32, i: usize, j: f32) -> (M2, (f32, f32)) {
 /// (a lying penguin seen from the side is about as thick as it is wide), so its marks and bubble come down with it.
 fn top_of(p: &Pose) -> f32 {
     let top = p.species.body().top;
+    if p.species == Species::Penguin && p.zz && p.anim == Anim::Idle { return 58.0; } // asleep: squat
     if p.species == Species::Penguin && p.anim == Anim::Slide { if p.heading.sin().abs() <= 0.5 { 58.0 } else { 38.0 } } else { top }
 }
 
@@ -244,8 +248,10 @@ fn layout(p: &Pose, k: f32) -> Lay {
     let mut ang_out = 0.0f32;
     if a.stand {
         let side = sn.abs() <= 0.5;
-        col = if sn > 0.5 { 0 } else if side { 1 } else { 2 };
-        let flip = if side && cs < 0.0 { -1.0 } else { 1.0 };
+        // asleep (row 9): the front view, whichever way it was facing. The arm row has no flipper on the viewer's right (front, back): it is
+        // turned round when the gear is on the left (the side view turns with the heading as always)
+        col = if row == 9 || sn > 0.5 { 0 } else if side { 1 } else { 2 };
+        let flip = if row == 9 { 1.0 } else if side { if cs < 0.0 { -1.0 } else { 1.0 } } else if row == 8 && penguin_gear::arm_on_left(p) { -1.0 } else { 1.0 };
         // waddle: the body rolls from foot to foot; dangling: it swings
         let roll = match p.anim { Anim::Walk => 0.14 * p.cycle.sin(), Anim::Held => 0.15 * (p.t * 17.0).sin(), _ => 0.0 };
         if p.anim == Anim::Slide { stretch = (stretch + 0.04).min(0.2); }
@@ -258,7 +264,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
         let feet = FEET / UNITS * 2.0 * half;
         dest = rf(-half, -half - feet, half, half - feet);
         // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets and beak sit a little higher
-        live = (row <= 3 || row == 7) && col != 2;
+        live = (row <= 3 || row == 7 || row == 8) && col != 2;
         let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e };
         // the beak, through the sprite's own transform (the roll, the flip to the left, the stretch)
         let bk = at_row(if col == 1 { BEAK_SIDE } else { BEAK_FRONT });
@@ -728,6 +734,8 @@ impl Painter {
         if p.zz {
             let f = self.format(13.0 * k, DWRITE_FONT_WEIGHT_BOLD, false)?;
             let x = p.x + body.r * 0.5 * kp;
+            // (a penguin sleeps against its pale igloo: the pale letters get a dark edge, or they would vanish on the ice)
+            if p.species == Species::Penguin { dc.DrawText(&w16("z z"), &f, &rf(x + 1.2 * k, top - 18.8 * k, x + 60.0 * k, top + 2.0 * k), self.c(NAVY, 0.75), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL); }
             dc.DrawText(&w16("z z"), &f, &rf(x, top - 20.0 * k, x + 60.0 * k, top + 2.0 * k), self.c(0xE8EAFF, 0.9), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         self.marks(p, k);

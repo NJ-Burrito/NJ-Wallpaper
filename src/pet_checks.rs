@@ -18,6 +18,9 @@ fn pet_module_has_no_writes() {
         ("tools.rs", include_str!("pet/tools.rs")),
         ("brain/play.rs", include_str!("pet/brain/play.rs")),
         ("draw/props.rs", include_str!("pet/draw/props.rs")),
+        // round 5: the penguin's flipper holding its gear, and its hand and bed in the brain
+        ("draw/penguin_gear.rs", include_str!("pet/draw/penguin_gear.rs")),
+        ("brain/penguin.rs", include_str!("pet/brain/penguin.rs")),
         // round 4: what the pets scribble, and the toys Nader summons
         ("scrawl.rs", include_str!("pet/scrawl.rs")),
         ("toybox.rs", include_str!("pet/toybox.rs")),

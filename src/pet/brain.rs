@@ -6,6 +6,9 @@ use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
 mod play;
+mod penguin;
+#[cfg(test)]
+pub(crate) use penguin::frames as penguin_frames;
 pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +68,8 @@ impl Species {
         }
     }
     /// How far to the side of its food the animal stands to eat it (logical units): the cricket close enough for its mandibles to hold the leaf.
+    /// How far below its nest's position the animal lies when it is at home (logical units): the penguin on the doorstep of its igloo, the rest on theirs.
+    pub fn home_dy(self) -> f32 { if self == Species::Penguin { 36.0 } else { 6.0 } }
     pub fn food_gap(self) -> f32 { if self == Species::Cricket { 39.0 } else { 60.0 } }
     /// Highest the body ever rises above the ground.
     pub fn max_lift(self) -> f32 {
@@ -749,7 +754,7 @@ impl Pet {
         if m == Mood::Asleep && !matches!(self.act, Act::Sleep) && !busy && !heading_home {
             // at night the pet goes to its nest first, then sleeps there
             match if w.over { w.nest } else { None } {
-                Some(n) if (n.0 - self.x).hypot(n.1 + 6.0 * w.k - self.y) > 30.0 * kp => self.begin(Goal::Home, w),
+                Some(n) if (n.0 - self.x).hypot(n.1 + self.species.home_dy() * w.k - self.y) > 30.0 * kp => self.begin(Goal::Home, w),
                 _ => self.set(Act::Sleep),
             }
         }

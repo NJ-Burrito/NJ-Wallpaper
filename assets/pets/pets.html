@@ -54,7 +54,7 @@ const LAYOUT = {
   frog:    { rows: ["idle", "crouch", "launch", "air", "land", "mouth"] },
   cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp", "nibble2"] },
   lizard:  { rows: ["idle", "walkA", "walkB", "walkC", "walkD", "bite"] },
-  penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"], stand: true },
+  penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle", "arm", "sleep"], stand: true },
   // the frog's two rump cheeks: their own sheet, drawn over the frog's body and made to jiggle by the app (see CHEEK_AT in draw.rs)
   frogcheeks: { rows: ["left", "right"], helper: true },
 };
@@ -264,8 +264,12 @@ const FLIPPER = "M42 104 C24 120 22 146 34 158 C44 146 48 126 48 110 Z";
 const POSES = {
   idle: { fa: [7, 7], foot: 0 }, stepL: { fa: [0, 46], foot: -1 }, stepR: { fa: [46, 0], foot: 1 }, flap: { fa: [58, 58], foot: 0 },
   dip: { fa: [24, 24], foot: 0, lean: 24 }, toss: { fa: [34, 34], foot: 0, lean: -12, open: true }, slide: { fa: [70, 70], foot: 0 }, dangle: { fa: [66, 66], foot: 0, stretch: 1 },
+  // arm: the flipper on the viewer's right (and the near one in the side view) is left out, and the app draws it live, reaching for the pen or the net's pole
+  // (see penguin_gear.rs); sleep: tucked on its belly with its eyes shut, drooping to one side (front view in all three columns)
+  arm: { fa: [7, null], foot: 0, arm: true }, sleep: { fa: [3, 3], foot: 0, sleep: true },
 };
 function penguin(view, row) {
+  if (row === "sleep") view = "front";
   const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide"].includes(row); // the dangle has live eyes too (see draw.rs: its sockets sit where the stretch puts them)
   BAKED = baked;
   // the hat hugs the head: the dome follows the egg's top (a little outside it), the wool brim wraps the head and is wider than the egg at its height
@@ -287,6 +291,8 @@ function penguin(view, row) {
     // the body is turned around its feet: lean forward to dip, back to toss; stretched when held; flattened and tilted for the slide
     if (row === "slide") return view === "side" ? `<g transform="translate(5 15) rotate(84 100 100)">${inner}</g>` : `<g transform="translate(100 190) scale(1 .52) translate(-100 -190)">${inner}</g>`;
     if (row === "dangle") return `<g transform="translate(100 150) scale(.97 1.08) translate(-100 -150)">${inner}</g>`;
+    // asleep: squat and wide, and tipped a little to one side about the spot it sits on
+    if (row === "sleep") return `<g transform="translate(0 -5) translate(100 183) rotate(7) scale(1.08 .8) translate(-100 -183)">${inner}</g>`;
     // leaning forward (dip) pivots on the front foot, leaning back (toss) on the back one, so the planted foot stays on the ground line
     if (p.lean && view === "side") return `<g transform="translate(0 -3) rotate(${p.lean} ${p.lean > 0 ? 118 : 92} 183)">${inner}</g>`;
     if (p.lean && view === "front") return `<g transform="translate(100 183) scale(1 ${p.lean > 0 ? 0.9 : 1.04}) translate(-100 -183)">${inner}</g>`;
@@ -305,15 +311,17 @@ function penguin(view, row) {
       inside: belly(130, 30),
       front: eye(128, 90, pal.ring, 0.95) + `<ellipse cx="116" cy="106" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` + beak +
         shape(scarfSide, pal.scarf, pal.line) + ln("M76 138 L54 134", pal.line, 1.5, 0.5) +
-        `<g transform="rotate(${p.fa[0] * 0.9} 96 110)">${shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line)}</g>` + nearFoot +
+        (p.arm ? "" : `<g transform="rotate(${p.fa[0] * 0.9} 96 110)">${shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line)}</g>`) + nearFoot +
         shape("M52 68 C50 38 76 26 104 26 C132 26 156 38 154 68 Z", pal.hat, pal.line) + shape("M48 62 C80 70 126 70 158 62 L156 74 C126 82 80 82 50 74 z", pal.wool, pal.line) + shape(oval(104, 24, 9, 9), pal.wool, pal.line, 2.4) });
   } else if (view === "back") {
-    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
+    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + (p.fa[1] === null ? "" : flipR(p.fa[1])) + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
       front: shape(scarfBack, pal.scarf, pal.line) + ln("M108 141 L126 139 M76 140 L96 141", pal.line, 1.5, 0.5) + raised + hat });
   } else {
     const dy = row === "dip" ? 14 : 0;
-    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet, inside: belly(100, 43),
-      front: eye(80, 90 + dy, pal.ring, 0.95) + eye(120, 90 + dy, pal.ring, 0.95) +
+    // asleep: the lids are painted shut (two bowls), there is no live eye
+    const eyes = p.sleep ? ln("M67 93 q13 10 26 0", "#2a2118", 3.4) + ln("M107 93 q13 10 26 0", "#2a2118", 3.4) : eye(80, 90 + dy, pal.ring, 0.95) + eye(120, 90 + dy, pal.ring, 0.95);
+    body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + (p.fa[1] === null ? "" : flipR(p.fa[1])) + feet, inside: belly(100, 43),
+      front: eyes +
         (p.open ? shape("M90 98 q10 -6 20 0 q-10 16 -20 0z", pal.beak, pal.line, 2.2) + `<path d="M93 102 q7 8 14 0 q-7 4 -14 0z" fill="#8b2a3e"/>` : shape(`M92 ${100 + dy} q8 -5 16 0 q-8 ${9 + dy * 0.4} -16 0z`, pal.beak, pal.line, 2.2)) +
         cheeks(66, 134, 104 + dy) + shape(scarfFront, pal.scarf, pal.line) + ln("M122 138 L140 134", pal.line, 1.5, 0.5) + raised + hat });
   }

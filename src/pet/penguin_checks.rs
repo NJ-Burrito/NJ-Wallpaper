@@ -6,7 +6,7 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
 const C: usize = CELL as usize;
 const K: f32 = CELL / (UNITS * 1.0); // sheet pixels per art unit (the art spans UNITS units in one 160 px cell)
-const ROWS: [&str; 8] = ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"];
+const ROWS: [&str; 10] = ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle", "arm", "sleep"];
 
 struct Sheet { w: usize, px: Vec<u8> }
 impl Sheet {
@@ -53,8 +53,8 @@ fn at_row(row: usize, e: (f32, f32)) -> (f32, f32) { if row == 7 { (100.0 + (e.0
 #[test]
 fn penguin_cells_keep_a_clear_gutter() {
     let s = Sheet::load();
-    assert_eq!((s.w, art(Species::Penguin).rows as usize), (3 * C, 8));
-    for row in 0..8 { for col in 0..3 {
+    assert_eq!((s.w, art(Species::Penguin).rows as usize), (3 * C, 10));
+    for row in 0..10 { for col in 0..3 {
         let edge = (0..C).flat_map(|i| [(i, 0), (i, 1), (i, C - 1), (i, C - 2), (0, i), (1, i), (C - 1, i), (C - 2, i)]).map(|(x, y)| s.alpha(col, row, x, y)).max().unwrap();
         assert_eq!(edge, 0, "{} col {col}: alpha {edge} in the 2 px band at the cell edge", ROWS[row]);
         let (x0, y0, x1, y1) = s.bbox(col, row, 8, 0..C).expect("an empty cell");
@@ -75,16 +75,19 @@ fn penguin_frames_stay_registered_and_on_the_ground() {
     for col in 0..3 {
         let (hx, _) = head(col, 0);
         let (t0, g0) = (top(col, 0), ground(col, 0));
-        for row in 1..=3 {
+        for row in [1, 2, 3, 8] {
             let (x, _) = head(col, row);
             assert!((x - hx).abs() <= 1.0, "{} col {col}: the head moved {:.1} px sideways from idle", ROWS[row], x - hx);
             assert!((top(col, row) - t0).abs() <= 1.0, "{} col {col}: the hat top moved {:.1} px", ROWS[row], top(col, row) - t0);
         }
-        for row in 0..=5 {
+        for row in [0, 1, 2, 3, 4, 5, 8] {
             assert!((ground(col, row) - g0).abs() <= 1.0, "{} col {col}: the feet are {:.1} px off the idle ground line", ROWS[row], ground(col, row) - g0);
         }
         // the belly slide lies on the ground: its lowest paint is the ground line too
         assert!((ground(col, 6) - g0).abs() <= 2.0, "slide col {col}: {:.1} px off the ground line", ground(col, 6) - g0);
+        // asleep: it sits on the same ground line, a little lower than it stands (it is squat) and not wider than a cell
+        assert!((ground(col, 9) - g0).abs() <= 2.0, "sleep col {col}: {:.1} px off the ground line", ground(col, 9) - g0);
+        assert!(top(col, 9) > t0 + 12.0, "sleep col {col}: not squat, its top is {:.1} px below the standing one", top(col, 9) - t0);
     }
 }
 
@@ -96,7 +99,7 @@ fn penguin_overlay_anchors_are_on_the_painting() {
     let a = art(Species::Penguin);
     let socket = |p: (i32, i32, i32, i32)| p.3 > 200 && p.2 >= p.0 && p.0.min(p.1).min(p.2) > 170; // opaque, bluish white
     let beak = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0 > 130 && p.0 - p.1 > 25 && p.1 - p.2 > 25; // opaque warm orange / brown (not the cream belly, the red hat or the blue body)
-    for row in [0usize, 1, 2, 3, 7] {
+    for row in [0usize, 1, 2, 3, 7, 8] {
         for &e in a.eyes { let e = at_row(row, e); assert!(socket(s.art_px(0, row, e)), "{} front: no socket under {e:?}: {:?}", ROWS[row], s.art_px(0, row, e)); }
         let e = at_row(row, SIDE_EYE);
         assert!(socket(s.art_px(1, row, e)), "{} side: no socket under {e:?}: {:?}", ROWS[row], s.art_px(1, row, e));
@@ -166,6 +169,12 @@ fn penguin_hit_mask_follows_the_drawn_pixels() {
         ("toss", pose(PI, |p| Pose { anim: Anim::Eat(EatKind::Swallow), eat: eat(0.4), t: 0.4, ..p })),
         ("slide", pose(0.0, |p| Pose { anim: Anim::Slide, ..p })), ("slide front", pose(FRAC_PI_2, |p| Pose { anim: Anim::Slide, ..p })),
         ("held", pose(FRAC_PI_2, |p| Pose { anim: Anim::Held, t: 0.02, lift: 40.0, ..p })),
+        // round 5: the arm row (the gear on the right, on the left, in the side view) and the sleeping pose
+        ("write right", pose(FRAC_PI_2, |p| Pose { gear: Some(Gear::Marker { tip: (p.x + 60.0, p.y - 10.0), color: 0xFF0000 }), ..p })),
+        ("write left", pose(FRAC_PI_2, |p| Pose { gear: Some(Gear::Marker { tip: (p.x - 60.0, p.y - 10.0), color: 0xFF0000 }), ..p })),
+        ("net side", pose(0.0, |p| Pose { gear: Some(Gear::Net { at: (p.x + 60.0, p.y - 10.0), swing: 0.5 }), ..p })),
+        ("net side left", pose(PI, |p| Pose { gear: Some(Gear::Net { at: (p.x - 60.0, p.y - 10.0), swing: 0.5 }), ..p })),
+        ("asleep", pose(0.0, |p| Pose { zz: true, ..p })), ("asleep back", pose(-FRAC_PI_2, |p| Pose { zz: true, ..p })),
     ];
     for (name, p) in poses {
         let l = layout(&p, k);
@@ -288,4 +297,57 @@ fn penguin_live_sheet() {
         enc.Commit().unwrap();
         println!("live sheet: {}", out.display());
     }
+}
+
+/// The arm row leaves the working flipper to the painter: the viewer's right flipper (front, back) is not in the sheet there but the left one
+/// is, and the egg's edge is under the live flipper's root, so it grows out of the body.
+#[test]
+fn penguin_arm_row_leaves_the_working_flipper_to_the_painter() {
+    let s = Sheet::load();
+    let a = |col: usize, row: usize, p: (f32, f32)| s.art_px(col, row, p).3;
+    for col in [0usize, 2] {
+        assert!(a(col, 0, (172.0, 140.0)) > 200, "idle col {col}: the right flipper is painted (the check's spot is on it)");
+        assert_eq!(a(col, 8, (172.0, 140.0)), 0, "arm col {col}: the right flipper must be left out");
+        assert!(a(col, 8, (28.0, 140.0)) > 200, "arm col {col}: the left flipper stays");
+        assert!(a(col, 8, (150.0, 112.0)) > 200, "arm col {col}: the body is under the live flipper's root");
+    }
+    // the live root is drawn on the egg's edge: just outside it is empty, just inside it is body
+    for col in [0usize, 2] { assert_eq!(a(col, 8, (172.0, 112.0)), 0); }
+}
+
+/// The sleeping pose is the same picture in every column (the layout always shows the front), with closed eyes (no empty socket to put a
+/// pupil in), and a pet asleep is drawn from it whichever way it faces.
+#[test]
+fn penguin_asleep_is_the_squat_front_picture() {
+    let k = 1.25;
+    for h in [0.0f32, PI, FRAC_PI_2, -FRAC_PI_2] {
+        let p = pose(h, |p| Pose { zz: true, ..p });
+        let l = layout(&p, k);
+        assert_eq!((l.col, l.row, l.live_eyes), (0, 9, false), "heading {h}: asleep is row 9, front view, no live eyes");
+        assert_eq!(l.m[0], 1.0, "heading {h}: not turned round");
+    }
+    assert_ne!(row_of(&pose(0.0, |p| Pose { zz: true, anim: Anim::Held, ..p })), 9, "picked up while asleep is the dangle, not the bed");
+    // it sits lower than it stands: the marks and the bubble come down with it
+    assert!(top_of(&pose(0.0, |p| Pose { zz: true, ..p })) < top_of(&pose(0.0, |p| p)) - 10.0);
+    let s = Sheet::load();
+    for col in 0..3 {
+        let (_, _, _, g1) = s.bbox(col, 9, 40, 0..C).unwrap();
+        let (_, t1, _, _) = s.bbox(0, 9, 40, 0..C).unwrap();
+        assert!(g1 > 100 && t1 > 40, "col {col}: the sleeper fills its cell: {t1}..{g1}");
+    }
+}
+
+/// The gear row follows the gear: `arm_on_left` picks the turned-round sprite when the pen or the net is on the viewer's left, and the
+/// arm row is only for the poses that stand or step (a pet in the air or on its belly keeps its own picture).
+#[test]
+fn penguin_gear_picks_the_arm_row_and_its_side() {
+    let k = 1.25;
+    let marker = |dx: f32| pose(FRAC_PI_2, |p| Pose { gear: Some(Gear::Marker { tip: (p.x + dx, p.y - 10.0), color: 0 }), ..p });
+    let (r, l) = (layout(&marker(50.0), k), layout(&marker(-50.0), k));
+    assert_eq!((r.row, l.row, r.col, l.col), (8, 8, 0, 0));
+    assert!(r.m[0] > 0.0 && l.m[0] < 0.0, "the pen on the left turns the sprite round");
+    // the side view turns with the heading as always
+    let net = |h: f32, dx: f32| pose(h, |p| Pose { gear: Some(Gear::Net { at: (p.x + dx, p.y), swing: 0.5 }), ..p });
+    assert!(layout(&net(0.0, 50.0), k).m[0] > 0.0 && layout(&net(PI, -50.0), k).m[0] < 0.0);
+    assert_eq!(row_of(&pose(FRAC_PI_2, |p| Pose { anim: Anim::Slide, gear: Some(Gear::Marker { tip: (0.0, 0.0), color: 0 }), ..p })), 6);
 }

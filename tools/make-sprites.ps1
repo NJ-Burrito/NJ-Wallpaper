@@ -9,8 +9,8 @@ $prof = Join-Path $env:TEMP "njw-sprites-$PID"
 $url = "file:///" + ("$root\assets\pets\$Page" -replace '\\', '/')
 if (-not $OutDir) { $OutDir = "$root\assets\pets" }
 # cell = 160 px; animals seen from above: 8 headings x one row per pose; the standing penguin: front/side/back x one row per pose.
-# The row counts are LAYOUT in pets.html (and ROWS in src/pet/draw.rs): frog 6, cricket 8, lizard 6, penguin 8; frogcheeks (the frog's two rump cheeks, left / right) 2.
-$sheets = [ordered]@{ frog = "1280,960"; frogcheeks = "1280,320"; cricket = "1280,1280"; lizard = "1280,960"; penguin = "480,1280" }
+# The row counts are LAYOUT in pets.html (and ROWS in src/pet/draw.rs): frog 6, cricket 8, lizard 6, penguin 10; frogcheeks (the frog's two rump cheeks, left / right) 2.
+$sheets = [ordered]@{ frog = "1280,960"; frogcheeks = "1280,320"; cricket = "1280,1280"; lizard = "1280,960"; penguin = "480,1600" }
 try {
   foreach ($name in $sheets.Keys) {
     if ($Only.Count -and ($Only -notcontains $name)) { continue }
