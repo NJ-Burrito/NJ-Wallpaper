@@ -92,6 +92,11 @@ const eye = (x, y, ring, s = 1) => `<ellipse cx="${x}" cy="${y}" rx="${8.6 * s}"
   ? `<ellipse cx="${x}" cy="${y - 1}" rx="${4.6 * s}" ry="${5.6 * s}" fill="#1c150f"/><circle cx="${x - 1.6 * s}" cy="${y - 3 * s}" r="${1.8 * s}" fill="#fff"/>` : "");
 // a little paw with three toes, pointing along `rot`
 const paw = (x, y, rot, fill, col, s = 1) => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})">${shape("M-12 4 q0 -11 5 -10 q4 -1 4 3 q0 -6 3 -6 q3 0 3 6 q0 -4 4 -3 q5 -1 5 10 z", fill, col, 2.3)}</g>`;
+// a tapered capsule between two joints (radius r1 at a, r2 at b): the closed outline of one limb segment
+const cap = (a, b, r1, r2) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l, f = v => v.toFixed(1);
+  return `M${f(a[0] + nx * r1)} ${f(a[1] + ny * r1)} L${f(b[0] + nx * r2)} ${f(b[1] + ny * r2)} A${r2} ${r2} 0 0 0 ${f(b[0] - nx * r2)} ${f(b[1] - ny * r2)} L${f(a[0] - nx * r1)} ${f(a[1] - ny * r1)} A${r1} ${r1} 0 0 0 ${f(a[0] + nx * r1)} ${f(a[1] + ny * r1)} Z`;
+};
 const dots = (list, fill, op = 0.55) => list.map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.9}" fill="${fill}" opacity="${op}"/>`).join("");
 const mirX = ([x, y]) => [200 - x, y];
 const P2 = p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
@@ -115,21 +120,24 @@ function critter(o) {
 const FROG = { base: "#f59a2c", glow: "#ffe58a", shade: "#8a3c08", line: "#4f2506", ring: "#ffe0a8", wart: "#b85f12", foot: "#ee8a1e", mouth: "#e5586f" };
 function frog(row) {
   const pal = FROG, S = (d, f = pal.base) => shape(d, f, pal.line);
-  // hind leg (left side; the right side is its mirror) and foreleg per pose
+  // Every limb is jointed and in one piece: tube segments (hip/shoulder -> knee/elbow -> ankle/wrist) with the paw sitting on the last joint and turned along the last
+  // segment, so no foot floats away from its leg. The root is under the body, so each limb grows out of the body's outline (the right side is the mirror).
+  // r1 = the thick end (hip / shoulder) radius, r2 = the ankle / wrist radius; the thigh barely tapers, the shin and the forearm are slimmer
+  const limb = (j, r1, r2, rot, s = 1) => shape(cap(j[1], j[2], r1 * 0.62, r2), pal.base, pal.line) + shape(cap(j[0], j[1], r1, r1 * 0.85), pal.base, pal.line) + paw(j[2][0], j[2][1], rot, pal.foot, pal.line, s);
   const hind = {
-    idle:   S("M42 110 C18 110 6 140 20 160 C32 174 58 166 60 144 C60 130 54 116 42 110 Z") + paw(20, 168, 215, pal.foot, pal.line),
-    crouch: S("M48 120 C30 118 20 136 28 154 C38 168 62 164 62 146 C62 134 58 124 48 120 Z") + paw(30, 162, 205, pal.foot, pal.line, 0.9),
-    launch: S("M50 128 C30 136 24 164 30 186 C40 192 54 178 64 154 Z") + paw(27, 192, 190, pal.foot, pal.line),
-    // the air legs end at y 197 (they ran to 220 and were cut by the cell edge on the four diagonal headings: the 4 px gutter rule)
-    air:    S("M50 138 C37 153 32 174 34 193 C41 198 55 184 66 164 Z") + paw(33, 197, 185, pal.foot, pal.line),
-    land:   S("M42 112 C14 114 4 144 18 164 C30 178 58 170 60 146 C60 132 54 118 42 112 Z") + paw(16, 172, 220, pal.foot, pal.line),
+    idle:   limb([[56, 126], [22, 138], [30, 168]], 15, 8, 165),
+    crouch: limb([[58, 128], [28, 130], [36, 158]], 14, 7.5, 170, 0.9),
+    launch: limb([[58, 132], [36, 156], [32, 180]], 12.5, 7, 175),
+    // the air legs stay inside radius 133 of the cell centre (longer ones were cut by the cell edge on the four diagonal headings: the 4 px gutter rule)
+    air:    limb([[58, 136], [40, 160], [35, 182]], 11.5, 6.5, 177),
+    land:   limb([[56, 124], [18, 138], [26, 168]], 15, 8, 165),
   }[row === "mouth" ? "idle" : row];
   const fore = {
-    idle:   S("M58 80 C42 72 28 82 32 96 C44 102 56 96 62 88 Z") + paw(28, 86, -60, pal.foot, pal.line),
-    crouch: S("M60 82 C46 78 36 86 40 98 C48 102 58 96 64 90 Z") + paw(36, 92, -50, pal.foot, pal.line, 0.9),
-    launch: S("M58 76 C42 66 32 56 34 44 C44 42 56 54 66 72 Z") + paw(34, 42, -25, pal.foot, pal.line),
-    air:    S("M58 74 C42 60 34 46 40 36 C48 34 58 50 66 70 Z") + paw(40, 34, -20, pal.foot, pal.line),
-    land:   S("M58 84 C38 74 22 72 12 80 C16 92 38 98 62 94 Z") + paw(10, 82, -75, pal.foot, pal.line),
+    idle:   limb([[62, 90], [38, 102], [42, 84]], 8, 6.5, -12),
+    crouch: limb([[62, 92], [44, 104], [46, 90]], 8, 6.5, -12, 0.9),
+    launch: limb([[60, 80], [44, 60], [38, 44]], 8, 6.5, -18),
+    air:    limb([[60, 78], [46, 58], [40, 40]], 8, 6.5, -16),
+    land:   limb([[60, 88], [40, 74], [22, 70]], 8, 6.5, -62),
   }[row === "mouth" ? "idle" : row];
   const mouth = row === "mouth"
     ? shape("M84 38 C88 22 112 22 116 38 C112 48 88 48 84 38 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="39" rx="8" ry="4" fill="#8b2a3e"/>` : "";
@@ -260,8 +268,9 @@ const POSES = {
 function penguin(view, row) {
   const pal = PEN, p = POSES[row], baked = ["dip", "toss", "slide"].includes(row); // the dangle has live eyes too (see draw.rs: its sockets sit where the stretch puts them)
   BAKED = baked;
-  const hat = shape("M62 64 C62 28 138 28 138 64 C112 52 88 52 62 64 Z", pal.hat, pal.line) + ln("M72 44 q28 -10 56 0", "#f08a7c", 3) +
-    shape("M56 62 C86 48 114 48 144 62 l0 11 C114 60 86 60 56 73 z", pal.wool, pal.line) + ln("M70 62 l0 8 M84 57 l0 8 M100 55 l0 8 M116 57 l0 8 M130 62 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 27, 9, 9), pal.wool, pal.line, 2.4);
+  // the hat hugs the head: the dome follows the egg's top (a little outside it), the wool brim wraps the head and is wider than the egg at its height
+  const hat = shape("M50 68 C48 38 72 26 100 26 C128 26 152 38 150 68 Z", pal.hat, pal.line) + ln("M66 46 q34 -12 68 0", "#f08a7c", 3) +
+    shape("M46 62 C76 70 124 70 154 62 L152 74 C124 82 76 82 48 74 z", pal.wool, pal.line) + ln("M62 66 l0 8 M78 69 l0 8 M100 70 l0 8 M122 69 l0 8 M138 66 l0 8", pal.line, 1.3, 0.55) + shape(oval(100, 24, 9, 9), pal.wool, pal.line, 2.4);
   const flipL = a => `<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`;
   const flipR = a => mirOnly(`<g transform="rotate(${a} 46 108)">${shape(FLIPPER, pal.base, pal.line)}</g>`);
   // front and back views: the planted foot is painted behind the body, the lifted one in front of it (raised a little, toes out), so it never disappears behind the egg
@@ -269,7 +278,10 @@ function penguin(view, row) {
   const feet = [74, 126].filter(x => !lifts(x)).map(x => paw(x, 180, 0, pal.beak, pal.line)).join("");
   const raised = [74, 126].filter(lifts).map(x => `<g transform="translate(${x < 100 ? 6 : -6} -10) rotate(${x < 100 ? -22 : 22} ${x} 180)">${paw(x, 180, 0, pal.beak, pal.line)}</g>`).join("");
   const belly = (cx, rx) => `<path d="${oval(cx, 126, rx, 49)}" fill="${pal.face}" filter="url(#soft2)"/>`;
-  const band = "M44 120 C80 136 120 136 156 120 l2 13 C120 150 80 150 42 133 z";
+  // the scarf is ONE piece (band + the hanging end(s) share one outline), laid on the neck: its ends reach the body's outline
+  const scarfFront = "M36 113 C76 130 124 130 164 113 L165 126 C158 129 148 132 140 134 L144 158 L126 162 L122 138 C100 143 64 142 36 126 Z";
+  const scarfBack = "M36 113 C76 130 124 130 164 113 L165 126 C150 133 138 137 126 139 L130 160 L112 164 L108 141 L100 141 L96 170 L78 168 L76 140 C62 138 46 134 36 126 Z";
+  const scarfSide = "M41 114 C76 128 124 128 161 112 L162 125 C124 141 90 141 76 138 L72 160 L54 156 L52 133 C48 130 44 127 41 126 Z";
   const cheeks = (a, b, y = 104) => `<ellipse cx="${a}" cy="${y}" rx="7" ry="4" fill="#f2603c" opacity=".4"/><ellipse cx="${b}" cy="${y}" rx="7" ry="4" fill="#f2603c" opacity=".4"/>`;
   const wrap = (inner) => {
     // the body is turned around its feet: lean forward to dip, back to toss; stretched when held; flattened and tilted for the slide
@@ -292,18 +304,18 @@ function penguin(view, row) {
     body = critter({ pal, stand: true, body: "M104 32 C136 32 158 72 160 112 C162 152 140 178 100 178 C60 178 40 152 42 114 C44 72 70 32 104 32 Z", behind: farFoot,
       inside: belly(130, 30),
       front: eye(128, 90, pal.ring, 0.95) + `<ellipse cx="116" cy="106" rx="7" ry="4" fill="#f2603c" opacity=".4"/>` + beak +
-        shape("M48 124 C84 138 124 136 160 118 l1 13 C124 150 84 152 46 137 z", pal.scarf, pal.line) + shape("M54 132 l-24 12 l5 14 l26 -11z", pal.scarf, pal.line) +
+        shape(scarfSide, pal.scarf, pal.line) + ln("M76 138 L54 134", pal.line, 1.5, 0.5) +
         `<g transform="rotate(${p.fa[0] * 0.9} 96 110)">${shape("M92 108 C76 126 76 150 88 162 C98 150 100 128 100 112 Z", pal.base, pal.line)}</g>` + nearFoot +
-        shape("M68 62 C72 28 140 28 146 64 C120 52 94 52 68 62 Z", pal.hat, pal.line) + shape("M62 60 C92 48 120 48 152 62 l0 11 C120 60 92 60 62 71 z", pal.wool, pal.line) + shape(oval(104, 27, 9, 9), pal.wool, pal.line, 2.4) });
+        shape("M52 68 C50 38 76 26 104 26 C132 26 156 38 154 68 Z", pal.hat, pal.line) + shape("M48 62 C80 70 126 70 158 62 L156 74 C126 82 80 82 50 74 z", pal.wool, pal.line) + shape(oval(104, 24, 9, 9), pal.wool, pal.line, 2.4) });
   } else if (view === "back") {
     body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet + shape("M90 172 q10 12 20 0 z", pal.base, pal.line),
-      front: shape(band, pal.scarf, pal.line) + shape("M90 142 l-13 4 l-2 26 l15 -2z", pal.scarf, pal.line) + shape("M106 142 l13 4 l0 22 l-14 0z", pal.scarf, pal.line) + raised + hat });
+      front: shape(scarfBack, pal.scarf, pal.line) + ln("M108 141 L126 139 M76 140 L96 141", pal.line, 1.5, 0.5) + raised + hat });
   } else {
     const dy = row === "dip" ? 14 : 0;
     body = critter({ pal, stand: true, body: EGG, behind: flipL(p.fa[0]) + flipR(p.fa[1]) + feet, inside: belly(100, 43),
       front: eye(80, 90 + dy, pal.ring, 0.95) + eye(120, 90 + dy, pal.ring, 0.95) +
         (p.open ? shape("M90 98 q10 -6 20 0 q-10 16 -20 0z", pal.beak, pal.line, 2.2) + `<path d="M93 102 q7 8 14 0 q-7 4 -14 0z" fill="#8b2a3e"/>` : shape(`M92 ${100 + dy} q8 -5 16 0 q-8 ${9 + dy * 0.4} -16 0z`, pal.beak, pal.line, 2.2)) +
-        cheeks(66, 134, 104 + dy) + shape(band, pal.scarf, pal.line) + shape("M126 142 l14 -4 l7 28 l-15 4z", pal.scarf, pal.line) + raised + hat });
+        cheeks(66, 134, 104 + dy) + shape(scarfFront, pal.scarf, pal.line) + ln("M122 138 L140 134", pal.line, 1.5, 0.5) + raised + hat });
   }
   BAKED = false;
   return wrap(body);
