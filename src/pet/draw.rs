@@ -64,7 +64,7 @@ pub fn art(sp: Species) -> Art {
             eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 3.75) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 12, size: 120.0, stand: false,
             eyes: &[(85.0, 42.0), (115.0, 42.0)], eye_s: 1.15, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
-        Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
+        Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 7, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 10, size: 120.0, stand: true,
             eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
@@ -116,13 +116,14 @@ pub fn row_of(p: &Pose) -> u32 {
         // + chirp frames B and C, asleep, writing (round 5; see `cricket.rs`)
         Species::Cricket => cricket::row(p),
         // idle, walkA, walkB, walkC, walkD, bite
-        Species::Lizard => match p.anim {
+        // + hold (round 6): no right front limb, the app draws that arm live, holding the pen or the thread (see `lizard_r5.rs`)
+        Species::Lizard => if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 6 } else { match p.anim {
             Anim::Walk => 1 + step4() as u32,
             Anim::Launch | Anim::Air => 1,
             Anim::Held => if alt(10.0) { 1 } else { 3 },
             Anim::Eat(_) => if p.eat.is_some_and(|e| (0.06..0.34).contains(&e.t)) { 5 } else { 0 },
             _ => 0,
-        },
+        } },
         // idle, stepL, stepR, flap, dip, toss, slide, dangle, arm (no flipper on the right: the app draws it, holding the gear), sleep
         Species::Penguin => if p.zz && p.anim == Anim::Idle { 9 } else if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 8 } else { match p.anim {
             Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
@@ -239,7 +240,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
     let kp = k * p.scale;
     let half = a.size * kp / 2.0;
     let u = 2.0 * half / UNITS;
-    let row = row_of(p);
+    let row = if p.species == Species::Lizard && lizard_r5::holds_thread(p, k) { 6 } else { row_of(p) };
     let (sn, cs) = p.heading.sin_cos();
     // squash and stretch run along the body
     let mut stretch = p.squash;
@@ -572,6 +573,7 @@ impl Painter {
 
         if let Some(e) = p.eat {
             match e.kind {
+                EatKind::Tongue if p.species == Species::Lizard => self.lizard_tongue(e.t, e.target, &lay),
                 EatKind::Tongue => {
                     let ext = tongue_ext(e.t);
                     if ext > 0.0 {
@@ -900,7 +902,7 @@ mod lizard_checks;
 #[cfg(test)]
 pub(crate) use lizard_checks::save_png;
 mod lizard_r5;
-pub use lizard_r5::lizard_front_feet;
+pub use lizard_r5::{holds_thread, lizard_grip, ARM_MAX};
 
 #[cfg(test)]
 mod tests {

@@ -287,6 +287,8 @@ impl Pet {
         let Some(prey) = self.lure_at else { return };
         if self.t <= dt + 1.0 / 240.0 { let s = line(self.species, "hunt", w.ar); self.say(s, 2.0); }
         self.turn(prey.0, prey.1);
+        // the lizard holds the thread in its right foot: it lies with the fly on its right front, its tongue aimed across
+        if self.species == Species::Lizard { self.heading -= 0.6; }
         let len = eat_len(self.species.eat_kind());
         if !nets(self.species) { self.eating(prey); }
         else {
@@ -338,11 +340,12 @@ impl Pet {
         // the penguin holds the pen in its flipper beside the page and scribbles about it, not along the line (see `penguin`)
         let (tip, hand_stand) = match (self.species, &self.ink) {
             (Species::Penguin, Some((specs, origin))) => { let (t, s) = penguin::write(specs, *origin, self.t, kp, (w.w, w.h)); (t, Some(s)) }
+            (Species::Lizard, Some((specs, origin))) => { let (t, s) = lizard_hand::write(specs, *origin, self.t, kp, (w.w, w.h)); (t, Some(s)) } // the same, in its own right foot
             _ => (tip, None),
         };
         let color = self.ink.as_ref().and_then(|i| i.0.first()).map_or(0, |s| s.color);
         self.gear = Some(Gear::Marker { tip, color });
-        if self.species == Species::Lizard { self.lizard_write(tip, w); return; }
+        if self.species == Species::Lizard { if let Some(s) = hand_stand { self.lizard_write(tip, s, w); } return; }
         // the pet stands below the pen, so its body never covers what has been written (it used to trail the tip along the line, over its own
         // ink); with no room below it stands above. The penguin faces the paper from the front so its face shows.
         let cricket = self.species == Species::Cricket;

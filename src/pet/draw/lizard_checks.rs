@@ -49,7 +49,7 @@ fn centroid(s: &(Vec<u8>, usize), col: usize, row: usize) -> (f32, f32) {
     ((sx / sw) as f32, (sy / sw) as f32)
 }
 
-const ROWS: usize = 6; // idle, walkA..walkD, bite
+const ROWS: usize = 7; // idle, walkA..walkD, bite, hold
 
 /// The sheet has the rows the code counts on.
 #[test]
@@ -85,7 +85,9 @@ fn lizard_body_centre_drifts_at_most_one_pixel_between_frames() {
         }
         // and the pivot of every turn (the cell centre) is where the mass is
         for (r, &(x, y)) in c.iter().enumerate() {
-            assert!((x - CELL / 2.0).hypot(y - CELL / 2.0) <= 1.5, "heading {col} row {r}: the mass is ({x:.2}, {y:.2}), the pivot (80, 80)");
+            // the hold row (6) has no right front limb: the app draws that arm live, so its painted mass sits a few px off the pivot (the anchor is the cell's centre, not the mass)
+            let limit = if r == 6 { 4.5 } else { 1.5 };
+            assert!((x - CELL / 2.0).hypot(y - CELL / 2.0) <= limit, "heading {col} row {r}: the mass is ({x:.2}, {y:.2}), the pivot (80, 80)");
         }
     }
     println!("lizard worst centre drift between frames: {worst:.2} px");
