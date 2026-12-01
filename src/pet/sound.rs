@@ -11,12 +11,12 @@ use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFA
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clip {
-    FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop,
+    FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop, MarkerScribble,
 }
 
 macro_rules! wav { ($n:literal) => { include_bytes!(concat!("../../assets/pets/sfx/", $n, ".wav")) as &[u8] }; }
 
-pub const CLIPS: [(Clip, &str, &[u8]); 12] = [
+pub const CLIPS: [(Clip, &str, &[u8]); 13] = [
     (Clip::FrogCroak, "frog_croak", wav!("frog_croak")),
     (Clip::FrogSnap, "frog_snap", wav!("frog_snap")),
     (Clip::CricketChirp, "cricket_chirp", wav!("cricket_chirp")),
@@ -29,6 +29,7 @@ pub const CLIPS: [(Clip, &str, &[u8]); 12] = [
     (Clip::EatGulp, "eat_gulp", wav!("eat_gulp")),
     (Clip::Pickup, "pickup", wav!("pickup")),
     (Clip::Drop, "drop", wav!("drop")),
+    (Clip::MarkerScribble, "marker_scribble", wav!("marker_scribble")),
 ];
 
 /// The animal's plain voice (also its content sound).
@@ -40,6 +41,7 @@ fn voice(sp: Species) -> Clip {
 pub fn clip_for(sfx: Sfx, sp: Species) -> Option<Clip> {
     Some(match (sfx, sp) {
         (Sfx::Voice, _) => voice(sp),
+        (Sfx::Scribble, _) => Clip::MarkerScribble,
         // one voice per animal (Nader 2026-11-30): every mood and every bubble uses it; moods show on the face only
         (Sfx::React(_) | Sfx::Bubble(_), _) => voice(sp),
         (Sfx::Step, Species::Lizard) => Clip::LizardScuttle,
@@ -99,6 +101,8 @@ pub fn allowed(sfx: Sfx, now: Instant, last: Option<Instant>, last_step: Option<
     let since = |t: Option<Instant>| t.map_or(Duration::from_secs(3600), |t| now.duration_since(t));
     match sfx {
         Sfx::Pickup | Sfx::Drop => true,
+        // the marker squeaks over a call that has just ended, never over one that is still sounding
+        Sfx::Scribble => since(last) >= Duration::from_millis(600),
         Sfx::Step => since(last) >= Duration::from_millis(2500) && since(last_step) >= Duration::from_secs(4),
         _ => since(last) >= Duration::from_millis(1000),
     }
@@ -135,7 +139,7 @@ impl Audio {
     fn note(&mut self, sfx: Sfx, now: Instant) {
         match sfx {
             Sfx::Step => self.last_step = Some(now),
-            Sfx::Pickup | Sfx::Drop => self.last_foley = Some(now),
+            Sfx::Pickup | Sfx::Drop | Sfx::Scribble => self.last_foley = Some(now),
             Sfx::Bubble(_) => { self.last_bubble = Some(now); self.last = Some(now); }
             _ => self.last = Some(now),
         }
@@ -198,7 +202,7 @@ mod tests {
         for i in 0..4 { for j in i + 1..4 { assert_ne!(eats[i], eats[j]); } }
         assert!(clip_for(Sfx::Step, Frog).is_none() && clip_for(Sfx::Step, Lizard).is_some());
         // every clip is used by some request
-        let used: Vec<Clip> = [Frog, Cricket, Lizard, Penguin].iter().flat_map(|&s| [Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop,
+        let used: Vec<Clip> = [Frog, Cricket, Lizard, Penguin].iter().flat_map(|&s| [Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble,
             Sfx::Eat(EatKind::Tongue), Sfx::Eat(EatKind::Bite), Sfx::Eat(EatKind::Nibble), Sfx::Eat(EatKind::Swallow),
             Sfx::React(Feel::Happy), Sfx::React(Feel::Annoyed), Sfx::React(Feel::Angry), Sfx::React(Feel::Dizzy)].into_iter().filter_map(move |f| clip_for(f, s))).collect();
         for (c, name, _) in CLIPS { assert!(used.contains(&c), "{name} is never played"); }
@@ -217,6 +221,21 @@ mod tests {
         // the penguin's voice is the owner's own "noot"
         assert_eq!(clip_for(Sfx::Voice, Penguin), Some(Clip::PenguinNoot));
         assert!(CLIPS.iter().any(|c| c.1 == "penguin_noot") && !CLIPS.iter().any(|c| c.1.contains("squawk")));
+    }
+
+    /// The marker's squeak is the same real recording for every animal, never talks over a call that is sounding, and holds a bubble's call back.
+    #[test]
+    fn the_marker_squeak_waits_for_calls_and_holds_bubbles_back() {
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        for sp in [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin] { assert_eq!(clip_for(Sfx::Scribble, sp), Some(Clip::MarkerScribble)); }
+        assert!(!allowed(Sfx::Scribble, at(300), Some(at(0)), None), "a call 0.3 s ago is still sounding");
+        assert!(allowed(Sfx::Scribble, at(700), Some(at(0)), None) && allowed(Sfx::Scribble, at(10), None, None));
+        let mut a = Audio::new();
+        assert!(a.may_play(Sfx::Scribble, at(0)));
+        a.note(Sfx::Scribble, at(0));
+        assert!(!a.may_play(Sfx::Bubble(Feel::Content), at(500)), "a bubble's call would cut the squeak: it waits");
+        assert!(a.may_play(Sfx::Voice, at(500)) && a.may_play(Sfx::Scribble, at(1100)), "a scribble does not silence the voice, and goes on");
     }
 
     /// A bubble's call waits three seconds after the last one, and a reaction call 1 s after any call (so it wins over the bubble that follows it).

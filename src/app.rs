@@ -241,11 +241,16 @@ impl App {
         let rebuild = needs_rebuild(&self.cfg, &new);
         if new.start_with_windows != self.cfg.start_with_windows { set_autostart(new.start_with_windows); }
         let back_to_normal = tools_switched_off(&self.cfg, &new);
+        let toy = crate::pet::toybox::command(self.cfg.pet.toy, new.pet.toy);
         self.cfg = new;
         self.ar = self.cfg.lang.is_arabic();
         if rebuild { self.rebuild(); }
         // "back to normal" (the tools switched off): every doodle and costume goes now, even while the wallpaper is paused
         if back_to_normal { if let Some(h) = &mut self.pet { h.normal(); } self.repaint_overlay(); }
+        // a toy button (tray or settings): a toy drops onto the desktop, or every toy goes
+        if let (Some(cmd), Some(h)) = (toy, &mut self.pet) {
+            match cmd { crate::pet::toybox::Cmd::Summon(kind) => { h.summon(kind); } crate::pet::toybox::Cmd::Clear => { h.clear_toys(); self.repaint_overlay(); } }
+        }
         self.probe_pause();
         tray::update(self.hwnd, &self.tip());
     }

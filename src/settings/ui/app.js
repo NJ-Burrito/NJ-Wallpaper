@@ -561,6 +561,13 @@ $("#opensrc").addEventListener("click", e => { const b = e.target.closest("butto
 $("#wemore").onclick = loadWe;
 // "back to normal": the tools go off and the wallpaper process clears every doodle and costume at once
 $("#b-normal").onclick = () => setCfg(["pet", "tools"], false);
+// toys: each press is a new command number (a counter in the high bits, the toy in the low four) that the wallpaper process acts on once
+let toyN = 0;
+$("#toys").addEventListener("click", e => {
+  const b = e.target.closest("button[data-toy]"); if (!b) return;
+  toyN = Math.max(toyN, ((S.cfg && S.cfg.pet && S.cfg.pet.toy) || 0) >>> 4) + 1;
+  setCfg(["pet", "toy"], ((((toyN & 0x0FFFFFFF) << 4) | Number(b.dataset.toy)) >>> 0));
+});
 $("#b-quit").onclick = () => send({ cmd: "quit" });
 $("#b-close").onclick = () => send({ cmd: "close" });
 

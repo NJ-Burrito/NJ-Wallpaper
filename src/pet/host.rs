@@ -9,6 +9,7 @@
 use super::brain::{Drag, Ev, Item, Pet, Pose, Species, World};
 use super::draw::{NestDraw, Painter, Scene};
 use super::tools::{self, Tools};
+use super::toybox;
 use super::icons::{self, DesktopItem};
 use super::sound::Audio;
 use crate::config::{PetCfg, PetKind};
@@ -103,6 +104,9 @@ pub struct Host {
     pub hover: bool,
     /// What the overlay last showed of each pet (see `pose_sig`), to send nothing while nothing moves.
     shown: Vec<Vec<i64>>,
+    /// Nader's toys: the one in his hand (its id) and the hand's speed, the other mouse button's last state, and the overlay's size and scale
+    /// as the last frame saw them (a toy summoned from the tray lands on that screen).
+    toys_hand: toybox::Hand, down2: bool, view: Option<(f32, f32, f32)>,
 }
 
 fn refresh_loop(s: Arc<Shared>) {
@@ -138,14 +142,14 @@ impl Host {
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
             last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
             ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, home: None, home_size: (0, 0), home_for: Species::Frog, nest_moving: false,
-            species: Species::Frog, hover: false, shown: Vec::new() })
+            species: Species::Frog, hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
     }
 
     pub fn set_awake(&mut self, on: bool) {
         self.shared.awake.store(on, Ordering::Relaxed);
         if on { self.last = Instant::now(); }
         self.cursor = None; // the next frame starts afresh: nothing seen before the pause counts as "already in front"
-        if !on { self.audio.stop(); self.press = None; self.grab = None; }
+        if !on { self.audio.stop(); self.press = None; self.grab = None; self.let_go_of_toy(); }
     }
 
     /// Advance the pets to now and keep their poses for drawing. Returns true when they are calm
@@ -201,14 +205,25 @@ impl Host {
         let released = !down && self.down;
         let tapped = tap_counts(!down && !self.down && st & 1 != 0, front_before, dt); // pressed and released between two frames
         self.down = down;
+        // the other button (a right-click, unless the buttons are swapped) deletes a toy
+        let down2 = unsafe { GetAsyncKeyState((if vk == VK_LBUTTON { VK_RBUTTON } else { VK_LBUTTON }).0 as i32) } < 0;
+        let pressed2 = down2 && !self.down2 && dt <= STALE_S;
+        self.down2 = down2;
+        self.view = Some((v.size.0 as f32, v.size.1 as f32, v.k));
+        let mut toy_took = false;
         let (mut click, mut dbl) = (None::<usize>, None);
         let mut drag = (None::<usize>, Drag::None);
+        if !cfg.click_through && v.over {
+            // Nader's toys are above everything else on the overlay: a press on one picks it up (let go while moving = a throw), the other
+            // button deletes it, and one carried off the screen is gone (`toybox::step` below)
+            toy_took = self.toys_hand.mouse(&mut self.tools.toys, v.k, cursor, real, down, pressed, pressed2, dt);
+        } else if self.toys_hand.grab.is_some() { self.let_go_of_toy(); }
         if !cfg.click_through {
             // the pet lowest on the screen is in front: it is the one picked
             let on_pet = |me: &Self, (bx, by): (f32, f32)| (0..me.poses.len().min(me.brains.len())).filter(|&i| me.painter.hit(&me.poses[i], v.k, (bx, by)))
                 .max_by(|&a, &b| me.poses[a].y.total_cmp(&me.poses[b].y));
             let on_icon = |(bx, by): (f32, f32)| items.iter().any(|i| bx >= i.l && bx <= i.r && by >= i.t && by <= i.b);
-            if let (true, Some(c), Some(b)) = (pressed || tapped, cur, cursor) {
+            if let (true, Some(c), Some(b)) = ((pressed || tapped) && !toy_took, cur, cursor) {
                 let hit = if on_icon(b) && !v.over { None } else { on_pet(self, b) };
                 let quick = self.last_press.is_some_and(|(t, q)| now.duration_since(t).as_millis() <= unsafe { GetDoubleClickTime() } as u128
                     && (q.x - c.x).abs() <= 8 && (q.y - c.y).abs() <= 8);
@@ -219,7 +234,7 @@ impl Host {
                     None => self.last_press = Some((now, c)),
                 }
             }
-            self.hover = cursor.is_some_and(|b| on_pet(self, b).is_some());
+            self.hover = cursor.is_some_and(|b| on_pet(self, b).is_some() || toybox::hit(&self.tools.toys, b, v.k).is_some()) || toy_took || self.toys_hand.grab.is_some();
             if let Some(pr) = &self.press {
                 let moved = cur.is_some_and(|c| (c.x - pr.at.x).abs() > DRAG_PX || (c.y - pr.at.y).abs() > DRAG_PX);
                 match press_step(down, released, cur.is_some(), self.grab.is_some(), moved, now.duration_since(pr.since)) {
@@ -253,10 +268,11 @@ impl Host {
         // an icon dropped on the nest (or a stored nest over today's icons): the pet that keeps house moves it at its next rest
         if let (Some(h), false) = (home, self.nest_moving) { if tools::clearance(&items, h, v.k) < 0.0 { if let Some(b) = self.brains.first_mut() { b.move_house_soon(); } } }
         let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(v.size.1 as f32);
+        let toys = self.tools.toys.clone();
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,
             scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods,
-            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom };
+            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom, toys: &toys };
         // a dropped fly goes to the nearest pet
         let nearest = dbl.map(|(x, y)| (0..self.brains.len()).min_by(|&a, &b| {
             let d = |i: usize| { let q = self.brains[i].pos(); (q.0 - x).hypot(q.1 - y) };
@@ -282,6 +298,14 @@ impl Host {
         self.ordered = self.poses.clone();
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
         self.take_events(events, v, tools_on);
+        // the toys roll; one that leaves the screen is deleted
+        let before = self.tools.toys.clone();
+        let gone = toybox::step(&mut self.tools.toys, dt.clamp(0.0, 0.1), v.size.0 as f32, v.size.1 as f32);
+        if !gone.is_empty() {
+            dev_log(&format!("toys: {} left the screen and were deleted (last seen {:?}, screen {:?}, dt {dt:.3})", gone.len(),
+                before.iter().filter(|t| gone.contains(&t.id)).map(|t| (t.x as i32, t.y as i32, t.vx as i32, t.vy as i32, t.held)).collect::<Vec<_>>(), v.size));
+            if self.toys_hand.grab.is_some_and(|g| gone.contains(&g)) { self.toys_hand.grab = None; }
+        }
         // the tools follow the icons, and "back to normal" (the tools switched off) clears them at once
         if self.tools_on && !tools_on { self.tools.normal(); }
         if !over { self.tools.normal(); self.tools.wipe = None; }
@@ -327,6 +351,7 @@ impl Host {
                 Ev::NestDropped(p) => { self.home = Some(p); self.nest_moving = false; self.set_home(p, v.size.0 as f32, v.size.1 as f32); }
                 Ev::Stroke(s) => if tools_on { dev_log(&format!("pets: a {:?} stroke", s.kind)); self.tools.add_stroke(s); },
                 Ev::Costume(c) => if tools_on { dev_log(&format!("pets: a {:?} costume on {}", c.kind, c.anchor)); self.tools.add_costume(c); },
+                Ev::Bat { id, vx, vy } => if let Some(t) = self.tools.toys.iter_mut().find(|t| t.id == id && !t.held) { t.vx = vx; t.vy = vy; dev_log("toys: the pet batted one"); },
             }
         }
     }
@@ -356,10 +381,29 @@ impl Host {
         Scene { poses: &self.ordered, nest: self.home.map(|(x, y)| NestDraw { species: self.species, x, y, moving: self.nest_moving }), tools: &self.tools, items: &self.items }
     }
 
+    /// Nader summoned a toy (the tray or the settings page): it drops onto the desktop. False when there is no overlay to show it on or
+    /// there are too many already.
+    pub fn summon(&mut self, kind: super::brain::PropKind) -> bool {
+        let Some((w, h, k)) = self.view else { return false };
+        let seed = self.seed ^ (self.tools.next_toy + 1).wrapping_mul(2654435761);
+        let ok = toybox::summon(&mut self.tools.toys, &mut self.tools.next_toy, kind, w, h, k, seed);
+        dev_log(&format!("toys: summoned {kind:?} ({} on the desktop)", self.tools.toys.len()));
+        ok
+    }
+
+    /// Delete every toy (the tray or the settings page).
+    pub fn clear_toys(&mut self) { dev_log(&format!("toys: {} removed", self.tools.toys.len())); self.tools.toys.clear(); self.toys_hand.grab = None; }
+
+    /// Put down a toy that is in the hand (the pets paused, the mouse switched off): it stays where it is.
+    fn let_go_of_toy(&mut self) {
+        self.toys_hand.let_go(&mut self.tools.toys);
+    }
+
     /// "Back to normal", at once (the tray and the settings button): every stroke and costume goes, and the pets put their tools down.
     pub fn normal(&mut self) {
-        dev_log(&format!("pets: back to normal ({} strokes, {} costumes cleared)", self.tools.strokes.len(), self.tools.costumes.len()));
+        dev_log(&format!("pets: back to normal ({} strokes, {} costumes, {} toys cleared)", self.tools.strokes.len(), self.tools.costumes.len(), self.tools.toys.len()));
         self.tools.normal();
+        self.toys_hand.grab = None;
     }
 
     /// The pets curl up on the overlay (the wallpaper is paused): closed eyes, "z z", no bubble, no tools in hand.

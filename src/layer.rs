@@ -35,13 +35,15 @@ pub struct Layer {
     pub ms_parts: [f32; 3],
 }
 
-/// Fingerprint of what is drawn without moving by itself: the nest when it rests, the strokes and costumes with the icons they hang on.
+/// Fingerprint of what is drawn without moving by itself: the nest when it rests, the strokes and costumes with the icons they hang on, the toys' ids.
 /// A change means the old pixels may be anywhere, so the whole layer is painted again.
 pub fn still_sig(s: &Scene) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     if let Some(n) = s.nest.filter(|n| !n.moving) { (n.x as i32, n.y as i32, n.species as u8).hash(&mut h); }
     let rect = |name: &str| s.items.iter().find(|i| i.name == name).map(|i| (i.l as i32, i.t as i32));
-    for st in &s.tools.strokes { (st.spec.seed, st.spec.anchor.as_deref().and_then(rect)).hash(&mut h); }
+    for st in &s.tools.strokes { (st.spec.seed, st.spec.anchor.as_deref().and_then(rect), &st.spec.text).hash(&mut h); }
+    // which toys there are (a toy added or deleted repaints the layer whole; one that rolls is in the moving boxes, one at rest is still paint)
+    for t in &s.tools.toys { t.id.hash(&mut h); }
     for c in &s.tools.costumes { (c.spec.kind as u8, rect(&c.spec.anchor)).hash(&mut h); }
     s.tools.strokes.len().hash(&mut h);
     s.tools.costumes.len().hash(&mut h);
@@ -231,6 +233,42 @@ mod tests {
         println!("LAYER moving: {dn} updates, {:.2} ms per frame (paint + send), {:.1} % of one core if run at 30 fps", dt * 1000.0 / dn as f64, dc / dn as f64 * 30.0 * 100.0);
         println!("LAYER size {size:?}");
         assert_eq!(idle_sent, 0, "a still scene must send nothing");
+    }
+
+    /// The whole path a scribble takes to the screen, live (`cargo test live_scribble_is_progressive -- --ignored --nocapture`): the host's clock and
+    /// `Layer::render` with its dirty rects, async read-back and the window's own bitmap, paced like the app (one frame per ~16 ms). The pixels the
+    /// window's bitmap holds for a line of words and a doodle must grow over their drawing time, not all be there at the first frame.
+    #[test]
+    #[ignore]
+    fn live_scribble_is_progressive() {
+        use crate::pet::tools::{Ink, StrokeSpec};
+        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
+        let gfx = Gfx::new().expect("device");
+        let painter = Painter::new(&gfx).expect("painter");
+        let mon = crate::monitors::list().into_iter().find(|m| m.primary).expect("primary monitor");
+        let mut layer = Layer::new(&gfx, crate::desktop::icons_owner().expect("icon host"), mon.rect).expect("layer");
+        let mut tools = Tools::default();
+        tools.add_stroke(StrokeSpec { kind: Ink::Words, anchor: None, at: (200.0, 300.0), size: 27.0, color: 0xFF0000, seed: 5, dur: 2.0, text: "Synthetic words for the check".into(), delay: 0.0 });
+        tools.add_stroke(StrokeSpec { kind: Ink::Doodle, anchor: None, at: (600.0, 500.0), size: 80.0, color: 0xFF0000, seed: 7, dur: 2.6, text: String::new(), delay: 0.0 });
+        let mut rows = vec![];
+        let t0 = std::time::Instant::now();
+        let mut last = t0;
+        while t0.elapsed().as_secs_f32() < 3.2 {
+            let now = std::time::Instant::now();
+            tools.tick(now.duration_since(last).as_secs_f32());
+            last = now;
+            let sc = Scene { poses: &[], nest: None, tools: &tools, items: &[] };
+            layer.render(&gfx, &painter, &sc, 1.25, false, tools.animating()).unwrap();
+            let r = |l, t, rr, b| layer.ov.painted(RECT { left: l, top: t, right: rr, bottom: b });
+            rows.push((t0.elapsed().as_millis() / 100, r(190, 280, 900, 380), r(500, 400, 800, 640)));
+            std::thread::sleep(std::time::Duration::from_millis(14));
+        }
+        let mut by_tenth: Vec<(u128, usize, usize)> = vec![];
+        for r in rows { if by_tenth.last().map_or(true, |l| l.0 != r.0) { by_tenth.push(r); } }
+        println!("LIVE (tenth of a second, painted pixels of the words, of the doodle): {by_tenth:?}");
+        let (first, mid, last) = (by_tenth[1], by_tenth[by_tenth.len() / 2], *by_tenth.last().unwrap());
+        assert!(first.1 * 3 < last.1 && first.2 * 3 < last.2, "all there at the first frame: {first:?} then {last:?}");
+        assert!(mid.1 > first.1 && mid.1 < last.1 && mid.2 > first.2 && mid.2 < last.2, "growing in between: {first:?} {mid:?} {last:?}");
     }
 
     /// Where the painting time goes (`cargo test --release live_paint_cost -- --ignored --nocapture`): the old whole-pet draw against the scene draw.
