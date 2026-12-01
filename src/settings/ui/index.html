@@ -266,6 +266,13 @@
           <label class="tog"><input type="checkbox" data-k="pet.sound"><span class="sw"></span><span><b data-i="pet_sound"></b><small data-i="pet_sound_d"></small></span></label>
           <div class="tog col"><span><b data-i="pet_volume"></b> <output data-for="pet.volume" class="ltr mono val"></output><small data-i="pet_volume_d"></small></span><input type="range" data-num="pet.volume" min="0" max="100" step="5" aria-label="Volume"></div>
         </div>
+
+        <!-- Preview gallery: its own container; app.js fills it only while this page is open (pv* in app.js, preview.rs in Rust) -->
+        <div id="pv" class="pv">
+          <h3 class="gh" data-i="pv_title"></h3>
+          <div class="card pad pvhead"><p class="sub" data-i="pv_title_d"></p><div class="seg" id="pvsp" role="group" data-ial="pv_title"></div></div>
+          <div id="pvbody"></div>
+        </div>
       </section>
 
       <!-- ---------- About and updates ---------- -->

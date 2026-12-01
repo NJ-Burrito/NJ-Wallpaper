@@ -329,6 +329,93 @@ function renderPetState() {
   $$("input[type=range]", box).forEach(fillRange);
 }
 setInterval(() => { if (S.sec === "pet" && S.cfg && S.cfg.pet.enabled) send({ cmd: "petstate" }); }, 3000);
+// ---- pet preview gallery (#pv): one animal's sounds and animated tiles, listed and drawn by Rust (settings/preview.rs) from the pet's own tables.
+// Nothing is kept once the pet page closes: the atlas picture, the canvases and the animation loop are dropped (pvFree). ----
+const PV_SPECIES = ["Frog", "Penguin", "Lizard", "Cricket"];
+const PV_SEASON = { 12: "Penguin", 1: "Penguin", 2: "Penguin", 3: "Frog", 4: "Frog", 5: "Frog", 6: "Cricket", 7: "Cricket", 8: "Cricket" };
+const pv = { on: false, sp: null, meta: null, img: null, tiles: [], raf: 0, io: null, ar: null };
+// a label the page has; a new tile or sound that has none yet shows its own name
+const pvLabel = (k, fb) => I18N[k] ? L(k) : fb;
+function pvDefault() { const k = S.cfg.pet.kind; return PV_SPECIES.includes(k) ? k : (PV_SEASON[new Date().getMonth() + 1] || "Lizard"); }
+function pvSeg() {
+  pv.segAr = isAr();
+  $("#pvsp").replaceChildren(...PV_SPECIES.map(v => h("button", { type: "button", "aria-pressed": String(pv.sp === v), onclick: () => { if (pv.sp !== v) { pv.sp = v; pvSeg(); pvLoad(); } } }, L("pet_" + v))));
+  queuePlace();
+}
+function pvFree() {
+  cancelAnimationFrame(pv.raf); pv.raf = 0;
+  if (pv.io) pv.io.disconnect();
+  pv.io = null; pv.tiles = []; pv.meta = null;
+  if (pv.img) { pv.img.onload = null; pv.img.src = ""; }
+  pv.img = null;
+}
+function pvLoad() {
+  pvFree();
+  $("#pvbody").replaceChildren(h("p", { class: "sub pvwait", role: "status" }, L("pv_loading")));
+  send({ cmd: "petview", species: pv.sp, dpr: window.devicePixelRatio || 1 });
+}
+function pvOpen() { pv.on = true; if (!pv.sp) pv.sp = pvDefault(); pvSeg(); pvLoad(); }
+function pvClose() { if (!pv.on) return; pv.on = false; pvFree(); $("#pvbody").replaceChildren(); send({ cmd: "petview_off" }); }
+function pvDraw(t, f) {
+  const c = pv.meta.cell;
+  if (!pv.img || !pv.img.complete || !pv.img.naturalWidth) return;
+  t.ctx.clearRect(0, 0, c, c); t.ctx.drawImage(pv.img, f * c, t.row * c, c, c, 0, 0, c, c); t.last = f;
+}
+// one loop for every tile: a tile steps to the frame its clock says, only while it is on screen (and, with reduced motion, only under the pointer)
+function pvLoop() {
+  if (pv.raf || !pv.tiles.length) return;
+  const tick = now => {
+    pv.raf = 0;
+    if (S.sec !== "pet" || document.hidden || !pv.tiles.length) return;
+    for (const t of pv.tiles) {
+      if (!t.vis || t.frames < 2 || (RMQ.matches && !t.hot)) continue;
+      const f = Math.floor(now / 1000 * t.fps) % t.frames;
+      if (f !== t.last) pvDraw(t, f);
+    }
+    pv.raf = requestAnimationFrame(tick);
+  };
+  pv.raf = requestAnimationFrame(tick);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pvLoop(); });
+function pvBuild(m) {
+  pv.meta = m; pv.ar = isAr(); pv.tiles = [];
+  if (pv.io) pv.io.disconnect();
+  pv.io = new IntersectionObserver(es => es.forEach(e => { e.target._t.vis = e.isIntersecting; }), { root: $("#main") });
+  const snd = h("div", { class: "pvg" }, h("h3", { class: "gh" }, L("pv_group_sounds")),
+    h("div", { class: "card pad pvs" }, h("p", { class: "sub" }, L("pv_sound_note")),
+      h("div", { class: "pvsnd" }, ...m.sounds.map(s => {
+        const name = pvLabel("pv_snd_" + s.clip, s.clip.replace(/_/g, " "));
+        return h("button", { type: "button", "aria-label": L("pv_play", { name }), onclick: () => send({ cmd: "petsound", species: pv.sp, clip: s.clip }) },
+          h("span", { class: "play" }, ic("play-fill", "sm")), h("span", {}, h("b", {}, name), h("small", {}, s.uses.map(u => pvLabel("pv_use_" + u, u)).join(" · "))));
+      }))));
+  const groups = m.groups.map(g => h("div", { class: "pvg" }, h("h3", { class: "gh" }, pvLabel("pv_group_" + g.id, g.id)),
+    h("div", { class: "card pad" }, h("div", { class: "pvgrid" }, ...g.items.map(it => {
+      const name = pvLabel("pv_" + g.id + "_" + it.id, it.id.replace(/_/g, " "));
+      const cv = h("canvas", { width: m.cell, height: m.cell, role: "img", "aria-label": name, style: `width:${m.css}px;height:${m.css}px` });
+      const fig = h("figure", { class: "pvt" }, cv, h("figcaption", {}, name));
+      const t = { cv, ctx: cv.getContext("2d"), row: it.row, frames: it.frames, fps: it.fps, last: -1, vis: true, hot: false };
+      fig._t = t; pv.tiles.push(t); pv.io.observe(fig);
+      fig.addEventListener("pointerenter", () => { t.hot = true; });
+      fig.addEventListener("pointerleave", () => { t.hot = false; if (RMQ.matches && t.last > 0) pvDraw(t, 0); });
+      return fig;
+    })))));
+  $("#pvbody").replaceChildren(snd, ...groups);
+  if (pv.img) { pv.tiles.forEach(t => pvDraw(t, 0)); pvLoop(); }
+}
+function pvOnMeta(m) { if (pv.on && m.species === pv.sp) { pvBuild(m); $("#pvbody").prepend(h("p", { class: "sub pvwait", role: "status" }, L("pv_loading"))); } }
+function pvOnAtlas(m) {
+  if (!pv.on || !pv.meta || m.species !== pv.sp) return;
+  if (m.error) { const w = $("#pvbody .pvwait"); if (w) w.textContent = L("pv_err"); return; }
+  const img = new Image(); pv.img = img;
+  img.onload = () => { if (pv.img !== img) return; const w = $("#pvbody .pvwait"); if (w) w.remove(); pv.tiles.forEach(t => pvDraw(t, 0)); pvLoop(); };
+  img.src = m.url;
+}
+// a language change relabels the gallery (the pictures are kept)
+function pvRelang() {
+  if (!pv.on) return;
+  if (pv.segAr !== isAr()) pvSeg();
+  if (pv.meta && pv.ar !== isAr()) { const w = $("#pvbody .pvwait"); pvBuild(pv.meta); if (w && !pv.img) $("#pvbody").prepend(w); }
+}
 // the "now on screen" hero: picture, name, state, size, pause
 function renderHero() {
   const s = screen(), cfg = S.cfg, f = currentFile(), file = f && S.files.find(x => same(x.path, f));
@@ -446,7 +533,7 @@ function renderLinks() {
 function render() {
   if (!S.cfg) return;
   if (!S.screens.some(s => s.id === S.sel)) S.sel = (S.screens[0] || {}).id;
-  applyStatic(); renderSections(); renderScreens(); renderLibBar(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks(); queuePlace();
+  applyStatic(); renderSections(); renderScreens(); renderLibBar(); renderGrid(); renderControls(); renderOnline(); renderWe(); renderLinks(); pvRelang(); queuePlace();
 }
 
 // ---- messages from Rust ----
@@ -462,6 +549,8 @@ window.njw = {
       }
       case "thumb": if (m.url) { S.thumbs[m.path] = m.url; $$(".item[data-path]").filter(x => x.dataset.path === m.path).forEach(c => { const t = c.querySelector(".th"); t.querySelectorAll("svg.i:not(.sm)").forEach(x => { if (x.parentNode === t) x.remove(); }); t.prepend(thumbImg(m.url)); }); renderHero(); } break;
       case "petstate": S.petst = m.state; renderPetState(); break;
+      case "petview": pvOnMeta(m); break;
+      case "petatlas": pvOnAtlas(m); break;
       case "update": S.upd = { code: m.code, text: m.text }; renderUpdate(); break;
       case "wh": if (m.ok) { Object.assign(S.wh, { items: m.data.items, page: m.data.page, last: m.data.last, state: "ok" }); } else Object.assign(S.wh, { state: "err", err: m.error }); renderOnline(); break;
       case "apod": if (m.ok) { S.nasa.items = m.data.items; S.nasa.state = "ok"; } else Object.assign(S.nasa, { state: "err", err: m.error }); renderOnline(); break;
@@ -499,7 +588,7 @@ function openSection(sec) {
     if (tok !== navTok) return;
     navPending = false;
     out.forEach(a => a.cancel());
-    S.sec = sec; render(); if (sec === "pet") send({ cmd: "petstate" }); if (sec === "online") onlineOpened();
+    S.sec = sec; render(); if (sec === "pet") { send({ cmd: "petstate" }); pvOpen(); } else pvClose(); if (sec === "online") onlineOpened();
     $("#main").scrollTo({ top: 0, behavior: "instant" });
     navAnims = [fx($("#s-" + sec), { o: 0, y: 10 * dir }, { o: 1, y: 0 }, 260, EASE), fx(head, { o: 0, y: 6 * dir }, { o: 1, y: 0 }, 260, EASE)];
   }, () => {});
