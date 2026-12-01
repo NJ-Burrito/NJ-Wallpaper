@@ -13,7 +13,19 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
-- **v0.2.7 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.7. Desktop exe and the installed
+- **v0.2.8 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.8. Desktop exe and the installed copy are
+  0.2.8, installed copy running. 286 tests pass, 12 ignored. Anti-sabotage `v0.2.7..HEAD --per-commit`: PASS, 6 accepted (lizard easing constant
+  and hunt-test length; social shared-nest check dropped because each colony pet now has its own home; nest sheet 2->3 rows and wider render spacing).
+  Round 6 brief: `docs/superpowers/specs/2026-12-01-round6-brief.md`. Four Sonnet crews:
+  - homes: homes scaled to their animal (frog 1.55x, lizard 1.5x, cricket 1.3x), one tinted home per colony pet (state key `nests_more`, slot 0 stays `nests`),
+    cricket hut redrawn with a quilt front layer over the sleeper; frog/lizard/cricket lie across their home at night (`Species::home_heading`).
+  - penguin: new tucked sleep row (`penguinAsleep()` in pets.html), visible sleep breathing (repaints ~1-2/s while asleep), stays on the igloo doorstep (`home_dy` 36).
+  - lizard: three-toed feet; new "hold" sprite row (7 rows) with a live-drawn right arm; doodling copied from the penguin; fly on a thread held in the foot, tongue strike.
+  - cricket: leg, pen and net pole keep fixed lengths (`NET_STAND`); the body walks to reach.
+  Live dev run with 3 pets: no panic, 97 MB WS. Not seen live by anyone yet.
+  Open: lizard holds the thread only while standing still; the night caps on frog/lizard sit oddly at the snout in top-down sleep (pre-existing);
+  the settings nest preview tile was shrunk and not looked at.
+- **v0.2.7 released** 2026-12-01: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.7. Desktop exe and the installed
   copy (`%LOCALAPPDATA%\NJ-Wallpaper`) are 0.2.7; the installed copy was started after the update. 276 tests pass, 12 ignored.
   Anti-sabotage `v0.2.6..HEAD --per-commit`: PASS, 5 accepted (penguin sheet 8->10 rows; old-placement ink check 0.4->0.2 because the
   penguin left that sum; frog pen test tightened 14->12; CLIPS 13->17 for four CC0 hop clips). Round 5 brief:
@@ -117,7 +129,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
-0. **Nader tries v0.2.7 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
+0. **Nader tries v0.2.8 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 
 1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
    eye and ear: each pet walking, eating, picked up and dropped, its sounds; a video wallpaper's sound and
