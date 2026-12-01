@@ -528,6 +528,8 @@ pub struct Pet {
     pub hunger: f32,
     bubble: Option<(String, f32)>,
     eat_target: Option<(f32, f32)>,
+    /// How the meal in `eat_target` is eaten (the lizard bites its food but catches the hunt's fly with its tongue).
+    eat_as: EatKind,
     fly: Option<(f32, f32)>,
     hunt_cool: f32,
     blink: f32,
@@ -568,7 +570,7 @@ impl Pet {
     pub fn new(seed: u32, w: f32, h: f32) -> Pet {
         Pet { species: Species::Frog, slot: 0, soc: social::Social::new(), x: w * 0.5, y: h * 0.6, heading: 0.6, lift: 0.0, squash: 0.0, cycle: 0.0, breath: 0.0,
             hop: Hop::Crouch, ht: 0.0, act: Act::Rest(2.0), t: 0.0, hunger: 0.0,
-            bubble: None, eat_target: None, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
+            bubble: None, eat_target: None, eat_as: EatKind::Swallow, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
             moving: false, frozen: false, slide: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
             sfx: Vec::new(), cur: Anim::Idle,
             v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
@@ -982,9 +984,10 @@ impl Pet {
 
     /// Start (or continue) the species' own way of eating at `target`.
     fn eating(&mut self, target: (f32, f32)) {
-        let kind = self.species.eat_kind();
+        let kind = self.eat_kind_now();
+        self.eat_as = kind;
         self.eat_target = (self.t < eat_len(kind)).then_some(target);
-        if !self.did_sfx { self.did_sfx = true; self.sfx.push(Sfx::Eat(kind)); }
+        if !self.did_sfx { self.did_sfx = true; self.sfx.push(Sfx::Eat(self.species.eat_kind())); }
     }
 
     fn act_do(&mut self, g: Goal, w: &World) {
@@ -1037,8 +1040,13 @@ impl Pet {
         }
     }
 
+    /// How it eats now: the lizard bites its food, but catches the fly of the hunt (on its thread) with its tongue.
+    fn eat_kind_now(&self) -> EatKind {
+        if self.species == Species::Lizard && self.lure_at.is_some() { EatKind::Tongue } else { self.species.eat_kind() }
+    }
+
     fn derive_anim(&self) -> Anim {
-        let kind = self.species.eat_kind();
+        let kind = self.eat_as;
         match &self.act {
             Act::Held => Anim::Held,
             Act::Fall => Anim::Air,
@@ -1084,7 +1092,7 @@ impl Pet {
         let wobble = if self.settle < 0.8 { -0.3 * (-7.0 * self.settle).exp() * (18.0 * self.settle).cos() } else { 0.0 };
         let squash = self.squash + wobble + if resting { (if asleep && self.species == Species::Penguin { 0.07 } else { 0.02 }) * self.breath.sin() } else { 0.0 } + if feel == Feel::Dizzy { 0.06 * (self.clock * 8.0).sin() } else { 0.0 };
         Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
-            eat: self.eat_target.map(|target| Eating { kind: self.species.eat_kind(), t: self.t, target }),
+            eat: self.eat_target.map(|target| Eating { kind: self.eat_as, t: self.t, target }),
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
             dig: self.dig, fly: self.fly, scale: w.scale,
             feel, face, hunger: self.hunger, cheeks: [self.jig[0].0, self.jig[1].0], fx: self.clock,

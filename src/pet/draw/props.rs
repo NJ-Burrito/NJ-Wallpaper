@@ -186,7 +186,8 @@ impl Painter {
                 if touches(disc_bbox(t.x, t.y - 10.0 * k, 34.0 * k, size)) { self.toy(&PropPose { kind: t.kind, x: t.x, y: t.y - if t.held { 8.0 * k } else { 0.0 }, spin: t.spin }, k); }
             }
             for p in s.poses {
-                if let Some(l) = p.lure { if p.species == Species::Frog { self.frog_lure(&l, p, k) } else { self.lure(&l, k, p.fx) } }
+                if let Some(l) = p.lure { match p.species { Species::Frog => self.frog_lure(&l, p, k), Species::Lizard => self.lizard_lure(&l, p, k), _ => self.lure(&l, k, p.fx) } }
+                if p.species == Species::Lizard { self.lizard_arm_under(p, k); } // its right arm, under the body like the painted limbs
                 if let Some(t) = p.prop { self.toy(&t, k); }
             }
             for p in s.poses {
@@ -196,6 +197,7 @@ impl Painter {
             for p in s.poses {
                 if let Some(g) = p.gear { self.gear(&g, p, k); }
                 else if let (Species::Frog, Some(l)) = (p.species, p.lure) { self.frog_hold_hand(&l, p, k); }
+                else if p.species == Species::Lizard && p.lure.is_some() { self.lizard_marker(0, p, k); } // the foot on the thread
             }
             if let Some(w) = s.tools.wipe { self.wipe(w, size, k); }
             self.dc.SetTransform(&Matrix3x2::identity());
@@ -317,7 +319,7 @@ impl Painter {
             Gear::Net { at, swing } if p.species == Species::Cricket => self.cricket_net(p, at, swing, k), // held in its own front leg too
             Gear::Marker { tip, color } => {
                 if p.species == Species::Frog { self.frog_marker(tip, color, p, k); return; }
-                if p.species == Species::Lizard { self.lizard_marker(tip, color, p, k); return; } // its own front foot holds it
+                if p.species == Species::Lizard { let _ = tip; self.lizard_marker(color, p, k); return; } // its own front foot holds it
                 // the marker sits in the animal's front limb (a paw, or the flipper): the limb comes from its shoulder, bends at an elbow and
                 // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
                 let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);
