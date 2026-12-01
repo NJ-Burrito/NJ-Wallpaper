@@ -13,6 +13,13 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **v0.2.6 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.6, Desktop exe = 0.2.6.
+  Scribble tool names fixed to the real public ones (QA-Wrap, Business-Wrap; "NJ-QA-Wrap" was wrong). The dice-based test
+  `every_animal_does_every_job_and_never_gets_stuck` now unions three seeded afternoons (one afternoon missed Home/Play for ~half of seeds
+  once scribbles wrote whole words); the play crew had earlier moved its seed 0xBEEF->0xBEF0 to pass, now reverted.
+  Live dev run of the merged release build (copy of Nader's config, sound off): no panic, ball + leaf summoned and kept, settings window up,
+  173 MB WS / 128 MB private. Nader's installed copy was not running at 2026-12-01 ~13:00 (previews crew saw PID 13124 earlier; it stopped, cause unknown).
+  Open from Nader's asks: the focus tongue reads as a small dot at real size; the art crew says frog forearms could use another pass.
 - **v0.2.5 released** 2026-12-01: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.5, same exe at
   `Desktop\NJ-Wallpaper.exe`. 235 tests pass, 12 ignored. Anti-sabotage `v0.2.4..HEAD --per-commit`: PASS, 5 accepted
   (new ignored live layer test; CLIPS 12->13 for marker_scribble.wav; MAX_STROKES 24->60; preview FACES 9->10 for Face::Focus).
@@ -97,7 +104,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
-0. **Nader tries v0.2.5 live:** run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
+0. **Nader tries v0.2.6 live:** run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 
 1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
    eye and ear: each pet walking, eating, picked up and dropped, its sounds; a video wallpaper's sound and
