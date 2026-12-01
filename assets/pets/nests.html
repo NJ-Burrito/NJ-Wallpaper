@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NJ-Wallpaper · homes</title>
+<!-- The one source of the four homes (nests) the pets sleep in. Open it to preview; tools/make-nests.ps1 opens it with #sheet=nests
+     and renders assets/pets/nests.png, which the app embeds (src/pet/draw/props.rs, `NEST_PNG`).
+     LAYOUT (the contract with props.rs): one transparent sheet, 2 columns x 2 rows of 280 x 224 px cells: frog (lily pad),
+     cricket (leaf hut), lizard (warm rock), penguin (igloo), in that order. A cell is 140 x 112 logical units (2 px per unit);
+     the spot the animal rests on is the cell point (140, 136) (the nest's position is (140, 124)). The ground shadow is NOT painted here:
+     the app draws it live so it can stay on the ground while a carried home lifts. Same hand as pets.html: dark ink line, light
+     from the top left, a soft rim of shade on the lower right, a little hand-drawn wobble. -->
+<style>
+  :root { --bg:#0b0f1c; --card:#141a2e; --line:#2b3558; --ink:#f3f5fb; --soft:#c9d0e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Thmanyah Sans", sans-serif; }
+  body.sheet { background:transparent; }
+  body.sheet main { display:none; }
+  #sheet { display:grid; grid-template-columns:repeat(2, 280px); line-height:0; }
+  #sheet svg { display:block; }
+  main { max-width:1260px; margin:0 auto; padding:24px 20px 50px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  p.lead { margin:0 0 18px; color:var(--soft); }
+  .row { display:flex; flex-wrap:wrap; gap:14px; margin-bottom:16px; }
+  .bg { padding:14px; border-radius:16px; border:1px solid var(--line); display:flex; flex-wrap:wrap; gap:6px; }
+  .bg.dark { background:#2c3446; } .bg.light { background:#d8e0e8; } .bg.sand { background:#867660; }
+  .bg figure { margin:0; text-align:center; font-size:13px; color:#fff8; }
+  .bg.light figure { color:#0008; }
+  .z2 svg { width:560px; height:448px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs id="defs">
+  <filter id="wob" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.028" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3.4"/></filter>
+  <!-- the pets' form filter, for a 280 px cell: a dark rim low right, a light rim high left (light from the top left) -->
+  <filter id="form" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+    <feOffset in="SourceAlpha" dx="-6" dy="-7" result="o1"/><feComposite in="SourceAlpha" in2="o1" operator="out" result="eD"/>
+    <feGaussianBlur in="eD" stdDeviation="4.2" result="bD"/><feFlood flood-color="#1c1a30" flood-opacity=".42"/><feComposite in2="bD" operator="in" result="dark"/>
+    <feOffset in="SourceAlpha" dx="4" dy="5" result="o2"/><feComposite in="SourceAlpha" in2="o2" operator="out" result="eL"/>
+    <feGaussianBlur in="eL" stdDeviation="2.2" result="bL"/><feFlood flood-color="#fffbe6" flood-opacity=".5"/><feComposite in2="bL" operator="in" result="light"/>
+    <feMerge result="m"><feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="light"/></feMerge>
+    <feComposite in="m" in2="SourceAlpha" operator="in"/></filter>
+  <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
+</defs></svg>
+<div id="sheet"></div>
+<main>
+  <h1>NJ-Wallpaper · homes</h1>
+  <p class="lead">Frog lily pad, cricket leaf hut, lizard warm rock, penguin igloo. Each is one 280 x 224 cell of nests.png; the ground shadow is drawn live by the app.</p>
+  <div id="prev"></div>
+</main>
+<script>
+"use strict";
+let uid = 0;
+const n1 = v => +v.toFixed(1);
+const P = (x, y) => `${n1(x)} ${n1(y)}`;
+const ln = (d, col, w = 3, op = 1, extra = "") => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" ${extra}/>`;
+// an ink line: the line, and a thin pale echo beside it (the pets' hand)
+const ink = (d, col, w = 4) => ln(d, col, w) + `<g transform="translate(1.6 1.3)">${ln(d, col, 1.1, 0.28)}</g>`;
+const poly = pts => "M" + pts.map(p => P(p[0], p[1])).join(" L") + " Z";
+const open = pts => "M" + pts.map(p => P(p[0], p[1])).join(" L");
+const lerp = (a, b, t) => a + (b - a) * t;
+const sr = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+const nz = (t, s) => Math.sin(t * 3 + s) * 0.04 + Math.sin(t * 5 + s * 2.3) * 0.028 + Math.sin(t * 9 + s * 1.7) * 0.014;
+const shape = (d, fill, col, w = 4, f = true) => `<path d="${d}" fill="${fill}"${f ? ' filter="url(#form)"' : ""}/>` + ink(d, col, w);
+const lin = (id, x1, y1, x2, y2, stops, user = true) => `<linearGradient id="${id}" gradientUnits="${user ? "userSpaceOnUse" : "objectBoundingBox"}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}" ${s[2] !== undefined ? `stop-opacity="${s[2]}"` : ""}/>`).join("")}</linearGradient>`;
+const rad = (id, cx, cy, r, stops, fx, fy) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${r}" ${fx !== undefined ? `fx="${fx}" fy="${fy}"` : ""}>${stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}" ${s[2] !== undefined ? `stop-opacity="${s[2]}"` : ""}/>`).join("")}</radialGradient>`;
+// a radial gradient that fades to its last stop exactly at the edge of the ellipse it fills (no hard rim)
+const radb = (id, stops) => `<radialGradient id="${id}" cx=".5" cy=".5" r=".5">${stops.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}" stop-opacity="${s[2] ?? 1}"/>`).join("")}</radialGradient>`;
+const ell = (cx, cy, rx, ry, fill, extra = "") => `<ellipse cx="${n1(cx)}" cy="${n1(cy)}" rx="${n1(rx)}" ry="${n1(ry)}" fill="${fill}" ${extra}/>`;
+// a little four-point sparkle
+const spark = (x, y, r, col = "#fff", op = 1, ring = "#7fa6cc") => `<path d="M${x} ${y - r} Q${x + r * 0.16} ${y - r * 0.16} ${x + r} ${y} Q${x + r * 0.16} ${y + r * 0.16} ${x} ${y + r} Q${x - r * 0.16} ${y + r * 0.16} ${x - r} ${y} Q${x - r * 0.16} ${y - r * 0.16} ${x} ${y - r}Z" fill="${col}" stroke="${ring}" stroke-width="0.9" opacity="${op}"/>`;
+// the dome shape: an organic closed curve round an ellipse
+function wavy(cx, cy, rx, ry, seed, from = 0, to = Math.PI * 2, steps = 120) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) { const t = lerp(from, to, i / steps), m = 1 + nz(t, seed); pts.push([cx + rx * m * Math.cos(t), cy + ry * m * Math.sin(t)]); }
+  return pts;
+}
+// a blade of grass: a tapered curve from (x, y), height h, leaning by `lean`
+const blade = (x, y, h, lean, w, fill, col) => `<path d="M${P(x - w, y)} Q${P(x - w * 0.3 + lean * 0.35, y - h * 0.55)} ${P(x + lean, y - h)} Q${P(x + w * 0.5 + lean * 0.5, y - h * 0.5)} ${P(x + w, y)} Z" fill="${fill}" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/>`;
+
+// ---------------------------------------------------------------- FROG: a lily-pad bed on the water, with a lotus, dew and ripples
+function frogHome() {
+  const id = "f" + uid++, cx = 140, cy = 140, rx = 116, ry = 52, notch = -0.42, half = 0.17;
+  const pad = (dy, k = 1) => { const pts = wavy(cx, cy + dy, rx * k, ry * k, 2.1, notch + half, notch + Math.PI * 2 - half, 150); pts.push([cx + Math.cos(notch) * rx * k * 0.2, cy + dy + Math.sin(notch) * ry * k * 0.2]); return poly(pts); };
+  const line = "#15472a";
+  // veins fan out from the notch's tip
+  let veins = "";
+  const n = 14;
+  for (let i = 0; i < n; i++) {
+    const t = notch + half + 0.24 + (Math.PI * 2 - 2 * half - 0.48) * i / (n - 1), m = 1 + nz(t, 2.1);
+    const a = [cx + Math.cos(notch) * 10, cy + Math.sin(notch) * 4], b = [cx + rx * 0.93 * m * Math.cos(t), cy + ry * 0.93 * m * Math.sin(t)];
+    const c = [lerp(a[0], b[0], 0.55) - Math.sin(t) * 7, lerp(a[1], b[1], 0.55) + Math.cos(t) * 3];
+    const d = `M${P(a[0], a[1])} Q${P(c[0], c[1])} ${P(b[0], b[1])}`;
+    veins += ln(d, "#1c6a3b", 2.4, 0.42) + `<g transform="translate(1.4 1.6)">${ln(d, "#b9f0b2", 1.2, 0.42)}</g>`;
+  }
+  const lotus = (x, y, s) => {
+    const petal = (a, len, w, fill, st) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${s})"><path d="M0 0 C${-w} ${-len * 0.25} ${-w * 0.9} ${-len * 0.75} 0 ${-len} C${w * 0.9} ${-len * 0.75} ${w} ${-len * 0.25} 0 0Z" fill="${fill}" stroke="${st}" stroke-width="${2.6 / s}" stroke-linejoin="round"/><path d="M0 ${-len * 0.1} Q${-w * 0.1} ${-len * 0.55} 0 ${-len * 0.88}" stroke="#fff" stroke-opacity=".55" stroke-width="${1.6 / s}" fill="none" stroke-linecap="round"/></g>`;
+    return `<g>` + ell(x + 2, y + 5, 22 * s, 6 * s, "#0d3a22", 'opacity=".35"') +
+      [[-62, 40, 12, "url(#" + id + "pk2)"], [62, 40, 12, "url(#" + id + "pk2)"], [-34, 48, 14, "url(#" + id + "pk1)"], [34, 48, 14, "url(#" + id + "pk1)"], [0, 52, 15, "url(#" + id + "pk1)"]].map(p => petal(p[0], p[1], p[2], p[3], "#8a2d52")).join("") +
+      petal(-14, 38, 10, "url(#" + id + "pk3)", "#a03a60") + petal(14, 38, 10, "url(#" + id + "pk3)", "#a03a60") +
+      `<ellipse cx="${x}" cy="${y - 5 * s}" rx="${6 * s}" ry="${4 * s}" fill="#ffd25a" stroke="#a8741a" stroke-width="1.6"/>` + ell(x - 2 * s, y - 6.5 * s, 2.2 * s, 1.4 * s, "#fff6c4") + `</g>`;
+  };
+  const drop = (x, y, r) => ell(x + 1.6, y + r * 0.8, r * 0.95, r * 0.45, "#0c3a26", 'opacity=".4"') + ell(x, y, r, r * 0.86, `url(#${id}dw)`, 'stroke="#2b7a72" stroke-width="1.5" stroke-opacity=".85"') + ell(x - r * 0.38, y - r * 0.36, r * 0.34, r * 0.22, "#fff", 'opacity=".95"') + ell(x + r * 0.35, y + r * 0.35, r * 0.2, r * 0.12, "#e8fffb", 'opacity=".6"');
+  const smallPad = (x, y, r, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})">` + ell(0, 5, r, r * 0.46, "#1a5b34", `stroke="${line}" stroke-width="3"`) + `<path d="${(() => { const pts = wavy(0, 0, r, r * 0.46, 5, 0.3 + 0.2, Math.PI * 2 - 0.2 + 0.3, 70); pts.push([r * 0.1, 0]); return poly(pts); })()}" fill="url(#${id}pg2)" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>${ln(`M${-r * 0.6} ${-r * 0.06} Q0 ${r * 0.1} ${r * 0.6} ${-r * 0.06}`, "#b9f0b2", 1.3, 0.5)}</g>`;
+  const ripple = (x, y, rx2, ry2, op, dash) => `<ellipse cx="${x}" cy="${y}" rx="${rx2}" ry="${ry2}" fill="none" stroke="#e9fffb" stroke-width="2.2" stroke-opacity="${op}" stroke-dasharray="${dash}" stroke-linecap="round"/>`;
+  return `<defs>${radb(id + "w", [[0, "#6fcfc2", 0.55], [0.7, "#4fb2a6", 0.4], [1, "#3f9a92", 0]])}
+    ${rad(id + "pg", 104, 118, 170, [[0, "#a8e69a"], [0.4, "#5cb86d"], [0.85, "#32905a"], [1, "#277a4a"]])}
+    ${rad(id + "pg2", -6, -4, 40, [[0, "#8fdc88"], [1, "#2f8a52"]])}
+    ${rad(id + "pl", 128, 130, 58, [[0, "#fffaf0"], [0.55, "#fbe6d2"], [1, "#eec3a8"]])}
+    ${rad(id + "dw", 0, 0, 1, [[0, "#ffffff", 0.9], [1, "#7fd6cf", 0.62]]).replace('gradientUnits="userSpaceOnUse"', 'gradientUnits="objectBoundingBox"').replace('cx="0" cy="0" r="1"', 'cx=".4" cy=".35" r=".7"')}
+    ${lin(id + "pk1", 0, -50, 0, 0, [[0, "#fbd6e2"], [0.6, "#f59ab5"], [1, "#e0638d"]])}
+    ${lin(id + "pk2", 0, -50, 0, 0, [[0, "#f6b6cb"], [1, "#d6527e"]])}
+    ${lin(id + "pk3", 0, -50, 0, 0, [[0, "#fff1f5"], [0.7, "#fbc7d7"], [1, "#ef86a9"]])}</defs>
+  <g filter="url(#wob)">
+    ${ell(cx, cy + 12, 132, 66, `url(#${id}w)`)}
+    ${ripple(cx, cy + 14, 126, 59, 0.55, "34 22 80 30")}${ripple(cx, cy + 16, 130, 62, 0.32, "20 40 56 60")}
+    ${smallPad(238, 188, 26, -6)}${smallPad(34, 186, 18, 8)}
+    ${ripple(238, 190, 34, 14, 0.5, "26 18 40 20")}
+    <path d="${pad(10)}" fill="#14502e" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
+    <path d="${pad(0)}" fill="url(#${id}pg)" filter="url(#form)"/>${ink(pad(0), line, 4.2)}
+    ${veins}
+    ${ln(`M${P(cx - rx * 0.78, cy - 6)} Q${P(cx - rx * 0.4, cy - ry * 0.92)} ${P(cx + 4, cy - ry * 0.96)}`, "#effff0", 3, 0.55, 'filter="url(#soft2)"')}
+    ${ell(cx - 30, cy - 12, 62, 10, "#fff", 'opacity=".2" transform="rotate(-6 110 128)" filter="url(#soft2)"')}
+    ${ell(cx + 2, cy + 4, 42, 19, "#12482a", 'opacity=".28" filter="url(#soft2)"')}
+    ${ell(cx + 3, cy + 9, 47, 19, "#12482a", 'opacity=".32" filter="url(#soft2)"')}
+    ${ell(cx, cy + 7, 45, 19, "#e6bfa4", `stroke="#9a6a50" stroke-width="2.6"`)}
+    ${ell(cx, cy, 45, 19, `url(#${id}pl)`, `stroke="#9a6a50" stroke-width="2.6"`)}
+    ${ell(cx + 6, cy + 5, 30, 9, "#d9a98c", 'opacity=".4" filter="url(#soft2)"')}
+    ${[[-30, -2, -12, 2], [30, -2, 12, 2], [-18, 12, -7, 5], [18, 12, 7, 5], [0, -15, 0, -5]].map(c => ln(`M${P(cx + c[0] * 0.62, cy + c[1] * 0.62)} Q${P(cx + c[2] * 0.9, cy + c[3] * 0.9)} ${P(cx + c[2] * 0.3, cy + c[3] * 0.3)}`, "#b98466", 1.7, 0.55)).join("")}
+    ${ell(cx, cy, 3.4, 2.4, "#e0a07e", 'stroke="#a8704f" stroke-width="1.4"')}${ell(cx - 0.8, cy - 0.8, 1.2, 0.8, "#fff2e6")}
+    ${ell(cx - 18, cy - 9, 14, 3.4, "#fff", 'opacity=".85" transform="rotate(-8 ' + (cx - 18) + ' ' + (cy - 9) + ')"')}
+    ${drop(100, 118, 6.5)}${drop(196, 124, 5.5)}${drop(176, 166, 7)}${drop(76, 150, 5)}${drop(214, 150, 4.5)}${drop(124, 172, 4)}
+    ${lotus(52, 118, 0.95)}
+    ${lotus(86, 100, 0.55)}
+    ${spark(36, 82, 7, "#fff", 0.95, "#79b8ba")}${spark(244, 112, 5.5, "#fff", 0.9, "#79b8ba")}${spark(150, 58, 4.5, "#fff", 0.8, "#79b8ba")}
+  </g>`;
+}
+
+// ---------------------------------------------------------------- LIZARD: a sun-warmed rock with a basking hollow, moss, cracks and a glow
+function lizardHome() {
+  const id = "l" + uid++, line = "#3a2c22";
+  const rock = (cx, cy, rxT, ryT, rxB, ryB, h, seed, key) => {
+    const T = a => wavy(cx, cy, rxT, ryT, seed, a[0], a[1], 70), B = a => wavy(cx, cy + h, rxB, ryB, seed + 1.7, a[0], a[1], 70);
+    const wall = poly([...B([0, Math.PI]), ...T([Math.PI, 0])]);
+    const top = poly(T([0, Math.PI * 2]));
+    const strata = f => { const a = B([0.1 * Math.PI, 0.9 * Math.PI]), b = T([0.1 * Math.PI, 0.9 * Math.PI]); return open(a.map((p, i) => [lerp(b[i][0], p[0], f), lerp(b[i][1], p[1], f)])); };
+    return `<path d="${wall}" fill="url(#${id}wl${key})" filter="url(#form)"/>${ink(wall, line, 4.2)}
+      ${ln(strata(0.34), "#3a2c22", 2.4, 0.3)}${ln(strata(0.36), "#fff0d0", 1.4, 0.3)}${ln(strata(0.68), "#3a2c22", 2.4, 0.3)}${ln(strata(0.7), "#fff0d0", 1.4, 0.26)}
+      <path d="${top}" fill="url(#${id}tp${key})" filter="url(#form)"/>${ink(top, line, 4.2)}
+      ${ln(open(T([0.12 * Math.PI, 0.88 * Math.PI]).map(p => [p[0], p[1] - 2.5])), "#fff3d4", 2.4, 0.6)}`;
+  };
+  const crack = (pts, w = 2.2, op = 0.7) => ln(open(pts), "#2c2018", w, op) + `<g transform="translate(1.4 1.4)">${ln(open(pts), "#fff0d0", 1, 0.3)}</g>`;
+  const moss = (x, y, s) => {
+    const dots = [[0, 0, 11], [-12, 3, 8], [11, 2, 9], [-5, -7, 8], [6, -8, 7], [-19, 7, 6], [19, 6, 6], [2, 5, 9]];
+    return `<g transform="translate(${x} ${y}) scale(${s})">` + dots.map(d => ell(d[0], d[1], d[2], d[2] * 0.82, "#2f4d18", 'stroke="#2f4d18" stroke-width="5"')).join("") +
+      dots.map(d => ell(d[0], d[1], d[2], d[2] * 0.82, "#6f9f38")).join("") + dots.map(d => ell(d[0] - 2, d[1] - 3, d[2] * 0.55, d[2] * 0.4, "#9ccb52", 'opacity=".9"')).join("") +
+      [[-8, -8, 2.2], [4, -10, 1.8], [10, -2, 2], [-14, 1, 1.8], [0, -3, 2]].map(d => ell(d[0], d[1], d[2], d[2], "#d6ee8c")).join("") + `</g>`;
+  };
+  const pebble = (x, y, rx, ry, rot) => `<g transform="translate(${x} ${y}) rotate(${rot})">` + ell(2, ry * 0.7, rx, ry * 0.5, "#2b2018", 'opacity=".35"') + ell(0, 0, rx, ry, `url(#${id}pb)`, `stroke="${line}" stroke-width="3"`) + ell(-rx * 0.3, -ry * 0.35, rx * 0.4, ry * 0.25, "#fff0d0", 'opacity=".6"') + `</g>`;
+  const tuft = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">` + [[-10, 34, -8], [-4, 44, -3], [2, 40, 5], [8, 32, 11], [-15, 26, -13]].map(b => blade(b[0], 0, b[1], b[2], 3.2, "#cdb36a", "#6a5524")).join("") + `</g>`;
+  return `<defs>${radb(id + "g", [[0, "#ffd37a", 0.6], [0.55, "#ffb347", 0.28], [1, "#ff9a3c", 0]])}
+    ${lin(id + "wl0", 40, 130, 250, 200, [[0, "#a28d75"], [0.55, "#83705b"], [1, "#574638"]])}
+    ${rad(id + "tp0", 104, 104, 130, [[0, "#f6dfb0"], [0.5, "#d9bd8c"], [1, "#a98f6c"]])}
+    ${lin(id + "wl1", 20, 150, 90, 190, [[0, "#a89279"], [1, "#5e4d3d"]])}
+    ${rad(id + "tp1", 50, 156, 40, [[0, "#ecd2a2"], [1, "#a98f6c"]])}
+    ${rad(id + "hl", 134, 120, 62, [[0, "#fff1b8"], [0.45, "#f6c978"], [1, "#d49a58"]])}
+    ${radb(id + "ho", [[0, "#ffd88a", 0.8], [0.6, "#ffc063", 0.3], [1, "#ffb347", 0]])}
+    ${rad(id + "pb", -3, -3, 12, [[0, "#d8c4a4"], [1, "#8a7662"]])}</defs>
+  <g filter="url(#wob)">
+    ${ell(140, 118, 128, 94, `url(#${id}g)`)}
+    ${[[88, 82], [140, 78], [192, 84]].map((w, i) => ln(`M${w[0]} ${w[1]} q-7 -10 0 -18 t0 -18 t0 -18`, "#fff3c8", 3, 0.22 - i * 0.02, 'filter="url(#soft2)"')).join("")}
+    ${tuft(32, 118, 0.9)}${tuft(246, 126, 0.75)}
+    ${rock(140, 124, 100, 40, 112, 46, 36, 1.3, 0)}
+    ${(() => { let g = ""; for (let i = 0; i < 90; i++) { const a = sr(i, 3) * 6.283, r = Math.sqrt(sr(i, 7)) * 0.93, x = 140 + Math.cos(a) * 92 * r, y = 124 + Math.sin(a) * 35 * r; if (((x - 138) / 66) ** 2 + ((y - 128) / 26) ** 2 < 1) continue; g += ell(x, y, 0.8 + sr(i, 11) * 1.5, 0.6 + sr(i, 13) * 1.0, sr(i, 5) < 0.55 ? "#6a5238" : "#fff4d6", `opacity="${(0.22 + sr(i, 9) * 0.3).toFixed(2)}"`); } for (const l of [[72, 124, 11, 4], [196, 112, 9, 3.4], [108, 96, 8, 3], [168, 150, 10, 3.6]]) g += ell(l[0], l[1], l[2], l[3], "#b7c29a", 'opacity=".5"') + ell(l[0] - 2, l[1] - 1, l[2] * 0.5, l[3] * 0.5, "#dfe6c2", 'opacity=".6"'); return g; })()}
+    ${(() => { const h = wavy(138, 128, 60, 21, 4.4, 0, Math.PI * 2, 80), hp = poly(h); return `<clipPath id="${id}hc"><path d="${hp}"/></clipPath>
+      <path d="${hp}" fill="url(#${id}hl)"/>
+      <g clip-path="url(#${id}hc)">${ell(128, 116, 62, 18, "#6b4a28", 'opacity=".5" filter="url(#soft2)"')}${ell(146, 142, 52, 12, "#fff6d0", 'opacity=".5" filter="url(#soft2)"')}</g>
+      ${ink(hp, "#7a5530", 3)}${ln(open(wavy(138, 128 + 1.8, 60, 21, 4.4, 0.15 * Math.PI, 0.85 * Math.PI, 40)), "#fff7d8", 2.2, 0.7)}
+      ${ell(138, 128, 84, 36, `url(#${id}ho)`)}`; })()}
+    <g transform="translate(0 10)">${crack([[52, 132], [60, 142], [56, 152], [66, 162]])}${crack([[60, 142], [72, 144], [78, 152]], 1.6, 0.55)}
+    ${crack([[196, 134], [204, 144], [200, 154], [210, 164], [208, 172]])}${crack([[200, 154], [190, 158]], 1.6, 0.55)}
+    ${crack([[120, 156], [124, 166], [118, 176], [124, 184]], 2, 0.6)}</g>
+    ${crack([[88, 98], [96, 104], [92, 110]], 1.6, 0.5)}${crack([[176, 96], [184, 100], [182, 108], [190, 112]], 1.6, 0.5)}
+    ${moss(80, 158, 0.9)}${moss(66, 108, 0.55)}${moss(214, 184, 0.62)}${moss(160, 196, 0.5)}
+    ${rock(54, 172, 26, 10, 30, 11, 14, 5.1, 1)}${moss(44, 168, 0.4)}
+    ${pebble(228, 192, 13, 8, -8)}${pebble(246, 178, 7, 5, 12)}${pebble(100, 196, 6, 4, 4)}
+    ${spark(212, 64, 6, "#fff3c0", 0.95, "#d9a14a")}${spark(60, 80, 4.5, "#fff3c0", 0.85, "#d9a14a")}${spark(196, 96, 3.5, "#fff3c0", 0.8, "#d9a14a")}
+  </g>`;
+}
+
+// ---------------------------------------------------------------- CRICKET: a leaf hut with veins, a little door, grass, a daisy and a mushroom
+function cricketHome() {
+  const id = "c" + uid++, line = "#1f3a14";
+  const outer = "M22 184 C2 120 58 56 144 28 C118 76 100 132 100 186 C76 200 38 196 22 184 Z";
+  const bez = (t, p0, p1, p2, p3) => { const u = 1 - t; return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]; };
+  const rib = [[60, 188], [48, 122], [92, 68], [140, 34]];
+  let veins = "";
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 9, p = bez(t, ...rib), q = bez(Math.min(1, t + 0.02), ...rib), tx = q[0] - p[0], ty = q[1] - p[1], l = Math.hypot(tx, ty) || 1, ux = tx / l, uy = ty / l;
+    for (const side of [-1, 1]) {
+      const len = (side < 0 ? 46 : 36) * (1 - t * 0.55), ang = side * 0.95, ca = Math.cos(ang), sa = Math.sin(ang);
+      const dx = ux * ca - uy * sa, dy = ux * sa + uy * ca, e = [p[0] + dx * len, p[1] + dy * len], c = [p[0] + dx * len * 0.5 + ux * 6, p[1] + dy * len * 0.5 + uy * 6];
+      const d = `M${P(p[0], p[1])} Q${P(c[0], c[1])} ${P(e[0], e[1])}`;
+      veins += ln(d, "#2b6e22", 2.2, 0.5) + `<g transform="translate(1.2 1.4)">${ln(d, "#c7f08c", 1.1, 0.4)}</g>`;
+    }
+  }
+  const ribD = `M${P(...rib[0])} C${P(...rib[1])} ${P(...rib[2])} ${P(...rib[3])}`;
+  const leaf = (g) => `<path d="${outer}" fill="url(#${id}${g})" filter="url(#form)"/>${ink(outer, line, 4.2)}
+    <g clip-path="url(#${id}lc)">${veins}</g>${ln("M144 28 C118 76 100 132 100 186", "#0d2208", 9, 0.35, 'filter="url(#soft2)"')}${ln(ribD, "#2b6e22", 3.6, 0.6)}<g transform="translate(1.5 1.6)">${ln(ribD, "#d6f6a0", 1.7, 0.7)}</g>
+    ${ln("M16 150 C20 110 58 66 112 40", "#f2ffd0", 3, 0.5, 'filter="url(#soft2)"')}
+    ${ln("M28 188 C48 198 78 198 104 190", "#1b3a10", 3, 0.25)}`;
+  const grass = (x, y, s, hs) => `<g transform="translate(${x} ${y}) scale(${s})">` + hs.map(b => blade(b[0], 0, b[1], b[2], 3.6, b[3] || "#6fb84a", "#27481a")).join("") + `</g>`;
+  const daisy = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">${ln("M0 0 Q-3 20 0 36", "#3a7a2a", 3.6)}${ln("M0 6 q-12 -2 -16 -12 q12 0 16 12", "#4f9a38", 2)}` +
+    Array.from({ length: 9 }, (_, i) => `<ellipse cx="0" cy="-9" rx="3.6" ry="8" fill="#fffdf4" stroke="#b9b09a" stroke-width="1.4" transform="rotate(${i * 40})"/>`).join("") + `<circle r="5.4" fill="#ffc933" stroke="#a8731a" stroke-width="1.6"/><circle cx="-1.5" cy="-1.5" r="1.7" fill="#fff0b0"/></g>`;
+  const mush = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">${ell(2, 4, 14, 4, "#102208", 'opacity=".35"')}
+    <path d="M-5 0 C-6 -10 -4 -14 0 -14 C4 -14 6 -10 5 0 Z" fill="#f6ecd2" stroke="#6a5a3a" stroke-width="2.4"/>
+    <path d="M-16 -12 C-16 -30 16 -30 16 -12 C10 -8 -10 -8 -16 -12 Z" fill="#e0523f" stroke="#6a1d12" stroke-width="2.6" stroke-linejoin="round"/>
+    ${ell(-6, -20, 3, 2.2, "#fff6e6")}${ell(5, -23, 2.6, 2, "#fff6e6")}${ell(9, -15, 2, 1.5, "#fff6e6")}${ell(-9, -14, 1.6, 1.2, "#fff6e6")}${ell(-8, -25, 4, 1.8, "#fff", 'opacity=".55"')}</g>`;
+  return `<defs>${lin(id + "a", 20, 60, 110, 190, [[0, "#7fc95a"], [0.55, "#52a23c"], [1, "#2f7a2a"]])}
+    ${lin(id + "b", 20, 60, 110, 190, [[0, "#9bdc6a"], [0.55, "#68b84a"], [1, "#3b8c30"]])}
+    ${lin(id + "d", 0, 56, 0, 192, [[0, "#2a4220"], [0.55, "#16260f"], [1, "#0a1207"]])}
+    ${radb(id + "gl", [[0, "#ffe9a0", 0.9], [0.55, "#ffc866", 0.4], [1, "#ffb347", 0]])}
+    ${lin(id + "wd", 0, 0, 1, 0, [[0, "#d39856"], [1, "#9a6232"]], false)}
+    ${rad(id + "tf", 140, 190, 130, [[0, "#97d160"], [0.7, "#74b348"], [1, "#4f8f34"]])}
+    <clipPath id="${id}lc"><path d="${outer}"/></clipPath><clipPath id="${id}ar"><path d="M92 196 C92 132 120 78 140 50 C160 78 188 132 188 196 Z"/></clipPath></defs>
+  <g filter="url(#wob)">
+    ${ell(140, 188, 124, 22, `url(#${id}tf)`, 'stroke="#3d7326" stroke-width="3" stroke-opacity=".7"')}
+    ${[[40, 192, 0.8, [[-8, 30, -6], [-2, 40, -1], [5, 34, 6]]], [250, 192, 0.8, [[-6, 34, -5], [1, 42, 2], [8, 30, 8]]]].map(g => grass(g[0], g[1], g[2], g[3])).join("")}
+    <path d="M92 196 C92 132 120 78 140 50 C160 78 188 132 188 196 Z" fill="url(#${id}d)" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
+    <g clip-path="url(#${id}ar)">${ell(140, 176, 52, 64, `url(#${id}gl)`)}</g>
+    ${ell(140, 190, 30, 8, "#1b130a", 'opacity=".4"')}
+    ${leaf("a")}
+    <g transform="translate(280 0) scale(-1 1)">${leaf("b")}</g>
+    <g>
+      <path d="M176 194 L176 118 Q177 104 196 98 L196 178 Q178 184 176 194 Z" fill="url(#${id}wd)" stroke="#432610" stroke-width="3.2" stroke-linejoin="round" filter="url(#form)"/>
+      ${ln("M182 120 L182 188", "#5a3416", 1.6, 0.7)}${ln("M189 110 L189 184", "#5a3416", 1.6, 0.7)}${ln("M177 132 Q187 128 196 124", "#5a3416", 1.8, 0.7)}${ln("M177 162 Q187 158 196 154", "#5a3416", 1.8, 0.7)}
+      ${ell(181, 150, 3.4, 3.4, "#ffd75a", 'stroke="#7a5410" stroke-width="1.5"')}${ell(180, 149, 1.2, 1.2, "#fff6c4")}</g>
+    <g transform="translate(140 34) rotate(8)"><path d="M0 0 C-9 -4 -10 -16 -3 -24 C5 -18 8 -8 0 0Z" fill="#6ec04c" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>${ln("M0 -2 Q-2 -12 -3 -20", "#2b6e22", 1.6, 0.7)}${ln("M-5 -14 Q-6 -20 -2 -23", "#d6f6a0", 1.4, 0.7)}</g>
+    ${ell(140, 196, 62, 11, "#7d5a2c", 'stroke="#3f2a12" stroke-width="3"')}${ell(140, 194, 56, 8, "#d1a85e")}
+    ${Array.from({ length: 11 }, (_, i) => ln(`M${P(92 + i * 9.6, 193 + (i % 2) * 2)} l${i % 2 ? 9 : -8} ${i % 3 ? 3 : -2}`, i % 2 ? "#8a6428" : "#f1d58e", 2, 0.9)).join("")}
+    ${grass(26, 196, 1.0, [[-10, 36, -8], [-3, 48, -2, "#7bc452"], [4, 40, 4], [11, 30, 10]])}${grass(250, 196, 1.0, [[-9, 32, -9], [-2, 46, 0, "#7bc452"], [5, 38, 6], [12, 28, 12]])}
+    ${grass(80, 202, 0.7, [[-6, 22, -5], [0, 28, 0], [6, 20, 6]])}${grass(204, 204, 0.7, [[-6, 20, -5], [0, 26, 1], [6, 22, 7]])}
+    ${daisy(22, 164, 0.8)}${mush(248, 206, 0.95)}${daisy(246, 152, 0.55)}
+    ${spark(120, 38, 4, "#fffbd0", 0.9, "#9ec86a")}${spark(214, 58, 5, "#fffbd0", 0.9, "#9ec86a")}
+  </g>`;
+}
+
+// ---------------------------------------------------------------- PENGUIN: an igloo of snow blocks with ice sheen, an arched doorway, a drift
+function penguinHome() {
+  const id = "p" + uid++, cx = 140, base = 168, rx = 106, ry = 128, line = "#2e4d74";
+  const dome = `M${cx - rx} ${base} A${rx} ${ry} 0 0 1 ${cx + rx} ${base} A${rx} 27 0 0 1 ${cx - rx} ${base} Z`;
+  const hwAt = y => rx * Math.sqrt(Math.max(0, 1 - ((base - y) / ry) ** 2));
+  const sagAt = (y, x) => { const hw = hwAt(y), u = hw > 1 ? (x - cx) / hw : 0; return 27 * (hw / rx) * (1 - u * u); };
+  const levels = [168, 138, 110, 84, 62, 46];
+  let tints = "", seams = "", rings = "";
+  for (let k = 0; k < levels.length - 1; k++) {
+    const yl = levels[k], yu = levels[k + 1], hl = hwAt(yl), hu = hwAt(yu), nb = Math.max(2, Math.round(hl * 2 / 38));
+    const off = k % 2 ? 0.5 : 0;
+    const cols = [];
+    for (let j = -1; j <= nb; j++) { const f = (j + off) / nb; cols.push(f); }
+    for (let j = 0; j < cols.length - 1; j++) {
+      const f0 = Math.max(0, cols[j]), f1 = Math.min(1, cols[j + 1]);
+      if (f1 <= f0) continue;
+      const a0 = (f0 - 0.5) * Math.PI, a1 = (f1 - 0.5) * Math.PI;
+      const xl = cx + hl * Math.sin(a0), xr = cx + hl * Math.sin(a1), ul = cx + hu * Math.sin(a0), ur = cx + hu * Math.sin(a1);
+      const yl0 = yl + sagAt(yl, xl), yl1 = yl + sagAt(yl, xr), yu0 = yu + sagAt(yu, ul), yu1 = yu + sagAt(yu, ur);
+      const cu = yu + sagAt(yu, (ul + ur) / 2);
+      const t = sr(k, j);
+      const fill = t < 0.3 ? "#b5d2ec" : t < 0.55 ? "#d6e8f6" : "#ffffff";
+      tints += `<path d="M${P(xl, yl0)} Q${P((xl + xr) / 2, (yl0 + yl1) / 2 + (sagAt(yl, (xl + xr) / 2) - (sagAt(yl, xl) + sagAt(yl, xr)) / 2) * 2)} ${P(xr, yl1)} L${P(ur, yu1)} Q${P((ul + ur) / 2, (yu0 + yu1) / 2 + (cu - yu - (sagAt(yu, ul) + sagAt(yu, ur)) / 2) * 2)} ${P(ul, yu0)} Z" fill="${fill}" opacity="${t < 0.3 ? 0.45 : t < 0.55 ? 0.35 : 0.5}"/>`;
+      if (j > 0 || f0 > 0) seams += `<path d="M${P(xl, yl0)} L${P(ul, yu0)}" stroke="#7da3c9" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M${P(xl + 1.6, yl0 + 1.6)} L${P(ul + 1.6, yu0 + 1.6)}" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-linecap="round" fill="none"/>`;
+    }
+    // the course line below this row of blocks: a curve bowing down at the front
+    const hw = hl, d = `M${P(cx - hw, yl)} Q${P(cx, yl + 2 * sagAt(yl, cx))} ${P(cx + hw, yl)}`;
+    rings += `<path d="${d}" stroke="#7da3c9" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="${d}" transform="translate(0 2.4)" stroke="#fff" stroke-opacity=".85" stroke-width="1.5" fill="none" stroke-linecap="round"/>`;
+  }
+  const tunnelOuter = `M${cx - 50} 200 L${cx - 50} 160 A50 48 0 0 1 ${cx + 50} 160 L${cx + 50} 200 A50 12 0 0 1 ${cx - 50} 200 Z`;
+  const door = `M${cx - 29} 204 L${cx - 29} 166 A29 33 0 0 1 ${cx + 29} 166 L${cx + 29} 204 A29 7 0 0 1 ${cx - 29} 204 Z`;
+  let vous = "";
+  for (let i = 1; i < 8; i++) {
+    const a = Math.PI + i * Math.PI / 8, c = Math.cos(a), s = Math.sin(a);
+    vous += `<path d="M${P(cx + c * 29, 166 + s * 33)} L${P(cx + c * 50, 160 + s * 48)}" stroke="#7da3c9" stroke-width="2.4" stroke-linecap="round"/><path d="M${P(cx + c * 29 + 1.4, 166 + s * 33 + 1.6)} L${P(cx + c * 50 + 1.4, 160 + s * 48 + 1.6)}" stroke="#fff" stroke-opacity=".8" stroke-width="1.2" stroke-linecap="round"/>`;
+  }
+  const drift = (x, y, rx2, ry2) => ell(x + 2, y + 4, rx2, ry2, "#9cbcdc", 'opacity=".85"') + ell(x, y, rx2, ry2, `url(#${id}sn)`, 'stroke="#7da3c9" stroke-width="2.4" stroke-opacity=".85"') + ell(x - rx2 * 0.25, y - ry2 * 0.35, rx2 * 0.5, ry2 * 0.28, "#fff");
+  return `<defs>${rad(id + "d", 100, 74, 190, [[0, "#ffffff"], [0.45, "#eaf3fb"], [0.8, "#c3daee"], [1, "#a1c0e0"]])}
+    ${lin(id + "sh", 70, 40, 250, 180, [[0, "#6f95c4", 0], [0.55, "#6f95c4", 0.1], [1, "#4b72aa", 0.48]])}
+    ${lin(id + "in", 0, 130, 0, 206, [[0, "#2c4a72"], [0.55, "#162a4a"], [1, "#0b1830"]])}
+    ${radb(id + "gl", [[0, "#ffd89a", 0.85], [0.6, "#ffbb66", 0.32], [1, "#ffb347", 0]])}
+    ${rad(id + "sn", 0, 0, 1, [[0, "#ffffff"], [1, "#d3e5f5"]]).replace('gradientUnits="userSpaceOnUse"', 'gradientUnits="objectBoundingBox"').replace('cx="0" cy="0" r="1"', 'cx=".4" cy=".3" r=".8"')}
+    ${lin(id + "tu", 70, 110, 220, 210, [[0, "#f7fbff"], [0.6, "#d8e8f6"], [1, "#a7c4e2"]])}
+    <clipPath id="${id}dc"><path d="${dome}"/></clipPath><clipPath id="${id}dr"><path d="${door}"/></clipPath></defs>
+  <g filter="url(#wob)">
+    <path d="${dome}" fill="url(#${id}d)" filter="url(#form)"/>
+    <g clip-path="url(#${id}dc)">${tints}${rings}${seams}<path d="${dome}" fill="url(#${id}sh)"/>
+      ${ln("M60 128 C64 96 84 70 112 54", "#fff", 11, 0.8, 'filter="url(#soft2)"')}${ln("M62 124 C66 96 84 74 108 58", "#fff", 4, 0.95)}
+      ${ell(58, 146, 3, 5, "#fff", 'opacity=".9" transform="rotate(14 58 146)"')}</g>
+    ${ink(dome, line, 4.4)}
+    <path d="${tunnelOuter}" fill="url(#${id}tu)" filter="url(#form)"/>${ink(tunnelOuter, line, 4.2)}
+    ${vous}
+    <path d="${door}" fill="url(#${id}in)" stroke="${line}" stroke-width="3.6" stroke-linejoin="round"/>
+    <g clip-path="url(#${id}dr)">${ell(140, 196, 40, 46, `url(#${id}gl)`)}</g>
+    <g clip-path="url(#${id}dr)"><path d="M${cx - 29} 130 L${cx - 29} 210 L${cx - 10} 210 Q${cx - 4} 170 ${cx - 14} 130 Z" fill="#050d1c" opacity=".45"/></g>
+    ${[[121, 144, 3.4, 15], [141, 134, 3, 8], [154, 138, 3.2, 12]].map(i => `<path d="M${i[0] - i[2]} ${i[1]} L${i[0]} ${i[1] + i[3]} L${i[0] + i[2]} ${i[1]}Z" fill="#dff0ff" fill-opacity=".92" stroke="#6f95c4" stroke-width="1.4" stroke-linejoin="round"/>`).join("")}
+    ${ell(140, 205, 32, 6.5, "#ffffff", 'stroke="#7da3c9" stroke-width="2.2"')}
+    ${drift(60, 190, 48, 15)}${drift(224, 192, 46, 14)}${drift(44, 206, 22, 7)}${drift(244, 208, 20, 6.5)}
+    ${spark(36, 92, 7, "#fff", 0.95)}${spark(236, 74, 8, "#fff", 0.95)}${spark(246, 134, 5, "#fff", 0.9)}${spark(176, 40, 5, "#fff", 0.9)}${spark(98, 36, 4, "#fff", 0.85)}
+  </g>`;
+}
+
+const HOMES = { frog: frogHome, cricket: cricketHome, lizard: lizardHome, penguin: penguinHome };
+const cell = (name) => `<svg width="280" height="224" viewBox="0 0 280 224">${HOMES[name]()}</svg>`;
+if (/sheet=nests/.test(location.hash)) {
+  document.body.classList.add("sheet");
+  document.getElementById("sheet").innerHTML = ["frog", "cricket", "lizard", "penguin"].map(cell).join("");
+} else {
+  const prev = document.getElementById("prev");
+  for (const bg of ["dark", "light", "sand"]) prev.insertAdjacentHTML("beforeend", `<div class="bg ${bg}">${Object.keys(HOMES).map(n => `<figure>${cell(n)}${n}</figure>`).join("")}</div>`);
+  prev.insertAdjacentHTML("beforeend", `<div class="bg dark z2">${Object.keys(HOMES).map(n => cell(n)).join("")}</div>`);
+}
+</script>
+</body>
+</html>

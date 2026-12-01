@@ -41,8 +41,13 @@ pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
 
 pub fn clip_to(r: Rect4, size: (f32, f32)) -> Rect4 { (r.0.max(0), r.1.max(0), r.2.min(size.0 as i32), r.3.min(size.1 as i32)) }
 
-/// The nest's box (the drawing is about 115 x 90 units).
-pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 { clip_to(((n.x - 66.0 * k) as i32, (n.y - 62.0 * k) as i32, (n.x + 66.0 * k) as i32, (n.y + 50.0 * k) as i32), size) }
+/// The homes' one sheet: 2 x 2 cells of 280 x 224 px (frog, cricket / lizard, penguin), each 140 x 112 units, drawn from `assets/pets/nests.html`.
+const NEST_PNG: &[u8] = include_bytes!("../../../assets/pets/nests.png");
+const NEST_CELL: (f32, f32) = (280.0, 224.0);
+
+/// The nest's box: its cell (140 x 112 units, 70 left and right of the nest's position, 62 above it and 50 below), with 8 units more above
+/// for a carried home that lifts and sways.
+pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 { clip_to(((n.x - 70.0 * k) as i32, (n.y - 70.0 * k) as i32, (n.x + 70.0 * k) as i32 + 1, (n.y + 50.0 * k) as i32 + 1), size) }
 
 pub fn disc_bbox(x: f32, y: f32, r: f32, size: (f32, f32)) -> Rect4 { clip_to(((x - r) as i32, (y - r) as i32, (x + r) as i32 + 1, (y + r) as i32 + 1), size) }
 
@@ -215,69 +220,33 @@ impl Painter {
 
     // ---------------------------------------------------------------- nests
 
+    /// The homes' sheet as a bitmap: decoded on first use and kept (about 1 MB, whichever animal is on screen).
+    unsafe fn nest_sheet(&self) -> Result<ID2D1Bitmap1> {
+        if let Some(b) = &*self.nests.borrow() { return Ok(b.clone()); }
+        let b = self.dc.CreateBitmapFromWicBitmap(&self.decode(NEST_PNG)?, None)?;
+        *self.nests.borrow_mut() = Some(b.clone());
+        Ok(b)
+    }
+
+    /// One home: a soft ground shadow (live, so it stays on the ground while a carried home lifts and sways) and the painted cell of
+    /// `nests.png` for the species. The art is made in `assets/pets/nests.html`.
     unsafe fn nest(&self, n: &NestDraw, k: f32, clock: f32) -> Result<()> {
         let dc = &self.dc;
-        let g = self.geo()?;
-        let lift = if n.moving { 6.0 * k + 1.5 * k * (clock * 9.0).sin() } else { 0.0 };
-        let (x, y) = (n.x, n.y + 6.0 * k);
+        let bmp = self.nest_sheet()?;
+        let (lift, sway) = if n.moving { (6.0 * k + 1.5 * k * (clock * 9.0).sin(), 0.035 * (clock * 7.0).sin()) } else { (0.0, 0.0) };
+        // the ground shadow: centre and half sizes (units) under each home, two soft layers
+        let (sx, sy, sw, sh) = match n.species { Species::Frog => (2.0, 19.0, 61.0, 27.0), Species::Cricket => (2.0, 34.0, 63.0, 12.0), Species::Lizard => (3.0, 22.0, 58.0, 24.0), Species::Penguin => (2.0, 23.0, 66.0, 14.0) };
         dc.SetTransform(&Matrix3x2::identity());
-        // the ground shadow, the same for all four
-        dc.FillEllipse(&el(x + 3.0 * k, y + 18.0 * k + lift * 0.4, 58.0 * k, 17.0 * k), self.c(0, 0.20));
-        dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
-        match n.species {
-            // a lily-pad bed: a round green pad with a notch, veins, a pillow and a lotus bud
-            Species::Frog => {
-                dc.FillEllipse(&el(0.0, 8.0, 58.0, 30.0), self.c(0x1B5E36, 1.0));
-                dc.FillEllipse(&el(0.0, 3.0, 56.0, 29.0), self.c(0x2E8B4F, 1.0));
-                dc.FillEllipse(&el(-6.0, -1.0, 44.0, 21.0), self.c(0x4FB06A, 0.75));
-                for i in 0..7 { let a = i as f32 * 0.9 - 1.4; dc.DrawLine(pt(0.0, 3.0), pt(a.cos() * 50.0, 3.0 + a.sin() * 24.0), self.c(0x1B5E36, 0.45), 1.3, None); }
-                dc.FillEllipse(&el(0.0, -1.0, 24.0, 11.0), self.c(0xFFF1D6, 1.0)); // the pillow
-                dc.DrawEllipse(&el(0.0, -1.0, 24.0, 11.0), self.c(0xB78F5A, 0.9), 1.4, None);
-                dc.FillEllipse(&el(-9.0, -3.0, 9.0, 4.0), self.c(0xFFFFFF, 0.55));
-                for (px, py, a) in [(-44.0f32, -12.0f32, -0.5f32), (-37.0, -17.0, 0.1), (-31.0, -11.0, 0.7)] { // the lotus bud
-                    dc.SetTransform(&tf(k * 7.0, k * 4.0, a, x - 0.0 + px * k, y - lift + py * k));
-                    dc.FillEllipse(&el(0.0, 0.0, 1.0, 1.0), self.c(0xF59AB5, 1.0));
-                }
-            }
-            // a warm rock: a rounded boulder with a sunny top, a hollow for lying in and a glow
-            Species::Lizard => {
-                dc.FillEllipse(&el(0.0, 10.0, 56.0, 26.0), self.c(0x5E5247, 1.0));
-                dc.FillEllipse(&el(0.0, 2.0, 54.0, 28.0), self.c(0x8C7C6D, 1.0));
-                dc.FillEllipse(&el(-4.0, -6.0, 42.0, 17.0), self.c(0xB7A692, 1.0));
-                dc.FillEllipse(&el(2.0, -5.0, 27.0, 9.0), self.c(0xE8A55A, 0.55)); // warm hollow
-                dc.FillEllipse(&el(0.0, -6.0, 30.0, 11.0), self.c(0xF6C77B, 0.28));
-                for (a, b, c2, d) in [(-34.0f32, 8.0f32, -22.0f32, 18.0f32), (30.0, 6.0, 40.0, 16.0), (-10.0, 18.0, -2.0, 26.0)] { dc.DrawLine(pt(a, b), pt(c2, d), self.c(0x4A3F36, 0.55), 1.6, None); }
-                dc.FillEllipse(&el(46.0, 22.0, 7.0, 4.0), self.c(0x7A6B5C, 1.0)); // a pebble
-            }
-            // a leaf hut: two big leaves leaning together over a dark doorway, a twig bed in front
-            Species::Cricket => {
-                dc.SetTransform(&tf(k * 50.0, k * 30.0, -0.55, x - 17.0 * k, y - lift - 14.0 * k));
-                dc.FillGeometry(&g.leaf, self.c(0x4E9A38, 1.0), None);
-                dc.SetTransform(&tf(k * 50.0, k * 30.0, 0.55, x + 17.0 * k, y - lift - 14.0 * k));
-                dc.FillGeometry(&g.leaf, self.c(0x6DB84A, 1.0), None);
-                dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
-                dc.FillEllipse(&el(0.0, 2.0, 15.0, 22.0), self.c(0x1E3312, 1.0)); // the doorway
-                dc.FillEllipse(&el(0.0, 8.0, 10.0, 12.0), self.c(0x3A5A22, 0.7));
-                dc.DrawLine(pt(-38.0, -34.0), pt(-8.0, -2.0), self.c(0x2F6A22, 0.6), 1.6, None);
-                dc.DrawLine(pt(38.0, -34.0), pt(8.0, -2.0), self.c(0x3F7F2E, 0.6), 1.6, None);
-                dc.FillEllipse(&el(0.0, 22.0, 30.0, 6.0), self.c(0x8A6A3A, 1.0)); // a twig mat
-                dc.DrawLine(pt(-26.0, 22.0), pt(26.0, 22.0), self.c(0x5E4624, 0.8), 1.4, None);
-            }
-            // a snow igloo: a white dome of blocks with a low arched door and a drift at its foot
-            Species::Penguin => {
-                dc.FillEllipse(&el(0.0, 14.0, 60.0, 17.0), self.c(0xDCE9F4, 1.0));
-                dc.SetTransform(&tf(k * 50.0, k * 44.0, 0.0, x, y - lift + 10.0 * k));
-                dc.FillGeometry(&g.dome, self.c(0xF1F7FC, 1.0), None);
-                dc.DrawGeometry(&g.dome, self.c(0x8FB0CC, 1.0), 0.04, None);
-                dc.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y - lift });
-                for (yy, hw) in [(-14.0f32, 40.0f32), (-28.0, 30.0)] { dc.DrawLine(pt(-hw, yy), pt(hw, yy), self.c(0x9DBBD4, 0.8), 1.3, None); }
-                for (xx, yy) in [(-20.0f32, 2.0f32), (0.0, 2.0), (20.0, 2.0), (-10.0, -14.0), (10.0, -14.0)] { dc.DrawLine(pt(xx, yy - 14.0), pt(xx, yy), self.c(0x9DBBD4, 0.8), 1.3, None); }
-                dc.FillEllipse(&el(0.0, 8.0, 14.0, 13.0), self.c(0x2B4560, 1.0)); // the doorway
-                dc.FillRectangle(&rf(-14.0, 8.0, 14.0, 20.0), self.c(0x2B4560, 1.0));
-                dc.FillEllipse(&el(0.0, 16.0, 10.0, 5.0), self.c(0x4C6C8C, 0.9));
-                dc.FillEllipse(&el(-40.0, 18.0, 16.0, 6.0), self.c(0xFFFFFF, 0.9));
-            }
-        }
+        for (grow, a) in [(1.0f32, 0.10f32), (0.86, 0.14)] { dc.FillEllipse(&el(n.x + sx * k, n.y + sy * k + lift * 0.4, sw * k * grow, sh * k * grow), self.c(0, a)); }
+        // the cell is 2 art pixels per unit; its point (140, 124) is the nest's position. A carried home sways a little about its base.
+        let s = k * 0.5;
+        let (ox, oy) = (n.x - 140.0 * s, n.y - 124.0 * s - lift);
+        let (px, py) = (n.x, oy + 200.0 * s);
+        let (sn, cs) = sway.sin_cos();
+        dc.SetTransform(&Matrix3x2 { M11: cs, M12: sn, M21: -sn, M22: cs, M31: px - px * cs + py * sn, M32: py - px * sn - py * cs });
+        let (col, row) = (match n.species { Species::Frog | Species::Lizard => 0.0, _ => 1.0 }, match n.species { Species::Frog | Species::Cricket => 0.0, _ => 1.0 });
+        let src = rf(col * NEST_CELL.0, row * NEST_CELL.1, (col + 1.0) * NEST_CELL.0, (row + 1.0) * NEST_CELL.1);
+        dc.DrawBitmap(&bmp, Some(&rf(ox, oy, ox + NEST_CELL.0 * s, oy + NEST_CELL.1 * s)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, Some(&src), None);
         dc.SetTransform(&Matrix3x2::identity());
         Ok(())
     }

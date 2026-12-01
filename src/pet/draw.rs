@@ -151,11 +151,13 @@ pub fn lunge(t: f32) -> f32 {
 mod props;
 pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
-pub use props::dynamic_bbox;
+pub use props::{dynamic_bbox, nest_bbox};
 
 pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
     /// Round 3 shapes (leaf, star, crown ...), made on first use.
     factory: ID2D1Factory1, geo: RefCell<Option<Rc<props::Geo>>>,
+    /// The homes' sheet (`nests.png`), decoded on first use.
+    nests: RefCell<Option<ID2D1Bitmap1>>,
     /// The overlay's bitmap as a Direct2D target (made once: the texture never changes) and the last speech bubble's text layout.
     tgt: RefCell<Option<(usize, ID2D1Bitmap1)>>, bubble_cache: RefCell<Option<(String, u32, bool, IDWriteTextLayout, DWRITE_TEXT_METRICS)>>,
     /// Bubble tail and night cap, built once.
@@ -335,7 +337,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
