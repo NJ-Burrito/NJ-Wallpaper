@@ -299,11 +299,9 @@ impl Host {
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
         self.take_events(events, v, tools_on);
         // the toys roll; one that leaves the screen is deleted
-        let before = self.tools.toys.clone();
         let gone = toybox::step(&mut self.tools.toys, dt.clamp(0.0, 0.1), v.size.0 as f32, v.size.1 as f32);
         if !gone.is_empty() {
-            dev_log(&format!("toys: {} left the screen and were deleted (last seen {:?}, screen {:?}, dt {dt:.3})", gone.len(),
-                before.iter().filter(|t| gone.contains(&t.id)).map(|t| (t.x as i32, t.y as i32, t.vx as i32, t.vy as i32, t.held)).collect::<Vec<_>>(), v.size));
+            dev_log(&format!("toys: {} left the screen and were deleted", gone.len()));
             if self.toys_hand.grab.is_some_and(|g| gone.contains(&g)) { self.toys_hand.grab = None; }
         }
         // the tools follow the icons, and "back to normal" (the tools switched off) clears them at once

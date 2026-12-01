@@ -345,16 +345,20 @@ impl Painter {
                 // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
                 let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);
                 let d = dx.hypot(dy).max(1.0);
-                let (ux, uy) = (dx / d, dy / d); // from the tip towards the pet
-                let (nx, ny) = (-uy, ux); // across the marker
-                let wob = (p.fx * 17.0).sin();
-                let hand = (tip.0 + ux * 13.0 * kp + nx * wob * 1.3 * kp, tip.1 + uy * 13.0 * kp + ny * wob * 1.3 * kp);
-                let back = (tip.0 + ux * 34.0 * kp + nx * wob * 2.2 * kp, tip.1 + uy * 34.0 * kp + ny * wob * 2.2 * kp);
                 // the shoulder: on the side of the body nearer the pen (the penguin: its flipper)
                 let (sn, cs) = p.heading.sin_cos();
                 let r = p.species.body().r * kp;
                 let side = if p.species == Species::Penguin { (if tip.0 >= p.x { 1.0 } else { -1.0 }, 0.0) } else { (-sn, cs) };
                 let side = if side.0 * (tip.0 - p.x) + side.1 * (tip.1 - p.y) < 0.0 && p.species != Species::Penguin { (-side.0, -side.1) } else { side };
+                // the marker is held slanted towards the hand's side (about 35 degrees), not pointing at the animal's own face
+                let (c, sa) = (0.82f32, 0.57f32);
+                let (ux, uy) = ((dx / d) * c + side.0 * sa, (dy / d) * c + side.1 * sa);
+                let ul = ux.hypot(uy).max(1e-3);
+                let (ux, uy) = (ux / ul, uy / ul); // from the tip towards the hand
+                let (nx, ny) = (-uy, ux); // across the marker
+                let wob = (p.fx * 17.0).sin();
+                let hand = (tip.0 + ux * 13.0 * kp + nx * wob * 1.3 * kp, tip.1 + uy * 13.0 * kp + ny * wob * 1.3 * kp);
+                let back = (tip.0 + ux * 34.0 * kp + nx * wob * 2.2 * kp, tip.1 + uy * 34.0 * kp + ny * wob * 2.2 * kp);
                 let shoulder = if p.species == Species::Penguin { (p.x + side.0 * r * 0.85, p.y - 36.0 * kp) } else { (p.x + cs * r * 0.35 + side.0 * r * 0.6, p.y + sn * r * 0.35 + side.1 * r * 0.6) };
                 let mid = ((shoulder.0 + hand.0) / 2.0, (shoulder.1 + hand.1) / 2.0);
                 let (ax, ay) = (hand.0 - shoulder.0, hand.1 - shoulder.1);

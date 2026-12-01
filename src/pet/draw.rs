@@ -624,7 +624,7 @@ impl Painter {
             // upright: the tongue peeps out under the beak, towards the side it is turned to
             (mx + cs.signum() * 2.5 * kp + w * 0.8 * kp, my + 4.0 * kp)
         } else {
-            (mx - fwd.0 * 2.4 * kp + left.0 * 3.4 * kp + left.0 * w * 0.9 * kp, my - fwd.1 * 2.4 * kp + left.1 * 3.4 * kp + left.1 * w * 0.9 * kp)
+            (mx - fwd.0 * 4.0 * kp + left.0 * 5.4 * kp + left.0 * w * 0.9 * kp, my - fwd.1 * 4.0 * kp + left.1 * 5.4 * kp + left.1 * w * 0.9 * kp)
         };
         let (rx, ry) = (4.2 * kp, 3.2 * kp);
         dc.FillEllipse(&el(tx, ty, rx, ry), self.c(0xF2708C, 1.0));

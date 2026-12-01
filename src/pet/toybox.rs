@@ -60,7 +60,9 @@ pub fn step(toys: &mut Vec<ToyBody>, dt: f32, w: f32, h: f32) -> Vec<u32> {
         t.spin += t.vx.hypot(t.vy) * dt * 0.03;
         if t.vx.hypot(t.vy) < REST_SPEED { t.vx = 0.0; t.vy = 0.0; }
     }
-    let gone: Vec<u32> = toys.iter().filter(|t| !(0.0..=w).contains(&t.x) || !(0.0..=h).contains(&t.y)).map(|t| t.id).collect();
+    // (a toy in Nader's hand is gone once the cursor is at the very edge: on one monitor the cursor stops there and can never go past it)
+    let edge = |t: &ToyBody| t.held && (t.x <= 1.0 || t.x >= w - 1.0 || t.y <= 1.0 || t.y >= h - 1.0);
+    let gone: Vec<u32> = toys.iter().filter(|t| !(0.0..=w).contains(&t.x) || !(0.0..=h).contains(&t.y) || edge(t)).map(|t| t.id).collect();
     toys.retain(|t| !gone.contains(&t.id));
     gone
 }
@@ -232,12 +234,17 @@ mod tests {
         // a right-click on empty desktop deletes nothing
         hand.mouse(&mut toys, k, Some((10.0, 10.0)), Some((10.0, 10.0)), false, false, true, dt);
         assert_eq!(toys.len(), 1);
-        // dragged off the screen: the cursor goes past the edge (the real cursor, even when the desktop is not in front), the toy is deleted at once
+        // dragged off the screen: on one monitor the cursor stops at the edge pixel (it never goes past it), and a toy carried to the edge is deleted at once
         let (x1, y1) = (toys[0].x, toys[0].y);
         assert!(hand.mouse(&mut toys, k, Some((x1, y1)), Some((x1, y1)), true, true, false, dt));
-        hand.mouse(&mut toys, k, None, Some((-40.0, y1)), true, false, false, dt);
-        assert_eq!(step(&mut toys, dt, w, h), vec![1], "carried off the screen: deleted");
-        assert!(toys.is_empty());
+        for n in 1..=40 { let c = ((x1 + n as f32 * 50.0).min(w - 1.0), y1); hand.mouse(&mut toys, k, Some(c), Some(c), true, false, false, dt); if !step(&mut toys, dt, w, h).is_empty() { break; } }
+        assert!(toys.is_empty(), "carried to the edge of the screen: deleted");
+        // a toy held still near (not at) the edge stays; the real cursor off the screen (another monitor) deletes it too
+        let mut toys = vec![ball(5, 1900.0, 600.0)];
+        hand.mouse(&mut toys, k, Some((1900.0, 600.0)), Some((1900.0, 600.0)), true, true, false, dt);
+        assert!(step(&mut toys, dt, w, h).is_empty(), "20 px from the edge is still the screen");
+        hand.mouse(&mut toys, k, None, Some((-40.0, 600.0)), true, false, false, dt);
+        assert_eq!(step(&mut toys, dt, w, h), vec![5]);
         // deleting the toy that is held lets go of the hand; a hand that lets go keeps nothing
         let mut toys = vec![ball(7, 300.0, 300.0)];
         hand.mouse(&mut toys, k, Some((300.0, 300.0)), Some((300.0, 300.0)), true, true, false, dt);

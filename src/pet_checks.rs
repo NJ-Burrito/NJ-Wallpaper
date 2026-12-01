@@ -601,7 +601,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
 /// Offscreen render helper for the sheets below: `f` paints into a transparent bitmap of `w` x `h` (the overlay's own painter), which is read back
 /// and composited over a flat desktop colour with a lighter square for each stand-in icon, then saved as `measurements/ui/<name>`. Returns the raw
 /// premultiplied pixels (BGRA, `w * 4` bytes a row) for the asserts. No screen is copied.
-fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[crate::pet::brain::Item], f: &dyn Fn(&crate::pet::draw::Painter, &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D)) -> Vec<u8> {
+pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[crate::pet::brain::Item], f: &dyn Fn(&crate::pet::draw::Painter, &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D)) -> Vec<u8> {
     use crate::gfx::Gfx;
     use windows::core::*;
     use windows::Win32::Graphics::Direct3D11::*;
@@ -662,7 +662,7 @@ fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[crate::pet:
 }
 
 /// Painted pixels (alpha over 40) of `raw` (`w` pixels a row) inside `r` = (left, top, right, bottom).
-fn painted_in(raw: &[u8], w: usize, r: (usize, usize, usize, usize)) -> usize {
+pub(crate) fn painted_in(raw: &[u8], w: usize, r: (usize, usize, usize, usize)) -> usize {
     (r.1..r.3).flat_map(|y| (r.0..r.2).map(move |x| (x, y))).filter(|&(x, y)| raw[y * w * 4 + x * 4 + 3] > 40).count()
 }
 
@@ -795,47 +795,78 @@ fn render_the_scribble_sheet() {
     }
 }
 
-/// The focus sheet: each animal mid-scribble holding the marker in its front limb, its tongue out and its eyes narrowed on the pen, with the marker's tip
-/// on a stroke being drawn, to measurements/ui/play4-focus.png. The asserts: the tongue's pink is painted by the mouth, and the limb's colour reaches
-/// from the body to the marker.
+/// The dirty-rect path with lines of words and rolling toys: English and Arabic lines mid-wipe, a signature that waits for its turn, a doodle,
+/// a toy that is thrown across the screen (and deleted at the far side) and a pet with a bubble walking over the lines. Every frame, painting only
+/// the boxes of what moved (now and as last drawn, as `Layer::render` does, and the whole layer when the strokes or toys changed) must equal a
+/// fresh whole paint pixel for pixel: the cull trusts `text_extent`'s estimate of where the words reach.
 #[test]
-fn render_the_focus_sheet() {
-    use crate::pet::brain::{Gear, Pose, Species};
-    use crate::pet::draw::Scene;
+fn a_dirty_rect_paint_equals_a_whole_paint_with_words_and_toys() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::{Pose, PropKind, Species};
+    use crate::pet::draw::{dynamic_boxes, merge_boxes, Scene};
+    use crate::pet::toybox::{self, ToyBody};
     use crate::pet::tools::{Ink, StrokeSpec, Tools};
-    let (w, h, k) = (1500u32, 520u32, 2.0f32);
-    let size = (w as f32, h as f32);
-    let mut tools = Tools::default();
-    let mut poses = vec![];
-    for (i, sp) in [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin].into_iter().enumerate() {
-        let (x, y) = (190.0 + i as f32 * 370.0, 330.0);
-        let heading = if sp == Species::Penguin { std::f32::consts::FRAC_PI_2 } else { 0.35 };
-        // where the pet keeps its marker: 46 units from the pet, the way it faces (the pen is at 60 % of a squiggle, which the pet follows)
-        let tip = (x + 46.0 * k * if sp == Species::Penguin { 1.1 } else { heading.cos() }, y + 46.0 * k * if sp == Species::Penguin { 0.1 } else { heading.sin() } + 10.0);
-        tools.add_stroke(StrokeSpec { kind: Ink::Squiggle, anchor: None, at: (tip.0 - 108.0, tip.1), size: 60.0, color: 0x3FA34D, seed: 3, dur: 2.0, text: String::new(), delay: 0.0 });
-        poses.push(Pose { x, y, heading, gear: Some(Gear::Marker { tip, color: 0x3FA34D }), fx: 0.7 + i as f32 * 0.4, ..Pose::at_rest(sp) });
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (900u32, 400u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mk = || { let mut t = None; gfx.device.CreateTexture2D(&desc, None, Some(&mut t)).unwrap(); t.unwrap() };
+        let (partial, whole) = (mk(), mk());
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let (k, size) = (1.25f32, (w as f32, h as f32));
+        let words = |text: &str, x: f32, y: f32, kind: Ink, delay: f32| StrokeSpec { kind, anchor: None, at: (x, y), size: 28.0, color: 0xE0583C, seed: 21, dur: 1.2, text: text.into(), delay };
+        let mut tools = Tools::default();
+        tools.add_stroke(words("Holiday photos from last year", 40.0, 50.0, Ink::Words, 0.0));
+        tools.add_stroke(words("تقرير الشهر الماضي للمشروع", 860.0, 130.0, Ink::Words, 0.2));
+        tools.add_stroke(words("Froggo", 560.0, 210.0, Ink::Sign(Species::Frog), 0.5));
+        tools.add_stroke(words("نوت", 300.0, 300.0, Ink::Sign(Species::Penguin), 0.7));
+        tools.add_stroke(StrokeSpec { kind: Ink::Doodle, anchor: None, at: (700.0, 330.0), size: 90.0, color: 0x3FA34D, seed: 4, dur: 1.5, text: String::new(), delay: 0.3 });
+        tools.toys.push(ToyBody { id: 1, kind: PropKind::Ball, x: 100.0, y: 250.0, vx: 2200.0, vy: -120.0, spin: 0.0, held: false });
+        tools.toys.push(ToyBody { id: 2, kind: PropKind::Leaf, x: 470.0, y: 200.0, vx: 0.0, vy: 0.0, spin: 0.3, held: false });
+        let read = |t: &ID3D11Texture2D| -> Vec<u8> {
+            let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+            let mut st = None;
+            gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+            let st = st.unwrap();
+            gfx.ctx.CopyResource(&st, t);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+            let rows: Vec<u8> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4).to_vec()).collect();
+            gfx.ctx.Unmap(&st, 0);
+            rows
+        };
+        let mut last: Vec<crate::pet::draw::Rect4> = vec![];
+        let (mut ids, mut gone_total) = (vec![1u32, 2], 0);
+        for n in 0..110 {
+            tools.tick(1.0 / 60.0);
+            gone_total += toybox::step(&mut tools.toys, 1.0 / 60.0, w as f32, h as f32).len();
+            let now_ids: Vec<u32> = tools.toys.iter().map(|t| t.id).collect();
+            let pose = Pose { x: 100.0 + n as f32 * 6.0, y: 230.0, heading: 0.3, bubble: (n % 60 < 30).then(|| "Comfy, this Holiday folder!".to_string()), ..Pose::at_rest(Species::Lizard) };
+            let poses = [pose];
+            let sc = Scene { poses: &poses, nest: None, tools: &tools, items: &[] };
+            let now = dynamic_boxes(&sc, k, size);
+            // (the layer repaints whole when the set of toys changes, as `still_sig` says)
+            let rects = if n == 0 || now_ids != ids { vec![(0, 0, w as i32, h as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
+            ids = now_ids;
+            for r in &rects { painter.draw_scene(&partial, &sc, k, size, false, Some(*r)).unwrap(); }
+            painter.draw_scene(&whole, &sc, k, size, false, None).unwrap();
+            last = now;
+            let (a, b) = (read(&partial), read(&whole));
+            // (Direct2D draws an antialiased shape that a clip cuts through a few levels differently from the same shape unclipped: measured on a lone
+            // ball, 4 edge pixels of a few percent. Such a pixel is not a leak; a wrong box shows as ink or a clear that is missing, many levels off.)
+            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x.iter().zip(y.iter()).any(|(p, q)| (*p as i32 - *q as i32).abs() > 24)).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
+            let small = a.chunks(4).zip(b.chunks(4)).filter(|(x, y)| x != y).count();
+            assert!(small < 40, "frame {n}: {small} pixels differ slightly between the dirty-rect paint and a whole paint");
+            let detail: Vec<_> = bad.iter().take(5).map(|&(x, y)| { let o = (y as usize * w as usize + x as usize) * 4; (x, y, a[o..o + 4].to_vec(), b[o..o + 4].to_vec()) }).collect();
+            assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {rects:?}, partial vs whole {detail:?}", bad.len(), bad.first());
+        }
+        assert_eq!(gone_total, 1, "the thrown ball left the screen and was deleted; the leaf at rest stayed");
+        assert_eq!(tools.toys.len(), 1);
     }
-    tools.tick(1.2);
-    let raw = render_png("play4-focus.png", (w, h), [58, 44, 40], &[], &|painter, tex| {
-        let sc = Scene { poses: &poses, nest: None, tools: &tools, items: &[] };
-        painter.draw_scene(tex, &sc, k, size, false, None).unwrap();
-    });
-    // a mark of the limb's colour between each body and its marker (the frog's, the cricket's, the lizard's skin and the penguin's flipper)
-    for (i, limb) in [(0usize, (0xF5u8, 0x9Au8, 0x2Cu8)), (1, (0xA2, 0xCC, 0x4A)), (2, (0xE5, 0x75, 0x2F)), (3, (0x2B, 0x3A, 0x55))] {
-        let x0 = (190.0 + i as f32 * 370.0 + 20.0) as usize;
-        let n = (330usize..400).flat_map(|yy| (x0..x0 + 160).map(move |xx| (xx, yy))).filter(|&(xx, yy)| {
-            let p = &raw[(yy * w as usize + xx) * 4..(yy * w as usize + xx) * 4 + 4];
-            (p[2] as i32 - limb.0 as i32).abs() < 6 && (p[1] as i32 - limb.1 as i32).abs() < 6 && (p[0] as i32 - limb.2 as i32).abs() < 6 && p[3] == 255
-        }).count();
-        assert!(n > 40, "animal {i}: the limb that holds the marker is not drawn ({n} px of its colour)");
-    }
-    // the tongue's pink (0xF2708C) is painted somewhere near each mouth
-    let pink = (0..4).filter(|&i| {
-        let x0 = (190.0 + i as f32 * 370.0 - 60.0) as usize;
-        (150usize..420).flat_map(|yy| (x0..x0 + 220).map(move |xx| (xx, yy))).any(|(xx, yy)| {
-            let p = &raw[(yy * w as usize + xx) * 4..(yy * w as usize + xx) * 4 + 4];
-            (p[2] as i32 - 0xF2).abs() < 6 && (p[1] as i32 - 0x70).abs() < 8 && (p[0] as i32 - 0x8C).abs() < 8 && p[3] == 255
-        })
-    }).count();
-    assert_eq!(pink, 4, "every animal pokes its tongue out while it writes");
 }
+
