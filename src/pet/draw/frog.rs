@@ -35,9 +35,13 @@ impl Painter {
         let e = world(lay, ELBOW);
         let (ax, ay) = (hand.0 - e.0, hand.1 - e.1);
         let al = ax.hypot(ay).max(1.0);
-        for (w, c) in [(11.6 * kp, SKIN_EDGE), (9.6 * kp, SKIN)] {
-            dc.DrawLine(pt(e.0, e.1), pt(hand.0, hand.1), self.c(c, 1.0), w, None);
-            dc.FillEllipse(&el(e.0, e.1, w * 0.5, w * 0.5), self.c(c, 1.0));
+        // a forearm that thins towards the wrist: two segments, the upper one thicker, with a round joint at the elbow
+        let m = ((e.0 + hand.0) / 2.0, (e.1 + hand.1) / 2.0);
+        for (w0, w1, c) in [(13.2f32 * kp, 11.0f32 * kp, SKIN_EDGE), (11.2 * kp, 9.0 * kp, SKIN)] {
+            dc.DrawLine(pt(e.0, e.1), pt(m.0, m.1), self.c(c, 1.0), w0, None);
+            dc.DrawLine(pt(m.0, m.1), pt(hand.0, hand.1), self.c(c, 1.0), w1, None);
+            dc.FillEllipse(&el(e.0, e.1, w0 * 0.5, w0 * 0.5), self.c(c, 1.0));
+            dc.FillEllipse(&el(m.0, m.1, w1 * 0.5 + 0.3 * kp, w1 * 0.5 + 0.3 * kp), self.c(c, 1.0));
         }
         // the fist: it covers the painted hand it replaces; fingers wrap the pen with a thumb across
         dc.FillEllipse(&el(hand.0, hand.1, 7.4 * kp, 6.8 * kp), self.c(SKIN_EDGE, 1.0));

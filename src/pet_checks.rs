@@ -21,6 +21,9 @@ fn pet_module_has_no_writes() {
         // round 4: what the pets scribble, and the toys Nader summons
         ("scrawl.rs", include_str!("pet/scrawl.rs")),
         ("toybox.rs", include_str!("pet/toybox.rs")),
+        // round 5: the frog's own hand (behaviour and drawing)
+        ("brain/frog.rs", include_str!("pet/brain/frog.rs")),
+        ("draw/frog.rs", include_str!("pet/draw/frog.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "Reg", "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",
@@ -658,6 +661,34 @@ pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[
             println!("sheet: {}", out.display());
         }
         raw
+    }
+}
+
+/// Write a finished BGRA sheet (`w` x `h`, opaque) as `measurements/ui/<name>`: the frog crew's contact sheet of the frog at work.
+pub(crate) fn save_sheet(name: &str, w: usize, h: usize, px: &[u8]) {
+    use windows::core::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), windows::Win32::Foundation::GENERIC_WRITE.0).unwrap();
+        let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+        enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+        let mut frame = None;
+        enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+        let frame = frame.unwrap();
+        frame.Initialize(None).unwrap();
+        frame.SetSize(w as u32, h as u32).unwrap();
+        let mut fmt = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut fmt).unwrap();
+        frame.WritePixels(h as u32, (w * 4) as u32, px).unwrap();
+        frame.Commit().unwrap();
+        enc.Commit().unwrap();
+        println!("sheet: {}", out.display());
     }
 }
 

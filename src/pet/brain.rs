@@ -7,6 +7,7 @@ use std::f32::consts::{PI, TAU};
 
 mod play;
 mod frog;
+pub use frog::frog_pen_tip;
 pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

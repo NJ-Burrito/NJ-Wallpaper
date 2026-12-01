@@ -14,31 +14,39 @@ pub fn stand_for(area: (f32, f32), heading: f32, kp: f32) -> (f32, f32) {
     (area.0 - (local.0 * c - local.1 * s), area.1 - (local.0 * s + local.1 * c))
 }
 
+/// The pen tip when the frog at `pos` faces `heading`, `t` seconds into the job: always at its right hand (`PEN_TIP` in its own frame), moved by the scribble.
+pub fn frog_pen_tip(pos: (f32, f32), heading: f32, kp: f32, t: f32) -> (f32, f32) {
+    let (s, c) = (heading + std::f32::consts::FRAC_PI_2).sin_cos();
+    let sc = scribble(t);
+    let local = ((PEN_TIP.0 + sc.0) * kp, (PEN_TIP.1 + sc.1) * kp);
+    (pos.0 + local.0 * c - local.1 * s, pos.1 + local.0 * s + local.1 * c)
+}
+
 /// The small scribble of the hand around the area, `t` seconds into the job (logical units, before `kp`): loops about 2 times a second, a few units wide.
 pub fn scribble(t: f32) -> (f32, f32) {
     ((t * 13.0).cos() * 6.5 + (t * 5.3).sin() * 3.0, (t * 16.0).sin() * 4.5 + (t * 6.1).cos() * 2.5)
 }
 
 impl Pet {
-    /// One frame of a frog's scribble after the strokes were asked for: the area being drawn, the frog standing behind its hand, the tip scribbling.
+    /// The area of the stroke being drawn now: the middle of its box, leaning a quarter of the way to where its ink has reached.
+    pub(super) fn frog_area(&self) -> Option<(f32, f32)> {
+        let (specs, origin) = self.ink.as_ref()?;
+        let now = specs.iter().rev().find(|s| self.t >= s.delay).or(specs.first())?;
+        let o = if now.anchor.is_some() { (origin.0 + now.at.0, origin.1 + now.at.1) } else { now.at };
+        let (l, t, r, b) = if now.kind.is_text() { tools::words_box(now) } else {
+            let pts = tools::stroke_points(now);
+            pts.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, q| (a.0.min(q.0), a.1.min(q.1), a.2.max(q.0), a.3.max(q.1)))
+        };
+        let head = tools::tip_of(now, (self.t - now.delay).max(0.0));
+        let c = ((l + r) / 2.0, (t + b) / 2.0);
+        Some((o.0 + c.0 * 0.75 + head.0 * 0.25, o.1 + c.1 * 0.75 + head.1 * 0.25))
+    }
+
+    /// One frame of a frog's scribble after the strokes were asked for: the frog stands so its hand is at the area being drawn, and the hand scribbles.
     pub(super) fn frog_pen(&mut self, w: &World) {
         let (kp, dt) = (w.kp(), self.fdt);
-        let area = {
-            let Some((specs, origin)) = &self.ink else { return };
-            let Some(now) = specs.iter().rev().find(|s| self.t >= s.delay).or(specs.first()) else { return };
-            let o = if now.anchor.is_some() { (origin.0 + now.at.0, origin.1 + now.at.1) } else { now.at };
-            let (l, t, r, b) = if now.kind.is_text() { tools::words_box(now) } else {
-                let pts = tools::stroke_points(now);
-                pts.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |a, q| (a.0.min(q.0), a.1.min(q.1), a.2.max(q.0), a.3.max(q.1)))
-            };
-            let head = tools::tip_of(now, (self.t - now.delay).max(0.0));
-            let c = ((l + r) / 2.0, (t + b) / 2.0);
-            (o.0 + c.0 * 0.75 + head.0 * 0.25, o.1 + c.1 * 0.75 + head.1 * 0.25)
-        };
-        let sc = scribble(self.t);
-        let tip = (area.0 + sc.0 * kp, area.1 + sc.1 * kp);
+        let Some(area) = self.frog_area() else { return };
         let color = self.ink.as_ref().and_then(|i| i.0.first()).map_or(0, |s| s.color);
-        self.gear = Some(Gear::Marker { tip, color });
         // facing up with the paper above it; with no room below the paper the frog stands above it and faces down
         let up = -std::f32::consts::FRAC_PI_2;
         let face = if stand_for(area, up, kp).1 > w.h - 40.0 * kp { -up } else { up };
@@ -51,6 +59,8 @@ impl Pet {
             (self.x, self.y) = clamp((self.x, self.y), w.w, w.h, kp, self.species);
             self.moving = true; self.cycle += dt * 6.0;
         }
+        // the pen is always in the hand, wherever the frog is: while it eases over to the paper the hand is not yet at the paper
+        self.gear = Some(Gear::Marker { tip: frog_pen_tip((self.x, self.y), self.heading, kp, self.t), color });
     }
 }
 
@@ -60,10 +70,6 @@ mod tests {
     use crate::pet::draw::{Scene, PEN_TIP};
     use crate::pet::icons::Kind;
     use crate::pet::tools::Tools;
-    use windows::core::*;
-    use windows::Win32::Foundation::GENERIC_WRITE;
-    use windows::Win32::Graphics::Imaging::*;
-    use windows::Win32::System::Com::*;
 
     pub(super) fn items() -> Vec<Item> {
         vec![Item { name: "Holiday Photos".into(), kind: Kind::Folder, l: 60.0, t: 200.0, r: 155.0, b: 320.0 }]
@@ -115,30 +121,6 @@ mod tests {
         } }
     }
 
-    fn save(name: &str, w: usize, h: usize, px: &[u8]) {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
-            let _ = std::fs::create_dir_all(out.parent().unwrap());
-            let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
-            let stream = wic.CreateStream().unwrap();
-            stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
-            let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
-            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
-            let mut frame = None;
-            enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
-            let frame = frame.unwrap();
-            frame.Initialize(None).unwrap();
-            frame.SetSize(w as u32, h as u32).unwrap();
-            let mut fmt = GUID_WICPixelFormat32bppBGRA;
-            frame.SetPixelFormat(&mut fmt).unwrap();
-            frame.WritePixels(h as u32, (w * 4) as u32, px).unwrap();
-            frame.Commit().unwrap();
-            enc.Commit().unwrap();
-            println!("sheet: {}", out.display());
-        }
-    }
-
     /// A frog's scribble: the pen tip stays a pen's length in front of the frog's right hand wherever the frog stands (the frog stands for it), the
     /// hand scribbles in small loops (the tip changes direction many times a second and never runs far from the area), and the frog faces the paper.
     #[test]
@@ -159,16 +141,20 @@ mod tests {
                 p.drain_events(); p.drain_sfx();
                 let pose = p.pose(&w);
                 let Some(Gear::Marker { tip, .. }) = pose.gear else { continue };
-                // where the tip is in the frog's own frame (x to its right, y down, head up), logical units at scale 1
+                // where the tip is in the frog's own frame (x to its right, y down, head up), logical units at scale 1: always at its hand
                 let (s, c) = (-(pose.heading + std::f32::consts::FRAC_PI_2)).sin_cos();
                 let (dx, dy) = ((tip.0 - pose.x) / k, (tip.1 - pose.y) / k);
                 let local = (dx * c - dy * s, dx * s + dy * c);
+                let off = (local.0 - PEN_TIP.0).hypot(local.1 - PEN_TIP.1);
+                assert!(off <= 12.0, "seed {seed}: the pen is {off:.1} units from where its hand holds it (t={:.2})", p.t);
+                // and once the frog has settled at its paper the hand is at the area being drawn, facing it
                 let still = (pose.x - prev.0).hypot(pose.y - prev.1) < 0.3 && p.t > 0.5;
                 prev = (pose.x, pose.y);
                 if still {
                     settled += 1;
-                    let off = (local.0 - PEN_TIP.0).hypot(local.1 - PEN_TIP.1);
-                    assert!(off <= 14.0, "seed {seed}: the pen is {off:.1} units from where its hand holds it (frog at {:.0},{:.0} heading {:.2}, tip {tip:?}, t={:.2})", pose.x, pose.y, pose.heading, p.t);
+                    let area = p.frog_area().unwrap();
+                    let gap = (tip.0 - area.0).hypot(tip.1 - area.1) / k;
+                    assert!(gap <= 14.0, "seed {seed}: settled, yet the pen is {gap:.1} units from the area it draws");
                     assert!(pose.heading.sin().abs() > 0.99, "seed {seed}: facing the paper (heading {})", pose.heading);
                 }
                 tips.push(tip);
@@ -214,7 +200,7 @@ mod tests {
         let mut sheet = vec![0u8; sw * sh * 4];
         for (i, (p, t)) in tiles.iter().enumerate() { tile(&mut sheet, sw, ((i % cols) * TILE.0, (i / cols) * TILE.1), p, t, &its); }
         let name = std::env::var("NJW_R5_NAME").unwrap_or_else(|_| "r5-frog-after.png".into());
-        save(&name, sw, sh, &sheet);
+        crate::pet_checks::save_sheet(&name, sw, sh, &sheet);
         assert!(tiles.len() >= 16, "only {} moments found", tiles.len());
     }
 }

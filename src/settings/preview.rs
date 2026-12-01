@@ -179,6 +179,12 @@ fn toys(sp: Species) -> Vec<Tile> {
     v.push(tile("toys", "marker", 8, 8.0, move |i, at| {
         let u = i as f32 / 8.0 * TAU;
         let tip = at.off(40.0 + 12.0 * u.sin(), 14.0 + 5.0 * u.cos());
+        if sp == Species::Frog {
+            // the frog holds the pen in its own right hand, facing the paper, and the hand scribbles in small loops
+            let p = Pose { heading: -FRAC_PI_2, ..near(at) };
+            let tip = brain::frog_pen_tip((p.x, p.y), p.heading, at.k() * p.scale, i as f32 * 0.07);
+            return Frame { poses: vec![Pose { gear: Some(Gear::Marker { tip, color: marker_color(sp) }), ..p }], nest: None };
+        }
         Frame { poses: vec![Pose { gear: Some(Gear::Marker { tip, color: marker_color(sp) }), ..near(at) }], nest: None }
     }));
     v.push(tile("toys", "nest", 6, 3.0, move |i, at| {
