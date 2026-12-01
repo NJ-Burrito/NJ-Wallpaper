@@ -1,4 +1,5 @@
 pub mod brain;
+pub mod colony;
 pub mod draw;
 pub mod host;
 pub mod icons;

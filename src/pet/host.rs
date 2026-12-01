@@ -167,9 +167,11 @@ impl Host {
             let at = self.brains[0].pos();
             b.place(at.0 + 150.0 * v.k * n as f32, at.1);
             b.leave_nest_alone();
+            b.slot = n as u8; // 1 = the kinder, brighter one, 2 = the grumpier, dimmer one
             self.brains.push(b);
         }
         self.brains.truncate(want);
+        self.painter.keep_slots(want as u8);
         if self.grab.is_some_and(|g| g >= want) || self.press.as_ref().is_some_and(|p| p.pet >= want) { self.grab = None; self.press = None; }
         for b in &mut self.brains { b.species = species; }
         self.species = species;
@@ -272,7 +274,7 @@ impl Host {
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,
             scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods,
-            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom, toys: &toys };
+            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom, toys: &toys, mates: &[] };
         // a dropped fly goes to the nearest pet
         let nearest = dbl.map(|(x, y)| (0..self.brains.len()).min_by(|&a, &b| {
             let d = |i: usize| { let q = self.brains[i].pos(); (q.0 - x).hypot(q.1 - y) };
@@ -280,9 +282,11 @@ impl Host {
         let mut calm = true;
         let mut poses = Vec::with_capacity(self.brains.len());
         let mut events: Vec<Ev> = Vec::new();
+        let all = super::brain::snapshot(&self.brains); // what each pet shows the others this frame
         for (i, b) in self.brains.iter_mut().enumerate() {
+            let mates: Vec<super::colony::Mate> = all.iter().filter(|m| m.slot != b.slot).copied().collect();
             let w = World { click_frog: click == Some(i), dbl: if nearest == Some(i) { dbl } else { None },
-                drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, ..base };
+                drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, mates: &mates, ..base };
             b.step(dt, &w);
             events.extend(b.drain_events());
             for s in b.drain_sfx() {
@@ -294,6 +298,7 @@ impl Host {
             calm &= b.calm();
             poses.push(pose);
         }
+        super::brain::route(&mut self.brains); // the notes the pets left for each other
         self.poses = poses; // in brain order: `press` and `grab` index into it
         self.ordered = self.poses.clone();
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
@@ -443,7 +448,7 @@ pub fn pose_sig(p: &Pose) -> Vec<i64> {
     let moving = matches!(p.anim, Anim::Walk | Anim::Held | Anim::Slide | Anim::Eat(_) | Anim::Chirp);
     let bub = p.bubble.as_ref().map_or(0, |b| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); b.hash(&mut h); (h.finish() >> 8) as i64 | 1 });
     let opt = |o: Option<(f32, f32)>| o.map_or([i64::MIN; 2], |(a, b)| [q(a, 2.0), q(b, 2.0)]);
-    let mut v = vec![q(p.x, 2.0), q(p.y, 2.0), q(p.lift, 2.0), q(p.heading, 30.0), q(p.squash, 20.0), anim, p.face as i64, p.feel as i64, p.zz as i64, p.cap as i64, p.dig as i64, bub,
+    let mut v = vec![q(p.x, 2.0), q(p.y, 2.0), q(p.lift, 2.0), q(p.heading, 30.0), q(p.squash, 20.0), anim, p.face as i64, p.feel as i64, p.slot as i64, p.zz as i64, p.cap as i64, p.dig as i64, bub,
         q(p.cheeks[0], 10.0), q(p.cheeks[1], 10.0), q(p.scale, 100.0), p.cut.is_some() as i64];
     v.extend(opt(p.look.map(|l| (l.0 * 8.0, l.1 * 8.0))));
     v.extend(opt(p.fly));
@@ -478,6 +483,7 @@ mod tests {
         assert_eq!(pose_sig(&rest), pose_sig(&breathe), "a breath and the clock are invisible");
         assert_ne!(pose_sig(&rest), pose_sig(&Pose { look: None, ..rest.clone() }), "a blink shows");
         assert_ne!(pose_sig(&rest), pose_sig(&Pose { x: 401.0, ..rest.clone() }), "a pixel's move shows");
+        assert_ne!(pose_sig(&rest), pose_sig(&Pose { slot: 1, ..rest.clone() }), "the same pet in another colour shows (the colony's second pet)");
         assert_ne!(pose_sig(&rest), pose_sig(&Pose { bubble: Some("Hi".into()), ..rest.clone() }));
         assert_ne!(pose_sig(&rest), pose_sig(&Pose { anim: Anim::Crouch, squash: -0.2, ..rest.clone() }));
         let happy = Pose { face: Face::Happy, ..rest.clone() };

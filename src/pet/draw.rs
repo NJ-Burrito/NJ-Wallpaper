@@ -167,7 +167,9 @@ pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1Solid
     /// The lizard's shadow, in logical units, +x towards the snout.
     liz_shadow: ID2D1PathGeometry1,
     /// Only the animal on screen is kept decoded (and its pick-up mask); the frog's cheeks only while the frog is.
-    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>> }
+    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>>,
+    /// Round 5: the colony's colour variants (the sprite sheet, or the frog's cheeks, tinted for slot 1 or 2), made on first use and kept only while that slot is in use.
+    tinted: RefCell<Vec<(Species, u8, bool, ID2D1Bitmap1)>> }
 
 const FONT: PCWSTR = w!("Thmanyah Sans");
 const NAVY: u32 = 0x15173A;
@@ -337,7 +339,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None) };
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -390,6 +392,27 @@ impl Painter {
         Ok((bmp, mask))
     }
 
+    /// The sprite sheet (or the frog's cheek sheet) as slot `slot` of the colony wears it: the same drawing with every colour's lightness and
+    /// saturation moved, the hue kept (`colony::tint_bgra`). The main pet's own sheet is returned as it is.
+    unsafe fn variant(&self, sp: Species, slot: u8, cheeks: bool) -> Result<ID2D1Bitmap1> {
+        if let Some(e) = self.tinted.borrow().iter().find(|e| e.0 == sp && e.1 == slot && e.2 == cheeks) { return Ok(e.3.clone()); }
+        self.tinted.borrow_mut().retain(|e| e.0 == sp); // the animal before it has gone
+        let conv = self.decode(if cheeks { CHEEKS_PNG } else { art(sp).png })?;
+        let (mut w, mut h) = (0u32, 0u32);
+        conv.GetSize(&mut w, &mut h)?;
+        let stride = w * 4;
+        let mut buf = vec![0u8; (stride * h) as usize];
+        conv.CopyPixels(&WICRect { X: 0, Y: 0, Width: w as i32, Height: h as i32 }, stride, &mut buf)?;
+        super::colony::tint_bgra(&mut buf, slot);
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let bmp = self.dc.CreateBitmapFromWicBitmap(&wic.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat32bppPBGRA, stride, &buf)?, None)?;
+        self.tinted.borrow_mut().push((sp, slot, cheeks, bmp.clone()));
+        Ok(bmp)
+    }
+
+    /// Slots `n` and above are not in the colony (any more): drop their variants.
+    pub fn keep_slots(&self, n: u8) { self.tinted.borrow_mut().retain(|e| e.1 < n); }
+
     /// Is the screen point `pt` on the pet's own pixels (with a little slack)? Used to pick it up.
     pub fn hit(&self, p: &Pose, k: f32, pt: (f32, f32)) -> bool {
         let Ok((_, mask)) = (unsafe { self.sheet(p.species) }) else { return false };
@@ -420,6 +443,8 @@ impl Painter {
         let a = art(p.species);
         let body = p.species.body();
         let (bmp, _) = self.sheet(p.species)?;
+        let bmp = if p.slot == 0 { bmp } else { self.variant(p.species, p.slot, false).unwrap_or(bmp) };
+        let lid = super::colony::tint_rgb(a.lid, p.slot); // a closed lid is skin: it wears the body's colour
         let id = Matrix3x2::identity();
         let lay = layout(p, k);
         let kp = lay.kp;
@@ -507,14 +532,14 @@ impl Painter {
                 } else {
                     // a closed lid: the socket filled with skin and a curved lash line (an arch when content, a bowl when asleep)
                     let (rx, ry) = (8.9 * s * u, 9.7 * s * u);
-                    dc.FillEllipse(&el(ex, ey, rx, ry), self.c(a.lid, 1.0));
+                    dc.FillEllipse(&el(ex, ey, rx, ry), self.c(lid, 1.0));
                     let w = 2.0 * u;
                     let dip = if matches!(face, Face::Sated | Face::Happy) { -3.4 } else { 2.6 };
                     let (l, r, mid) = (pt(ex - 6.0 * s * u, ey - 0.5 * s * u), pt(ex + 6.0 * s * u, ey - 0.5 * s * u), pt(ex, ey + dip * s * u));
                     dc.DrawLine(l, mid, self.c(0x2A2118, 1.0), w, None);
                     dc.DrawLine(mid, r, self.c(0x2A2118, 1.0), w, None);
                 }
-                if look.is_some() { self.lid(&lay, face, ex, ey, s, inner, a.lid); }
+                if look.is_some() { self.lid(&lay, face, ex, ey, s, inner, lid); }
             }
             dc.SetTransform(&m);
         }
@@ -584,6 +609,7 @@ impl Painter {
     /// The frog's two cheeks, each bulging and pushed back by its own spring value `j` (+) or squeezed (-).
     unsafe fn draw_cheeks(&self, p: &Pose, lay: &Lay) {
         let Some(bmp) = self.cheeks.borrow().clone() else { return };
+        let bmp = if p.slot == 0 { bmp } else { self.variant(Species::Frog, p.slot, true).unwrap_or(bmp) };
         for i in 0..2 {
             let (r, t) = cheek_local(lay.ang, lay.u, i, p.cheeks[i]);
             self.dc.SetTransform(&Self::local(lay, r, t));

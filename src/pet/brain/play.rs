@@ -157,7 +157,7 @@ impl Pet {
                 },
                 None => (self.x, self.y),
             },
-            Goal::Home => self.nest_of(w).map(|n| (n.0, n.1 + 6.0 * k)).unwrap_or((self.x, self.y)),
+            Goal::Home => self.home_spot(w).unwrap_or((self.x, self.y)),
             Goal::MoveNest => match (self.nest_of(w), self.nest_to) {
                 (Some(n), Some(to)) => { let (dx, dy) = (to.0 - n.0, to.1 - n.1); let d = dx.hypot(dy).max(1.0); (n.0 - dx / d * 58.0 * w.kp(), n.1 - dy / d * 58.0 * w.kp()) }
                 _ => (self.x, self.y),
@@ -310,8 +310,8 @@ impl Pet {
         if first {
             let r = self.roll();
             let it = item.and_then(|i| w.items.get(i));
-            let topic = scrawl::topic(self.species, it.and_then(scrawl::name_words), r);
-            let g = scrawl::group(self.species, &topic, w.k, marker_color(self.species), w.ar, r | 1);
+            let topic = self.mate_topic(w, scrawl::topic(self.species, it.and_then(scrawl::name_words), r), r);
+            let g = scrawl::group_as(self.species, &topic, w.k, marker_color(self.species), w.ar, r | 1, &self.signs(w));
             let specs = scrawl::place(&g, it, (self.x + 40.0 * kp, self.y - g.h * 0.8), (w.w, w.h), w.k);
             let s = line(self.species, "ink", w.ar); self.say(s, 2.0);
             // the whole scribble, then a beat before the pet puts the marker down; the marker squeaks while the pen is on the paper

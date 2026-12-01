@@ -31,7 +31,9 @@ pub type Homes = [(Species, (f32, f32))];
 
 /// The status as JSON text: one entry per pet, hunger as a fraction (1.0 = hungry enough to hunt), rounded to 1 %, and the nests.
 pub fn render(stats: &[(Species, Feel, f32)], homes: &Homes, unix: u64) -> String {
-    let pets: Vec<Value> = stats.iter().map(|&(s, f, h)| json!({"animal": animal_name(s), "feel": feel_name(f), "hunger": (h.clamp(0.0, 1.5) as f64 * 100.0).round() / 100.0})).collect();
+    // the stats come in slot order: 0 the main pet, 1 the kinder one, 2 the grumpier one, each with its own name (see `pet::colony`)
+    let pets: Vec<Value> = stats.iter().enumerate().map(|(i, &(s, f, h))| json!({"animal": animal_name(s), "slot": i, "name": crate::pet::colony::name(s, i as u8, false), "name_ar": crate::pet::colony::name(s, i as u8, true),
+        "feel": feel_name(f), "hunger": (h.clamp(0.0, 1.5) as f64 * 100.0).round() / 100.0})).collect();
     let nests: serde_json::Map<String, Value> = homes.iter().map(|&(s, (x, y))| (animal_name(s).to_string(), json!([(x as f64 * 1000.0).round() / 1000.0, (y as f64 * 1000.0).round() / 1000.0]))).collect();
     json!({"ts": unix, "pets": pets, "nests": nests}).to_string()
 }
@@ -95,6 +97,8 @@ mod tests {
         let s = render(&[(Species::Frog, Feel::Happy, 0.4567), (Species::Frog, Feel::Angry, 2.5)], &[], 1000);
         let v: Value = serde_json::from_str(&s).unwrap();
         assert_eq!(v["pets"][0]["animal"], "Frog");
+        assert_eq!((v["pets"][0]["slot"].as_u64(), v["pets"][0]["name"].as_str(), v["pets"][0]["name_ar"].as_str()), (Some(0), Some("Froggo"), Some("ضفدوع")));
+        assert_eq!((v["pets"][1]["slot"].as_u64(), v["pets"][1]["name"].as_str(), v["pets"][1]["name_ar"].as_str()), (Some(1), Some("Froggo Jr"), Some("ضفدوع الصغير")), "the second pet is named for what it is");
         assert_eq!(v["pets"][0]["feel"], "Happy");
         assert!((v["pets"][0]["hunger"].as_f64().unwrap() - 0.46).abs() < 1e-6, "rounded to 1 %");
         assert_eq!(v["pets"][1]["hunger"], 1.5, "capped");

@@ -20,6 +20,9 @@ fn pet_module_has_no_writes() {
         ("draw/props.rs", include_str!("pet/draw/props.rs")),
         // round 4: what the pets scribble, and the toys Nader summons
         ("scrawl.rs", include_str!("pet/scrawl.rs")),
+        // round 5: the colony (personalities, social rules, names, colour variants) and its part of the pet's mind
+        ("colony.rs", include_str!("pet/colony.rs")),
+        ("brain/social.rs", include_str!("pet/brain/social.rs")),
         ("toybox.rs", include_str!("pet/toybox.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
