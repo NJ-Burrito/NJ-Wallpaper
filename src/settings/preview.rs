@@ -12,7 +12,7 @@
 use super::{push, Proxy};
 use crate::pet::brain::{self, eat_len, toy_of, Anim, EatKind, Eating, Face, Feel, Gear, Lure, Pose, PropKind, PropPose, Sfx, Species, HELD_LIFT};
 use crate::pet::colony;
-use crate::pet::draw::{art, row_of, NestDraw, Painter, Scene};
+use crate::pet::draw::{art, home_scale, row_of, NestDraw, Painter, Scene};
 use crate::pet::sound::{clip_for, Audio, CLIPS};
 use crate::pet::tools::Tools;
 use serde_json::{json, Value};
@@ -43,6 +43,10 @@ impl At {
     /// A point `dx`, `dy` painter units from the stand point.
     fn off(&self, dx: f32, dy: f32) -> (f32, f32) { (self.o.0 + dx * self.k(), self.o.1 + dy * self.k()) }
 }
+
+/// The nest tile is drawn smaller than the other tiles when the home is bigger than the tile (a lily pad is 217 units across): by the
+/// factor that keeps the whole home inside the 128 px tile.
+fn nest_zoom(sp: Species) -> f32 { (120.0 / (140.0 * K * home_scale(sp))).min(1.0) }
 
 /// One frame: the animals to paint and, for the nest tile, the nest.
 pub struct Frame { pub poses: Vec<Pose>, pub nest: Option<NestDraw> }
@@ -194,7 +198,8 @@ fn toys(sp: Species) -> Vec<Tile> {
         // the nest and the animal in it sit in the middle of the tile, whatever the animal's own stand point
         let c = (at.cell.0 + 64.0 * at.s, at.cell.1 + 84.0 * at.s);
         let nest = NestDraw { species: sp, x: c.0, y: c.1, moving: false };
-        Frame { poses: vec![Pose { x: c.0, y: c.1, zz: true, cap: true, look: None, fx: i as f32 * 0.4, heading: if sp == Species::Penguin { FRAC_PI_2 } else { -2.4 }, ..Pose::at_rest(sp) }], nest: Some(nest) }
+        // asleep as the brain puts it to bed: on the home's resting spot, 6 units below its position, lying the way the home was made for
+        Frame { poses: vec![Pose { x: c.0, y: c.1 + 6.0 * at.k() * nest_zoom(sp), zz: true, cap: true, look: None, fx: i as f32 * 0.4, heading: sp.home_heading().unwrap_or(FRAC_PI_2), ..Pose::at_rest(sp) }], nest: Some(nest) }
     }));
     v
 }
@@ -311,8 +316,8 @@ pub fn render(sp: Species, tl: &[Tile], cell: u32) -> Result<Vec<u8>> {
                 let (x0, y0) = ((i as u32 * cell) as f32, (row as u32 * cell) as f32);
                 let at = At { o: (x0 + stand(sp).0 * s, y0 + stand(sp).1 * s), cell: (x0, y0), s };
                 let f = (t.make)(i, at);
-                let sc = Scene { poses: &f.poses, nest: f.nest, tools: &tools, items: &[] };
-                painter.draw_scene(&tex, &sc, at.k(), (w as f32, h as f32), false, Some((x0 as i32, y0 as i32, (x0 as u32 + cell) as i32, (y0 as u32 + cell) as i32)))?;
+                let sc = Scene { poses: &f.poses, nest: f.nest, colony: &[], tools: &tools, items: &[] };
+                painter.draw_scene(&tex, &sc, at.k() * f.nest.map_or(1.0, |n| nest_zoom(n.species)), (w as f32, h as f32), false, Some((x0 as i32, y0 as i32, (x0 as u32 + cell) as i32, (y0 as u32 + cell) as i32)))?;
             }
         }
         drop(painter);

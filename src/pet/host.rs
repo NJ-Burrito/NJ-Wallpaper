@@ -33,6 +33,9 @@ struct Shared { items: Mutex<(Vec<DesktopItem>, bool)>, awake: AtomicBool, stop:
 /// `over`: the pets are drawn on the overlay above the icons (then `scale` is 1 and `size` is the monitor's size).
 pub struct View { pub mon: RECT, pub scale: f32, pub size: (i32, i32), pub k: f32, pub over: bool }
 
+/// Pets in a colony, at most (each has a home).
+const MAXPETS: usize = crate::pet::colony::MAX;
+
 /// A press on a pet that is not yet a click or a pick-up.
 struct Press { pet: usize, at: POINT, since: Instant }
 
@@ -92,13 +95,16 @@ pub struct Host {
     tools_on: bool,
     /// The icons on this screen as the last frame saw them (strokes and costumes hang on them).
     items: Vec<Item>,
-    /// Each animal's nest, as a fraction of the screen, and where this animal's is now (overlay pixels).
-    homes: Vec<(Species, (f32, f32))>,
-    home: Option<(f32, f32)>,
+    /// Each pet's home, as a fraction of the screen: (animal, slot, where). Every pet of the colony has its own; they are kept for good, so
+    /// a third pet that is switched off and on again finds its home where it left it.
+    homes: Vec<(Species, u8, (f32, f32))>,
+    /// Where each slot's home is now (overlay pixels) and whether its pet is carrying it; `colony_homes` is the drawing of slots 1 and 2.
+    nests: [Option<(f32, f32)>; MAXPETS],
+    nests_moving: [bool; MAXPETS],
+    colony_homes: Vec<(u8, NestDraw)>,
     home_size: (i32, i32),
-    /// The animal the current `home` belongs to (each animal has its own nest).
+    /// The animal the current homes belong to (each animal has its own).
     home_for: Species,
-    nest_moving: bool,
     species: Species,
     /// The cursor is on a pet's own pixels (the overlay then takes the click so the icon under the pet does not get it).
     pub hover: bool,
@@ -133,7 +139,7 @@ fn work_bottom() -> Option<i32> {
 }
 
 impl Host {
-    pub fn new(gfx: &Gfx, size: (i32, i32), homes: Vec<(Species, (f32, f32))>) -> Result<Host> {
+    pub fn new(gfx: &Gfx, size: (i32, i32), homes: Vec<(Species, u8, (f32, f32))>) -> Result<Host> {
         let shared = Arc::new(Shared::default());
         shared.awake.store(true, Ordering::Relaxed);
         let s2 = shared.clone();
@@ -141,7 +147,7 @@ impl Host {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
             last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
-            ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, home: None, home_size: (0, 0), home_for: Species::Frog, nest_moving: false,
+            ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, nests: [None; MAXPETS], nests_moving: [false; MAXPETS], colony_homes: Vec::new(), home_size: (0, 0), home_for: Species::Frog,
             species: Species::Frog, hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
     }
 
@@ -166,7 +172,6 @@ impl Host {
             let mut b = Pet::new(self.seed.wrapping_add(7919 * (n + 1)), v.size.0 as f32, v.size.1 as f32);
             let at = self.brains[0].pos();
             b.place(at.0 + 150.0 * v.k * n as f32, at.1);
-            b.leave_nest_alone();
             b.slot = n as u8; // 1 = the kinder, brighter one, 2 = the grumpier, dimmer one
             self.brains.push(b);
         }
@@ -266,29 +271,34 @@ impl Host {
         let over = v.over;
         let tools_on = over && cfg.tools;
         let ready = self.shared.ready.load(Ordering::Relaxed);
-        let home = if over && ready { self.nest_for(v, &items) } else { None };
-        // an icon dropped on the nest (or a stored nest over today's icons): the pet that keeps house moves it at its next rest
-        if let (Some(h), false) = (home, self.nest_moving) { if tools::clearance(&items, h, v.k) < 0.0 { if let Some(b) = self.brains.first_mut() { b.move_house_soon(); } } }
+        let homes_now: [Option<(f32, f32)>; MAXPETS] = if over && ready { self.nests_for(v, &items) } else { [None; MAXPETS] };
+        // an icon dropped on a home (or a stored home over today's icons): its pet moves house at its next rest
+        for (i, b) in self.brains.iter_mut().enumerate() {
+            if let (Some(h), false) = (homes_now[i], self.nests_moving[i]) { if tools::clearance(&items, h, v.k) < 0.0 { b.move_house_soon(); } }
+        }
         let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(v.size.1 as f32);
         let toys = self.tools.toys.clone();
         let base = World { w: v.size.0 as f32, h: v.size.1 as f32, k: v.k, hour, items: &items, bin_full, cursor,
             cursor_still_s: now.duration_since(self.still_since).as_secs_f32(), click_frog: false, dbl: None, hunt: cfg.hunt, ar,
             scale, energy: cfg.energy(), eat: cfg.eat, talk: cfg.talk, night_sleep: cfg.night_sleep, floor, drag: Drag::None, moods: cfg.moods,
-            over, tools: tools_on, mischief: cfg.mischief(), nest: home, bottom, toys: &toys, mates: &[] };
+            over, tools: tools_on, mischief: cfg.mischief(), nest: None, other_homes: &[], bottom, toys: &toys, mates: &[] };
         // a dropped fly goes to the nearest pet
         let nearest = dbl.map(|(x, y)| (0..self.brains.len()).min_by(|&a, &b| {
             let d = |i: usize| { let q = self.brains[i].pos(); (q.0 - x).hypot(q.1 - y) };
             d(a).total_cmp(&d(b)) }).unwrap_or(0));
         let mut calm = true;
         let mut poses = Vec::with_capacity(self.brains.len());
-        let mut events: Vec<Ev> = Vec::new();
+        let mut events: Vec<(usize, Ev)> = Vec::new();
+        let n_pets = self.brains.len();
         let all = super::brain::snapshot(&self.brains); // what each pet shows the others this frame
         for (i, b) in self.brains.iter_mut().enumerate() {
             let mates: Vec<super::colony::Mate> = all.iter().filter(|m| m.slot != b.slot).copied().collect();
+            // this pet's own home, and the others' (its house is never moved onto one of them)
+            let others: Vec<(f32, f32)> = (0..n_pets).filter(|&j| j != i).filter_map(|j| homes_now[j]).collect();
             let w = World { click_frog: click == Some(i), dbl: if nearest == Some(i) { dbl } else { None },
-                drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, mates: &mates, ..base };
+                drag: if drag.0 == Some(i) { drag.1 } else { Drag::None }, mates: &mates, nest: homes_now[i], other_homes: &others, ..base };
             b.step(dt, &w);
-            events.extend(b.drain_events());
+            events.extend(b.drain_events().into_iter().map(|e| (i, e)));
             for s in b.drain_sfx() {
                 // a bubble's own call only when the bubble is shown
                 if cfg.sound && (cfg.bubbles || !matches!(s, super::brain::Sfx::Bubble(_))) { self.audio.play(s, species, cfg.volume, now); }
@@ -303,6 +313,7 @@ impl Host {
         self.ordered = self.poses.clone();
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
         self.take_events(events, v, tools_on);
+        self.colony_homes = (1..self.brains.len().min(MAXPETS)).filter_map(|i| self.nests[i].map(|(x, y)| (i as u8, NestDraw { species, x, y, moving: self.nests_moving[i] }))).collect();
         // the toys roll; one that leaves the screen is deleted
         let gone = toybox::step(&mut self.tools.toys, dt.clamp(0.0, 0.1), v.size.0 as f32, v.size.1 as f32);
         if !gone.is_empty() {
@@ -316,42 +327,48 @@ impl Host {
         self.tools.reanchor(&items, dt);
         let animating = self.tools.tick(dt);
         self.items = items;
-        calm && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nest_moving
+        calm && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nests_moving.iter().any(|&m| m)
     }
 
-    /// The nest of the animal now on the desktop (overlay pixels): the stored one, or a free spot picked once.
-    fn nest_for(&mut self, v: &View, items: &[Item]) -> Option<(f32, f32)> {
-        if self.home.is_some() && self.home_size == v.size && self.home_for == self.species { return self.home; }
+    /// The homes of the pets now on the desktop (overlay pixels), one per pet: each the stored one, or a free spot picked once, apart from
+    /// the homes already there (the first one also from the top left, where the pets start).
+    fn nests_for(&mut self, v: &View, items: &[Item]) -> [Option<(f32, f32)>; MAXPETS] {
         let (w, h) = (v.size.0 as f32, v.size.1 as f32);
+        if self.home_size != v.size || self.home_for != self.species { self.nests = [None; MAXPETS]; self.nests_moving = [false; MAXPETS]; }
         self.home_size = v.size;
         self.home_for = self.species;
-        let stored = self.homes.iter().find(|e| e.0 == self.species).map(|e| e.1);
-        self.home = Some(match stored {
-            Some(f) => tools::from_frac(f, w, h),
-            None => {
-                // first time: a free spot at the lower right, away from the icons
-                let mut s = self.seed | 1;
-                let mut roll = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s };
-                let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(h);
-                let p = tools::free_spot(items, w, h, v.k, bottom, &[(w * 0.1, h * 0.3)], &mut roll);
-                self.set_home(p, w, h);
-                p
-            }
-        });
-        self.home
+        let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(h);
+        for slot in 0..self.brains.len().min(MAXPETS) {
+            if self.nests[slot].is_some() { continue; }
+            let stored = self.homes.iter().find(|e| e.0 == self.species && e.1 == slot as u8).map(|e| e.2);
+            self.nests[slot] = Some(match stored {
+                Some(f) => tools::from_frac(f, w, h),
+                None => {
+                    // first time: a free spot, away from the icons and the other homes
+                    let mut s = (self.seed ^ (slot as u32 + 1).wrapping_mul(0x9E37_79B9)) | 1;
+                    let mut roll = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s };
+                    let mut avoid: Vec<(f32, f32)> = self.nests.iter().flatten().copied().collect();
+                    if slot == 0 { avoid.push((w * 0.1, h * 0.3)); }
+                    let p = tools::free_spot(items, w, h, v.k, bottom, &avoid, &mut roll);
+                    self.set_home(slot, p, w, h);
+                    p
+                }
+            });
+        }
+        self.nests
     }
 
-    fn set_home(&mut self, p: (f32, f32), w: f32, h: f32) {
+    fn set_home(&mut self, slot: usize, p: (f32, f32), w: f32, h: f32) {
         let f = tools::to_frac(p, w, h);
-        match self.homes.iter_mut().find(|e| e.0 == self.species) { Some(e) => e.1 = f, None => self.homes.push((self.species, f)) }
+        match self.homes.iter_mut().find(|e| e.0 == self.species && e.1 == slot as u8) { Some(e) => e.2 = f, None => self.homes.push((self.species, slot as u8, f)) }
     }
 
-    /// What the pets asked for on the overlay: the pushed nest, its new home, strokes, costumes.
-    fn take_events(&mut self, events: Vec<Ev>, v: &View, tools_on: bool) {
-        for e in events {
+    /// What the pets asked for on the overlay: a pushed nest, its new home (from the pet `i` it belongs to), strokes, costumes.
+    fn take_events(&mut self, events: Vec<(usize, Ev)>, v: &View, tools_on: bool) {
+        for (i, e) in events {
             match e {
-                Ev::Nest(p) => { self.home = Some(p); self.nest_moving = true; }
-                Ev::NestDropped(p) => { self.home = Some(p); self.nest_moving = false; self.set_home(p, v.size.0 as f32, v.size.1 as f32); }
+                Ev::Nest(p) => if i < MAXPETS { self.nests[i] = Some(p); self.nests_moving[i] = true; },
+                Ev::NestDropped(p) => if i < MAXPETS { self.nests[i] = Some(p); self.nests_moving[i] = false; self.set_home(i, p, v.size.0 as f32, v.size.1 as f32); },
                 Ev::Stroke(s) => if tools_on { dev_log(&format!("pets: a {:?} stroke", s.kind)); self.tools.add_stroke(s); },
                 Ev::Costume(c) => if tools_on { dev_log(&format!("pets: a {:?} costume on {}", c.kind, c.anchor)); self.tools.add_costume(c); },
                 Ev::Bat { id, vx, vy } => if let Some(t) = self.tools.toys.iter_mut().find(|t| t.id == id && !t.held) { t.vx = vx; t.vy = vy; dev_log("toys: the pet batted one"); },
@@ -359,14 +376,14 @@ impl Host {
         }
     }
 
-    /// The nests to keep in the status file (as fractions of the screen).
-    pub fn homes(&self) -> &[(Species, (f32, f32))] { &self.homes }
+    /// The homes to keep in the status file (as fractions of the screen).
+    pub fn homes(&self) -> &[(Species, u8, (f32, f32))] { &self.homes }
 
     /// True when what the overlay shows differs from the last frame sent (a pet moved, a bubble came, a stroke is being drawn ...).
     /// Marks the frame as sent, so call it once per frame.
     pub fn changed(&mut self) -> bool {
         let now: Vec<Vec<i64>> = self.ordered.iter().map(pose_sig).collect();
-        let c = now != self.shown || self.tools.animating() || self.nest_moving;
+        let c = now != self.shown || self.tools.animating() || self.nests_moving.iter().any(|&m| m);
         self.shown = now;
         c
     }
@@ -381,7 +398,7 @@ impl Host {
 
     /// Everything one overlay frame shows.
     pub fn scene(&self) -> Scene<'_> {
-        Scene { poses: &self.ordered, nest: self.home.map(|(x, y)| NestDraw { species: self.species, x, y, moving: self.nest_moving }), tools: &self.tools, items: &self.items }
+        Scene { poses: &self.ordered, nest: self.nests[0].map(|(x, y)| NestDraw { species: self.species, x, y, moving: self.nests_moving[0] }), colony: &self.colony_homes, tools: &self.tools, items: &self.items }
     }
 
     /// Nader summoned a toy (the tray or the settings page): it drops onto the desktop. False when there is no overlay to show it on or

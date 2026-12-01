@@ -476,7 +476,7 @@ fn render_round_three_sheets() {
         // each pass paints the whole scene with one nest, clipped to that nest's box (the first one unclipped)
         let nests = [(Species::Frog, 350.0f32, 255.0f32), (Species::Cricket, 700.0, 255.0), (Species::Lizard, 1050.0, 255.0), (Species::Penguin, 1400.0, 255.0)];
         for (i, &(sp, nx, ny)) in nests.iter().enumerate() {
-            let sc = Scene { poses: &poses, nest: Some(NestDraw { species: sp, x: nx, y: ny, moving: false }), tools: &tools, items: &icons };
+            let sc = Scene { poses: &poses, nest: Some(NestDraw { species: sp, x: nx, y: ny, moving: false }), colony: &[], tools: &tools, items: &icons };
             let clip = (i > 0).then_some((nx as i32 - 80, ny as i32 - 80, nx as i32 + 80, ny as i32 + 70));
             painter.draw_scene(&tex, &sc, k, (w as f32, h as f32), false, clip).expect("draw the scene");
         }
@@ -588,7 +588,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
             gfx.ctx.Unmap(&st, 0);
             rows
         };
-        let scene = |p: &'static [Pose]| Scene { poses: p, nest, tools: &tools, items: &icons };
+        let scene = |p: &'static [Pose]| Scene { poses: p, nest, colony: &[], tools: &tools, items: &icons };
         let mut last: Vec<crate::pet::draw::Rect4> = Vec::new();
         let mut most_boxes = 0;
         for (n, f) in frames.iter().enumerate() {
@@ -714,7 +714,7 @@ fn paint_steps(painter: &crate::pet::draw::Painter, tex: &windows::Win32::Graphi
     let mut last = vec![];
     for n in 0..=steps {
         if n > 0 { tools.tick(1.0 / 60.0); }
-        let sc = Scene { poses: &[], nest: None, tools, items };
+        let sc = Scene { poses: &[], nest: None, colony: &[], tools, items };
         let now = dynamic_boxes(&sc, k, size);
         let rects = if n == 0 { vec![(0, 0, size.0 as i32, size.1 as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
         for r in &rects { painter.draw_scene(tex, &sc, k, size, false, Some(*r)).unwrap(); }
@@ -822,7 +822,7 @@ fn render_the_scribble_sheet() {
     }
     tools.tick(30.0);
     let raw = render_png("play4-scribbles.png", (w, h), [58, 44, 40], &icons, &|painter, tex| {
-        let sc = crate::pet::draw::Scene { poses: &[], nest: None, tools: &tools, items: &icons };
+        let sc = crate::pet::draw::Scene { poses: &[], nest: None, colony: &[], tools: &tools, items: &icons };
         painter.draw_scene(tex, &sc, k, size, false, None).unwrap();
     });
     let area = |x0: f32, y0: f32, x1: f32, y1: f32| painted_in(&raw, w as usize, (x0 as usize, y0 as usize, (x1 as usize).min(w as usize), (y1 as usize).min(h as usize)));
@@ -888,7 +888,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint_with_words_and_toys() {
             let now_ids: Vec<u32> = tools.toys.iter().map(|t| t.id).collect();
             let pose = Pose { x: 100.0 + n as f32 * 6.0, y: 230.0, heading: 0.3, bubble: (n % 60 < 30).then(|| "Comfy, this Holiday folder!".to_string()), ..Pose::at_rest(Species::Lizard) };
             let poses = [pose];
-            let sc = Scene { poses: &poses, nest: None, tools: &tools, items: &[] };
+            let sc = Scene { poses: &poses, nest: None, colony: &[], tools: &tools, items: &[] };
             let now = dynamic_boxes(&sc, k, size);
             // (the layer repaints whole when the set of toys changes, as `still_sig` says)
             let rects = if n == 0 || now_ids != ids { vec![(0, 0, w as i32, h as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
@@ -927,7 +927,7 @@ fn render_homes_sheet() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let gfx = Gfx::new().expect("d3d device");
-        let (w, h) = (1500u32, 960u32);
+        let (w, h) = (2200u32, 1100u32);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
@@ -938,16 +938,16 @@ fn render_homes_sheet() {
         let size = (w as f32, h as f32);
         let species = [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin];
         // (row centre y, k, with the animal asleep on it)
-        let rows = [(150.0f32, 1.25f32, false), (390.0, 1.25, true), (760.0, 2.5, false)];
+        let rows = [(150.0f32, 1.25f32, false), (390.0, 1.25, true), (840.0, 2.5, false)];
         let mut boxes = Vec::new();
         for &(ry, k, pet) in &rows {
             for (i, &sp) in species.iter().enumerate() {
-                let (nx, ny) = (190.0 + i as f32 * 370.0, ry);
+                let (nx, ny) = (290.0 + i as f32 * 540.0, ry);
                 let nest = NestDraw { species: sp, x: nx, y: ny, moving: false };
                 let b = nest_bbox(&nest, k, size);
-                let pose = Pose { x: nx, y: ny + 6.0 * k, heading: 0.4, zz: pet, cap: pet && sp == Species::Frog, look: None, scale: k / 1.25, ..Pose::at_rest(sp) };
+                let pose = Pose { x: nx, y: ny + 6.0 * k, heading: sp.home_heading().unwrap_or(0.4), zz: pet, cap: pet && sp == Species::Frog, look: None, scale: k / 1.25, ..Pose::at_rest(sp) };
                 let poses = if pet { vec![pose] } else { vec![] };
-                let sc = Scene { poses: &poses, nest: Some(nest), tools: &tools, items: &[] };
+                let sc = Scene { poses: &poses, nest: Some(nest), colony: &[], tools: &tools, items: &[] };
                 painter.draw_scene(&tex, &sc, k, size, false, Some(b)).expect("draw the home");
                 boxes.push((sp, k, pet, b));
             }
@@ -1000,8 +1000,9 @@ fn render_homes_sheet() {
     }
 }
 
-/// The homes' sheet (`assets/pets/nests.png`) is 2 x 2 cells of 280 x 224: each cell is painted, and a 4 px band along every cell edge is
-/// fully transparent (so filtering never pulls a neighbour's paint into a home, and the drawing stays inside `nest_bbox`). The sheet stays small.
+/// The homes' sheet (`assets/pets/nests.png`) is 2 x 3 cells of 280 x 224: the four homes, then in the third row the front layer painted over
+/// the sleeper (the cricket's quilt) and an empty cell. Each cell is painted, and a 4 px band along every cell edge is fully transparent (so
+/// filtering never pulls a neighbour's paint into a home, and the drawing stays inside `nest_bbox`). The sheet stays small.
 #[test]
 fn the_homes_sheet_has_four_painted_cells_with_a_clear_gutter() {
     use windows::core::*;
@@ -1019,16 +1020,16 @@ fn the_homes_sheet_has_four_painted_cells_with_a_clear_gutter() {
         conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).unwrap();
         let (mut w, mut h) = (0u32, 0u32);
         conv.GetSize(&mut w, &mut h).unwrap();
-        assert_eq!((w, h), (560, 448), "two columns and two rows of 280 x 224");
+        assert_eq!((w, h), (560, 672), "two columns and three rows of 280 x 224");
         let mut buf = vec![0u8; (w * h * 4) as usize];
         conv.CopyPixels(std::ptr::null(), w * 4, &mut buf).unwrap();
         (w as usize, buf)
     };
-    for (i, name) in ["frog", "cricket", "lizard", "penguin"].into_iter().enumerate() {
+    for (i, name) in ["frog", "cricket", "lizard", "penguin", "cricket front", "(empty)"].into_iter().enumerate() {
         let (x0, y0) = ((i % 2) * 280, (i / 2) * 224);
         let a = |x: usize, y: usize| buf[((y0 + y) * w + x0 + x) * 4 + 3];
         let painted = (0..224).flat_map(|y| (0..280).map(move |x| (x, y))).filter(|&(x, y)| a(x, y) > 40).count();
-        assert!(painted > 14_000, "{name}: only {painted} painted pixels");
+        match i { 4 => assert!((3_000..14_000).contains(&painted), "{name}: {painted} painted pixels (a quilt, not a whole home)"), 5 => assert_eq!(painted, 0, "the spare cell stays empty"), _ => assert!(painted > 14_000, "{name}: only {painted} painted pixels") }
         let edge = (0..224).flat_map(|y| (0..280).map(move |x| (x, y))).filter(|&(x, y)| (x < 4 || y < 4 || x >= 276 || y >= 220) && a(x, y) > 0).count();
         assert_eq!(edge, 0, "{name}: paint in the 4 px gutter of its cell");
     }

@@ -6,8 +6,10 @@
 <title>NJ-Wallpaper · homes</title>
 <!-- The one source of the four homes (nests) the pets sleep in. Open it to preview; tools/make-nests.ps1 opens it with #sheet=nests
      and renders assets/pets/nests.png, which the app embeds (src/pet/draw/props.rs, `NEST_PNG`).
-     LAYOUT (the contract with props.rs): one transparent sheet, 2 columns x 2 rows of 280 x 224 px cells: frog (lily pad),
-     cricket (leaf hut), lizard (warm rock), penguin (igloo), in that order. A cell is 140 x 112 logical units (2 px per unit);
+     LAYOUT (the contract with props.rs): one transparent sheet, 2 columns x 3 rows of 280 x 224 px cells: frog (lily pad),
+     cricket (leaf hut), lizard (warm rock), penguin (igloo), in that order; the third row holds the FRONT layers painted over the
+     sleeper (first cell: the cricket's quilt, second cell empty). The app draws each home bigger than its cell (`home_scale`) so the
+     animal asleep on it fits, about the spot it rests on. A cell is 140 x 112 logical units (2 px per unit);
      the spot the animal rests on is the cell point (140, 136) (the nest's position is (140, 124)). The ground shadow is NOT painted here:
      the app draws it live so it can stay on the ground while a carried home lifts. Same hand as pets.html: dark ink line, light
      from the top left, a soft rim of shade on the lower right, a little hand-drawn wobble. -->
@@ -47,7 +49,7 @@
 <div id="sheet"></div>
 <main>
   <h1>NJ-Wallpaper · homes</h1>
-  <p class="lead">Frog lily pad, cricket leaf hut, lizard warm rock, penguin igloo. Each is one 280 x 224 cell of nests.png; the ground shadow is drawn live by the app.</p>
+  <p class="lead">Frog lily pad, cricket leaf hut (with its quilt), lizard warm rock, penguin igloo. Each is one 280 x 224 cell of nests.png; the ground shadow is drawn live by the app.</p>
   <div id="prev"></div>
 </main>
 <script>
@@ -82,7 +84,7 @@ const blade = (x, y, h, lean, w, fill, col) => `<path d="M${P(x - w, y)} Q${P(x 
 
 // ---------------------------------------------------------------- FROG: a lily-pad bed on the water, with a lotus, dew and ripples
 function frogHome() {
-  const id = "f" + uid++, cx = 140, cy = 140, rx = 116, ry = 52, notch = -0.42, half = 0.17;
+  const id = "f" + uid++, cx = 140, cy = 134, rx = 116, ry = 58, notch = -0.42, half = 0.17;
   const pad = (dy, k = 1) => { const pts = wavy(cx, cy + dy, rx * k, ry * k, 2.1, notch + half, notch + Math.PI * 2 - half, 150); pts.push([cx + Math.cos(notch) * rx * k * 0.2, cy + dy + Math.sin(notch) * ry * k * 0.2]); return poly(pts); };
   const line = "#15472a";
   // veins fan out from the notch's tip
@@ -172,13 +174,13 @@ function lizardHome() {
     ${ell(140, 118, 128, 94, `url(#${id}g)`)}
     ${[[88, 82], [140, 78], [192, 84]].map((w, i) => ln(`M${w[0]} ${w[1]} q-7 -10 0 -18 t0 -18 t0 -18`, "#fff3c8", 3, 0.22 - i * 0.02, 'filter="url(#soft2)"')).join("")}
     ${tuft(32, 118, 0.9)}${tuft(246, 126, 0.75)}
-    ${rock(140, 124, 100, 40, 112, 46, 36, 1.3, 0)}
-    ${(() => { let g = ""; for (let i = 0; i < 90; i++) { const a = sr(i, 3) * 6.283, r = Math.sqrt(sr(i, 7)) * 0.93, x = 140 + Math.cos(a) * 92 * r, y = 124 + Math.sin(a) * 35 * r; if (((x - 138) / 66) ** 2 + ((y - 128) / 26) ** 2 < 1) continue; g += ell(x, y, 0.8 + sr(i, 11) * 1.5, 0.6 + sr(i, 13) * 1.0, sr(i, 5) < 0.55 ? "#6a5238" : "#fff4d6", `opacity="${(0.22 + sr(i, 9) * 0.3).toFixed(2)}"`); } for (const l of [[72, 124, 11, 4], [196, 112, 9, 3.4], [108, 96, 8, 3], [168, 150, 10, 3.6]]) g += ell(l[0], l[1], l[2], l[3], "#b7c29a", 'opacity=".5"') + ell(l[0] - 2, l[1] - 1, l[2] * 0.5, l[3] * 0.5, "#dfe6c2", 'opacity=".6"'); return g; })()}
-    ${(() => { const h = wavy(138, 128, 60, 21, 4.4, 0, Math.PI * 2, 80), hp = poly(h); return `<clipPath id="${id}hc"><path d="${hp}"/></clipPath>
+    ${rock(140, 122, 100, 50, 112, 56, 30, 1.3, 0)}
+    ${(() => { let g = ""; for (let i = 0; i < 90; i++) { const a = sr(i, 3) * 6.283, r = Math.sqrt(sr(i, 7)) * 0.93, x = 140 + Math.cos(a) * 92 * r, y = 122 + Math.sin(a) * 44 * r; if (((x - 138) / 66) ** 2 + ((y - 124) / 30) ** 2 < 1) continue; g += ell(x, y, 0.8 + sr(i, 11) * 1.5, 0.6 + sr(i, 13) * 1.0, sr(i, 5) < 0.55 ? "#6a5238" : "#fff4d6", `opacity="${(0.22 + sr(i, 9) * 0.3).toFixed(2)}"`); } for (const l of [[72, 124, 11, 4], [196, 112, 9, 3.4], [108, 96, 8, 3], [168, 150, 10, 3.6]]) g += ell(l[0], l[1], l[2], l[3], "#b7c29a", 'opacity=".5"') + ell(l[0] - 2, l[1] - 1, l[2] * 0.5, l[3] * 0.5, "#dfe6c2", 'opacity=".6"'); return g; })()}
+    ${(() => { const h = wavy(138, 124, 62, 27, 4.4, 0, Math.PI * 2, 80), hp = poly(h); return `<clipPath id="${id}hc"><path d="${hp}"/></clipPath>
       <path d="${hp}" fill="url(#${id}hl)"/>
-      <g clip-path="url(#${id}hc)">${ell(128, 116, 62, 18, "#6b4a28", 'opacity=".5" filter="url(#soft2)"')}${ell(146, 142, 52, 12, "#fff6d0", 'opacity=".5" filter="url(#soft2)"')}</g>
-      ${ink(hp, "#7a5530", 3)}${ln(open(wavy(138, 128 + 1.8, 60, 21, 4.4, 0.15 * Math.PI, 0.85 * Math.PI, 40)), "#fff7d8", 2.2, 0.7)}
-      ${ell(138, 128, 84, 36, `url(#${id}ho)`)}`; })()}
+      <g clip-path="url(#${id}hc)">${ell(128, 112, 62, 22, "#6b4a28", 'opacity=".5" filter="url(#soft2)"')}${ell(146, 142, 52, 12, "#fff6d0", 'opacity=".5" filter="url(#soft2)"')}</g>
+      ${ink(hp, "#7a5530", 3)}${ln(open(wavy(138, 124 + 1.8, 62, 27, 4.4, 0.15 * Math.PI, 0.85 * Math.PI, 40)), "#fff7d8", 2.2, 0.7)}
+      ${ell(138, 124, 86, 44, `url(#${id}ho)`)}`; })()}
     <g transform="translate(0 10)">${crack([[52, 132], [60, 142], [56, 152], [66, 162]])}${crack([[60, 142], [72, 144], [78, 152]], 1.6, 0.55)}
     ${crack([[196, 134], [204, 144], [200, 154], [210, 164], [208, 172]])}${crack([[200, 154], [190, 158]], 1.6, 0.55)}
     ${crack([[120, 156], [124, 166], [118, 176], [124, 184]], 2, 0.6)}</g>
@@ -193,7 +195,7 @@ function lizardHome() {
 // ---------------------------------------------------------------- CRICKET: a leaf hut with veins, a little door, grass, a daisy and a mushroom
 function cricketHome() {
   const id = "c" + uid++, line = "#1f3a14";
-  const outer = "M22 184 C2 120 58 56 144 28 C118 76 100 132 100 186 C76 200 38 196 22 184 Z";
+  const outer = "M22 184 C2 120 58 56 144 28 C108 76 84 132 84 186 C60 200 38 196 22 184 Z";
   const bez = (t, p0, p1, p2, p3) => { const u = 1 - t; return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]; };
   const rib = [[60, 188], [48, 122], [92, 68], [140, 34]];
   let veins = "";
@@ -208,7 +210,7 @@ function cricketHome() {
   }
   const ribD = `M${P(...rib[0])} C${P(...rib[1])} ${P(...rib[2])} ${P(...rib[3])}`;
   const leaf = (g) => `<path d="${outer}" fill="url(#${id}${g})" filter="url(#form)"/>${ink(outer, line, 4.2)}
-    <g clip-path="url(#${id}lc)">${veins}</g>${ln("M144 28 C118 76 100 132 100 186", "#0d2208", 9, 0.35, 'filter="url(#soft2)"')}${ln(ribD, "#2b6e22", 3.6, 0.6)}<g transform="translate(1.5 1.6)">${ln(ribD, "#d6f6a0", 1.7, 0.7)}</g>
+    <g clip-path="url(#${id}lc)">${veins}</g>${ln("M144 28 C108 76 84 132 84 186", "#0d2208", 9, 0.35, 'filter="url(#soft2)"')}${ln(ribD, "#2b6e22", 3.6, 0.6)}<g transform="translate(1.5 1.6)">${ln(ribD, "#d6f6a0", 1.7, 0.7)}</g>
     ${ln("M16 150 C20 110 58 66 112 40", "#f2ffd0", 3, 0.5, 'filter="url(#soft2)"')}
     ${ln("M28 188 C48 198 78 198 104 190", "#1b3a10", 3, 0.25)}`;
   const grass = (x, y, s, hs) => `<g transform="translate(${x} ${y}) scale(${s})">` + hs.map(b => blade(b[0], 0, b[1], b[2], 3.6, b[3] || "#6fb84a", "#27481a")).join("") + `</g>`;
@@ -222,21 +224,23 @@ function cricketHome() {
     ${lin(id + "b", 20, 60, 110, 190, [[0, "#9bdc6a"], [0.55, "#68b84a"], [1, "#3b8c30"]])}
     ${lin(id + "d", 0, 56, 0, 192, [[0, "#2a4220"], [0.55, "#16260f"], [1, "#0a1207"]])}
     ${radb(id + "gl", [[0, "#ffe9a0", 0.9], [0.55, "#ffc866", 0.4], [1, "#ffb347", 0]])}
-    ${lin(id + "wd", 0, 0, 1, 0, [[0, "#d39856"], [1, "#9a6232"]], false)}
+    ${lin(id + "mt", 0, 148, 0, 172, [[0, "#eaf4b4"], [0.6, "#bcd66a"], [1, "#8fb34a"]])}
+    ${rad(id + "pw", 168, 146, 24, [[0, "#fffdf0"], [1, "#efe3bd"]])}
     ${rad(id + "tf", 140, 190, 130, [[0, "#97d160"], [0.7, "#74b348"], [1, "#4f8f34"]])}
-    <clipPath id="${id}lc"><path d="${outer}"/></clipPath><clipPath id="${id}ar"><path d="M92 196 C92 132 120 78 140 50 C160 78 188 132 188 196 Z"/></clipPath></defs>
+    <clipPath id="${id}lc"><path d="${outer}"/></clipPath><clipPath id="${id}ar"><path d="M70 196 C70 132 100 72 140 34 C180 72 210 132 210 196 Z"/></clipPath></defs>
   <g filter="url(#wob)">
     ${ell(140, 188, 124, 22, `url(#${id}tf)`, 'stroke="#3d7326" stroke-width="3" stroke-opacity=".7"')}
     ${[[40, 192, 0.8, [[-8, 30, -6], [-2, 40, -1], [5, 34, 6]]], [250, 192, 0.8, [[-6, 34, -5], [1, 42, 2], [8, 30, 8]]]].map(g => grass(g[0], g[1], g[2], g[3])).join("")}
-    <path d="M92 196 C92 132 120 78 140 50 C160 78 188 132 188 196 Z" fill="url(#${id}d)" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M70 196 C70 132 100 72 140 34 C180 72 210 132 210 196 Z" fill="url(#${id}d)" stroke="${line}" stroke-width="4" stroke-linejoin="round"/>
     <g clip-path="url(#${id}ar)">${ell(140, 176, 52, 64, `url(#${id}gl)`)}</g>
     ${ell(140, 190, 30, 8, "#1b130a", 'opacity=".4"')}
     ${leaf("a")}
     <g transform="translate(280 0) scale(-1 1)">${leaf("b")}</g>
-    <g>
-      <path d="M176 194 L176 118 Q177 104 196 98 L196 178 Q178 184 176 194 Z" fill="url(#${id}wd)" stroke="#432610" stroke-width="3.2" stroke-linejoin="round" filter="url(#form)"/>
-      ${ln("M182 120 L182 188", "#5a3416", 1.6, 0.7)}${ln("M189 110 L189 184", "#5a3416", 1.6, 0.7)}${ln("M177 132 Q187 128 196 124", "#5a3416", 1.8, 0.7)}${ln("M177 162 Q187 158 196 154", "#5a3416", 1.8, 0.7)}
-      ${ell(181, 150, 3.4, 3.4, "#ffd75a", 'stroke="#7a5410" stroke-width="1.5"')}${ell(180, 149, 1.2, 1.2, "#fff6c4")}</g>
+    ${ell(140, 166, 63, 15, "#587426", 'stroke="#1f3a14" stroke-width="3.4"')}
+    ${ell(140, 163, 60, 13.5, `url(#${id}mt)`, 'stroke="#2f5a1c" stroke-width="2.4"')}
+    ${ln("M92 163 Q140 171 188 163", "#6f8f34", 1.8, 0.55, 'stroke-dasharray="5 5"')}${ell(112, 159, 24, 3.4, "#fff", 'opacity=".5" filter="url(#soft2)"')}
+    ${ell(170, 149, 23, 12.5, "#a8966a", 'stroke="#5f5232" stroke-width="2.6"')}${ell(169, 146.5, 22, 11.5, `url(#${id}pw)`, 'stroke="#8a7a54" stroke-width="2.2"')}
+    ${ln("M152 146 Q168 140 186 146", "#fff", 2.4, 0.8)}
     <g transform="translate(140 34) rotate(8)"><path d="M0 0 C-9 -4 -10 -16 -3 -24 C5 -18 8 -8 0 0Z" fill="#6ec04c" stroke="${line}" stroke-width="3" stroke-linejoin="round"/>${ln("M0 -2 Q-2 -12 -3 -20", "#2b6e22", 1.6, 0.7)}${ln("M-5 -14 Q-6 -20 -2 -23", "#d6f6a0", 1.4, 0.7)}</g>
     ${ell(140, 196, 62, 11, "#7d5a2c", 'stroke="#3f2a12" stroke-width="3"')}${ell(140, 194, 56, 8, "#d1a85e")}
     ${Array.from({ length: 11 }, (_, i) => ln(`M${P(92 + i * 9.6, 193 + (i % 2) * 2)} l${i % 2 ? 9 : -8} ${i % 3 ? 3 : -2}`, i % 2 ? "#8a6428" : "#f1d58e", 2, 0.9)).join("")}
@@ -244,6 +248,28 @@ function cricketHome() {
     ${grass(80, 202, 0.7, [[-6, 22, -5], [0, 28, 0], [6, 20, 6]])}${grass(204, 204, 0.7, [[-6, 20, -5], [0, 26, 1], [6, 22, 7]])}
     ${daisy(22, 164, 0.8)}${mush(248, 206, 0.95)}${daisy(246, 152, 0.55)}
     ${spark(120, 38, 4, "#fffbd0", 0.9, "#9ec86a")}${spark(214, 58, 5, "#fffbd0", 0.9, "#9ec86a")}
+  </g>`;
+}
+
+// ---------------------------------------------------------------- CRICKET, front layer: the leaf-and-cream quilt tucked over the sleeper's rear (painted after the animal)
+function cricketFront() {
+  const id = "cf" + uid++, line = "#2a3470";
+  const body = "M80 162 C78 146 90 132 108 129 C124 127 141 131 150 140 C155 151 155 164 150 175 C146 180 140 182 134 180 C124 184 110 182 100 184 C90 184 84 180 83 176 C80 172 80 167 80 162 Z";
+  // patchwork: a grid of cream stitches and a few dots, over a periwinkle quilt
+  let patch = "";
+  for (const x of [100, 118, 134]) patch += ln(`M${x} 126 Q${x + 3} 150 ${x - 2} 184`, "#f4f0ff", 1.8, 0.8, 'stroke-dasharray="4 3.5"');
+  for (const y of [146, 160]) patch += ln(`M78 ${y} Q112 ${y + 5} 156 ${y - 2}`, "#f4f0ff", 1.8, 0.8, 'stroke-dasharray="4 3.5"');
+  for (const [x, y] of [[92, 140], [109, 153], [126, 140], [92, 167], [126, 167], [109, 140], [143, 153]]) patch += ell(x, y, 2.6, 2.6, "#ffffff", 'opacity=".85"');
+  return `<defs>${lin(id + "q", 84, 128, 150, 182, [[0, "#b4c4fb"], [0.55, "#8099ee"], [1, "#5b72c6"]])}
+    ${lin(id + "c", 138, 132, 150, 168, [[0, "#fffdf6"], [1, "#e7defa"]])}
+    <clipPath id="${id}k"><path d="${body}"/></clipPath></defs>
+  <g filter="url(#wob)">
+    ${ell(118, 181, 40, 4.5, "#101a2a", 'opacity=".26" filter="url(#soft2)"')}
+    <path d="${body}" fill="url(#${id}q)" filter="url(#form)"/>
+    <g clip-path="url(#${id}k)">${patch}<path d="M141 128 C152 138 154 158 146 178 L162 178 L162 124 Z" fill="url(#${id}c)"/></g>
+    ${ink(body, line, 3.8)}
+    ${ln("M142 132 C151 142 152 160 145 176", line, 2.6)}
+    ${ln("M90 143 C97 136 108 134 120 134", "#fff", 3, 0.6, 'filter="url(#soft2)"')}
   </g>`;
 }
 
@@ -310,10 +336,13 @@ function penguinHome() {
 }
 
 const HOMES = { frog: frogHome, cricket: cricketHome, lizard: lizardHome, penguin: penguinHome };
-const cell = (name) => `<svg width="280" height="224" viewBox="0 0 280 224">${HOMES[name]()}</svg>`;
+const FRONTS = { cricket: cricketFront };
+// the preview shows each home with its front layer over it; the sheet keeps the front layers in their own cells (the third row)
+const cell = (name) => `<svg width="280" height="224" viewBox="0 0 280 224">${HOMES[name]()}${FRONTS[name] ? FRONTS[name]() : ""}</svg>`;
+const part = (fn) => `<svg width="280" height="224" viewBox="0 0 280 224">${fn ? fn() : ""}</svg>`;
 if (/sheet=nests/.test(location.hash)) {
   document.body.classList.add("sheet");
-  document.getElementById("sheet").innerHTML = ["frog", "cricket", "lizard", "penguin"].map(cell).join("");
+  document.getElementById("sheet").innerHTML = ["frog", "cricket", "lizard", "penguin"].map(n => part(HOMES[n])).join("") + part(FRONTS.cricket) + part(null);
 } else {
   const prev = document.getElementById("prev");
   for (const bg of ["dark", "light", "sand"]) prev.insertAdjacentHTML("beforeend", `<div class="bg ${bg}">${Object.keys(HOMES).map(n => `<figure>${cell(n)}${n}</figure>`).join("")}</div>`);

@@ -410,8 +410,8 @@ pub struct World<'a> {
     pub moods: bool,
     /// The pets are on the overlay above the icons (file verbs and the nest need it), the tools are on, how often it reaches for one (1.0 = normal).
     pub over: bool, pub tools: bool, pub mischief: f32,
-    /// Where the nest is (backbuffer px) and the line above the taskbar.
-    pub nest: Option<(f32, f32)>, pub bottom: f32,
+    /// Where this pet's own nest is (backbuffer px), where the colony's other homes are (a nest is never put on one of them), and the line above the taskbar.
+    pub nest: Option<(f32, f32)>, pub other_homes: &'a [(f32, f32)], pub bottom: f32,
     /// The toys Nader summoned.
     pub toys: &'a [super::toybox::ToyBody],
     /// The other pets of the colony (never this one); empty for a lone pet.
@@ -423,7 +423,7 @@ impl<'a> World<'a> {
     pub fn plain(w: f32, h: f32, k: f32, hour: u32, items: &'a [Item]) -> World<'a> {
         World { w, h, k, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false,
             scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None, moods: true,
-            over: false, tools: false, mischief: 1.0, nest: None, bottom: h, toys: &[], mates: &[] }
+            over: false, tools: false, mischief: 1.0, nest: None, other_homes: &[], bottom: h, toys: &[], mates: &[] }
     }
     fn kp(&self) -> f32 { self.k * self.scale }
     fn mood(&self) -> Mood {
@@ -1075,6 +1075,7 @@ impl Pet {
         let asleep = matches!(self.act, Act::Sleep) || matches!(self.act, Act::Do { goal: Goal::Bin, .. }) && !self.dig && self.t > 1.0
             || matches!(self.act, Act::Do { goal: Goal::Home, .. }) && self.t > 1.0 || self.doze && matches!(self.act, Act::Do { .. }) && self.t > 0.8;
         let kp = w.kp();
+        let heading = if asleep && self.at_home(w) { self.species.home_heading().unwrap_or(self.heading) } else { self.heading }; // lies the way its home was made for
         let feel = self.feel();
         let held = matches!(self.act, Act::Held).then_some(self.held_t);
         let face = face_for(feel, self.hunger, held, asleep, w.moods);
@@ -1091,7 +1092,7 @@ impl Pet {
         let resting = matches!(self.act, Act::Rest(_) | Act::Sleep | Act::Do { .. });
         let wobble = if self.settle < 0.8 { -0.3 * (-7.0 * self.settle).exp() * (18.0 * self.settle).cos() } else { 0.0 };
         let squash = self.squash + wobble + if resting { (if asleep && self.species == Species::Penguin { 0.07 } else { 0.02 }) * self.breath.sin() } else { 0.0 } + if feel == Feel::Dizzy { 0.06 * (self.clock * 8.0).sin() } else { 0.0 };
-        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
+        Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
             eat: self.eat_target.map(|target| Eating { kind: self.eat_as, t: self.t, target }),
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
             dig: self.dig, fly: self.fly, scale: w.scale,

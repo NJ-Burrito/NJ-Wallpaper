@@ -189,7 +189,7 @@ mod sheet {
     fn tile(sheet: &mut [u8], sw: usize, at: (usize, usize), pose: &Pose, tools: &Tools, items: &[Item], k: f32) {
         let (w, h) = (2250usize, 600usize);
         let raw = crate::pet_checks::render_png("r6-lizard-scratch.png", (w as u32, h as u32), [58, 44, 40], &[], &|painter, tex| {
-            let sc = Scene { poses: std::slice::from_ref(pose), nest: None, tools, items };
+            let sc = Scene { poses: std::slice::from_ref(pose), nest: None, tools, items, colony: &[] };
             painter.draw_scene(tex, &sc, k, (w as f32, h as f32), false, None).unwrap();
         });
         let tl = tile_size(k);

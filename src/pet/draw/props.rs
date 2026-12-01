@@ -11,8 +11,18 @@ use windows::Win32::Graphics::Direct2D::Common::D2D1_FILL_MODE_ALTERNATE;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NestDraw { pub species: Species, pub x: f32, pub y: f32, pub moving: bool }
 
-/// One overlay frame. Positions are overlay pixels; `poses` come back to front.
-pub struct Scene<'a> { pub poses: &'a [Pose], pub nest: Option<NestDraw>, pub tools: &'a Tools, pub items: &'a [Item] }
+/// One overlay frame. Positions are overlay pixels; `poses` come back to front. `nest` is the main pet's home; `colony` holds the homes of
+/// the colony's other pets as (slot, home): each is tinted like its pet.
+pub struct Scene<'a> { pub poses: &'a [Pose], pub nest: Option<NestDraw>, pub colony: &'a [(u8, NestDraw)], pub tools: &'a Tools, pub items: &'a [Item] }
+
+/// Every home of the frame with its slot (the main pet's first).
+pub fn nests_of<'s>(s: &'s Scene) -> impl Iterator<Item = (u8, NestDraw)> + 's { s.nest.map(|n| (0u8, n)).into_iter().chain(s.colony.iter().copied()) }
+
+/// How much bigger than its sheet cell (2 art px a unit) each home is drawn, so that the animal asleep on it fits with room round it: a
+/// top-down frog is about 100 units across, a lizard 130 long, a curled cricket 60. The drawing scales about the spot the animal rests on.
+pub fn home_scale(sp: Species) -> f32 {
+    match sp { Species::Frog => 1.55, Species::Cricket => 1.3, Species::Lizard => 1.5, Species::Penguin => 1.0 }
+}
 
 /// An overlay pixel rectangle (left, top, right, bottom).
 pub type Rect4 = (i32, i32, i32, i32);
@@ -42,13 +52,23 @@ pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
 
 pub fn clip_to(r: Rect4, size: (f32, f32)) -> Rect4 { (r.0.max(0), r.1.max(0), r.2.min(size.0 as i32), r.3.min(size.1 as i32)) }
 
-/// The homes' one sheet: 2 x 2 cells of 280 x 224 px (frog, cricket / lizard, penguin), each 140 x 112 units, drawn from `assets/pets/nests.html`.
+/// The homes' one sheet: 2 x 2 cells of 280 x 224 px (frog, cricket / lizard, penguin), each 140 x 112 units, and a third row of "front"
+/// cells (what is painted over the sleeper, now only the cricket's leaf blanket), drawn from `assets/pets/nests.html`.
 const NEST_PNG: &[u8] = include_bytes!("../../../assets/pets/nests.png");
 const NEST_CELL: (f32, f32) = (280.0, 224.0);
 
-/// The nest's box: its cell (140 x 112 units, 70 left and right of the nest's position, 62 above it and 50 below), with 8 units more above
-/// for a carried home that lifts and sways.
-pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 { clip_to(((n.x - 70.0 * k) as i32, (n.y - 70.0 * k) as i32, (n.x + 70.0 * k) as i32 + 1, (n.y + 50.0 * k) as i32 + 1), size) }
+/// The animal's home has a front layer: painted over the animal asleep in it, so it lies tucked in.
+fn has_front(sp: Species) -> bool { sp == Species::Cricket }
+/// The cell of the sheet a species' home is painted in, as (column, row); its front layer is in the third row, first column.
+fn cell_of(sp: Species) -> (f32, f32) { (match sp { Species::Frog | Species::Lizard => 0.0, _ => 1.0 }, match sp { Species::Frog | Species::Cricket => 0.0, _ => 1.0 }) }
+const FRONT_CELL: (f32, f32) = (0.0, 2.0);
+
+/// The nest's box: its cell scaled by `home_scale` about the resting spot (6 units below the nest's position): 70 units left and right,
+/// 68 above and 44 below at scale 1, with 8 units more above for a carried home that lifts and sways.
+pub fn nest_bbox(n: &NestDraw, k: f32, size: (f32, f32)) -> Rect4 {
+    let f = home_scale(n.species);
+    clip_to(((n.x - 70.0 * f * k) as i32, (n.y + (6.0 - 76.0 * f) * k) as i32, (n.x + 70.0 * f * k) as i32 + 1, (n.y + (6.0 + 44.0 * f) * k) as i32 + 1), size)
+}
 
 pub fn disc_bbox(x: f32, y: f32, r: f32, size: (f32, f32)) -> Rect4 { clip_to(((x - r) as i32, (y - r) as i32, (x + r) as i32 + 1, (y + r) as i32 + 1), size) }
 
@@ -69,7 +89,7 @@ pub fn pose_extent(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
 /// The boxes of everything that moves in `s` by itself: each pet with its things, a pushed nest, and the strokes and costumes still animating.
 pub fn dynamic_boxes(s: &Scene, k: f32, size: (f32, f32)) -> Vec<Rect4> {
     let mut v: Vec<Rect4> = s.poses.iter().map(|p| pose_extent(p, k, size)).collect();
-    if let Some(n) = s.nest.filter(|n| n.moving) { v.push(nest_bbox(&n, k, size)); }
+    for (_, n) in nests_of(s).filter(|(_, n)| n.moving) { v.push(nest_bbox(&n, k, size)); }
     for st in &s.tools.strokes {
         if s.tools.clock - st.born < st.spec.delay + st.spec.dur + 0.1 {
             if let Some(pts) = s.tools.stroke_now(st, s.items) {
@@ -180,7 +200,7 @@ impl Painter {
             self.dc.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
             let mut r = Ok(());
             let touches = |b: Rect4| b.0 < c.2 && b.2 > c.0 && b.1 < c.3 && b.3 > c.1;
-            if let Some(n) = s.nest.filter(|n| touches(nest_bbox(n, k, size))) { r = r.and(self.nest(&n, k, s.tools.clock)); }
+            for (slot, n) in nests_of(s).filter(|(_, n)| touches(nest_bbox(n, k, size))) { r = r.and(self.nest(slot, &n, k, s.tools.clock, false)); }
             r = r.and(self.strokes_and_costumes(s, k, &touches, size));
             for t in &s.tools.toys {
                 if touches(disc_bbox(t.x, t.y - 10.0 * k, 34.0 * k, size)) { self.toy(&PropPose { kind: t.kind, x: t.x, y: t.y - if t.held { 8.0 * k } else { 0.0 }, spin: t.spin }, k); }
@@ -190,9 +210,14 @@ impl Painter {
                 if p.species == Species::Lizard { self.lizard_arm_under(p, k); } // its right arm, under the body like the painted limbs
                 if let Some(t) = p.prop { self.toy(&t, k); }
             }
+            // a home with a front layer is painted over its sleeper: after every pose that is not lower on the screen than where the sleeper lies
+            let mut fronts: Vec<(f32, u8, NestDraw)> = nests_of(s).filter(|(_, n)| has_front(n.species) && touches(nest_bbox(n, k, size))).map(|(slot, n)| (n.y + 12.0 * k, slot, n)).collect();
+            fronts.sort_by(|a, b| a.0.total_cmp(&b.0));
             for p in s.poses {
+                while fronts.first().is_some_and(|f| f.0 < p.y) { let (_, slot, n) = fronts.remove(0); r = r.and(self.nest(slot, &n, k, s.tools.clock, true)); }
                 match p.cut { Some(rc) => r = r.and(self.paint_cut(p, k, rc, size)), None => r = r.and(self.paint(p, k)) }
             }
+            for (_, slot, n) in fronts { r = r.and(self.nest(slot, &n, k, s.tools.clock, true)); }
             for p in s.poses { r = r.and(self.overlay(p, k, size, ar)); }
             for p in s.poses {
                 if let Some(g) = p.gear { self.gear(&g, p, k); }
@@ -231,7 +256,7 @@ impl Painter {
 
     // ---------------------------------------------------------------- nests
 
-    /// The homes' sheet as a bitmap: decoded on first use and kept (about 1 MB, whichever animal is on screen).
+    /// The homes' sheet as a bitmap: decoded on first use and kept (about 1.2 MB, whichever animal is on screen).
     unsafe fn nest_sheet(&self) -> Result<ID2D1Bitmap1> {
         if let Some(b) = &*self.nests.borrow() { return Ok(b.clone()); }
         let b = self.dc.CreateBitmapFromWicBitmap(&self.decode(NEST_PNG)?, None)?;
@@ -239,25 +264,58 @@ impl Painter {
         Ok(b)
     }
 
-    /// One home: a soft ground shadow (live, so it stays on the ground while a carried home lifts and sways) and the painted cell of
-    /// `nests.png` for the species. The art is made in `assets/pets/nests.html`.
-    unsafe fn nest(&self, n: &NestDraw, k: f32, clock: f32) -> Result<()> {
+    /// The home of species `sp` as the pet of slot `slot` has it: the main pet's is its cell of the shared sheet; the others get their own
+    /// copy of the cell (the front cell under it) in the same colour change as their pet (`colony::tint_bgra`), made on first use.
+    /// Returns the bitmap and where the back cell and the front cell start in it.
+    unsafe fn nest_bitmap(&self, sp: Species, slot: u8) -> Result<(ID2D1Bitmap1, (f32, f32), (f32, f32))> {
+        let (c, r) = cell_of(sp);
+        if slot == 0 { return Ok((self.nest_sheet()?, (c * NEST_CELL.0, r * NEST_CELL.1), (FRONT_CELL.0 * NEST_CELL.0, FRONT_CELL.1 * NEST_CELL.1))); }
+        let own = (0.0, 0.0);
+        let front = (0.0, NEST_CELL.1);
+        if let Some(e) = self.nest_tint.borrow().iter().find(|e| e.0 == sp && e.1 == slot) { return Ok((e.2.clone(), own, front)); }
+        self.nest_tint.borrow_mut().retain(|e| e.0 == sp); // the animal before it has gone
+        let conv = self.decode(NEST_PNG)?;
+        let (w, h) = (NEST_CELL.0 as u32, NEST_CELL.1 as u32);
+        let rows = if has_front(sp) { 2 } else { 1 };
+        let mut buf = vec![0u8; (w * h * 4 * rows) as usize];
+        let stride = w * 4;
+        for part in 0..rows {
+            let (x, y) = if part == 0 { (c * NEST_CELL.0, r * NEST_CELL.1) } else { (FRONT_CELL.0 * NEST_CELL.0, FRONT_CELL.1 * NEST_CELL.1) };
+            let at = (part * h * stride) as usize;
+            conv.CopyPixels(&WICRect { X: x as i32, Y: y as i32, Width: w as i32, Height: h as i32 }, stride, &mut buf[at..at + (h * stride) as usize])?;
+        }
+        crate::pet::colony::tint_bgra(&mut buf, slot);
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let bmp = self.dc.CreateBitmapFromWicBitmap(&wic.CreateBitmapFromMemory(w, h * rows, &GUID_WICPixelFormat32bppPBGRA, stride, &buf)?, None)?;
+        self.nest_tint.borrow_mut().push((sp, slot, bmp.clone()));
+        Ok((bmp, own, front))
+    }
+
+    /// One home: a soft ground shadow (live, so it stays on the ground while a carried home lifts) and the painted cell of
+    /// `nests.png` for the species (`front`: the layer painted over the sleeper instead). The art is made in `assets/pets/nests.html`.
+    unsafe fn nest(&self, slot: u8, n: &NestDraw, k: f32, clock: f32, front: bool) -> Result<()> {
         let dc = &self.dc;
-        let bmp = self.nest_sheet()?;
+        let (bmp, back_at, front_at) = self.nest_bitmap(n.species, slot)?;
+        let f = home_scale(n.species);
         let (lift, sway) = if n.moving { (6.0 * k + 1.5 * k * (clock * 9.0).sin(), 0.035 * (clock * 7.0).sin()) } else { (0.0, 0.0) };
-        // the ground shadow: centre and half sizes (units) under each home, two soft layers
-        let (sx, sy, sw, sh) = match n.species { Species::Frog => (2.0, 19.0, 61.0, 27.0), Species::Cricket => (2.0, 34.0, 63.0, 12.0), Species::Lizard => (3.0, 22.0, 58.0, 24.0), Species::Penguin => (2.0, 23.0, 66.0, 14.0) };
-        dc.SetTransform(&Matrix3x2::identity());
-        for (grow, a) in [(1.0f32, 0.10f32), (0.86, 0.14)] { dc.FillEllipse(&el(n.x + sx * k, n.y + sy * k + lift * 0.4, sw * k * grow, sh * k * grow), self.c(0, a)); }
-        // the cell is 2 art pixels per unit; its point (140, 124) is the nest's position. A carried home sways a little about its base.
-        let s = k * 0.5;
-        let (ox, oy) = (n.x - 140.0 * s, n.y - 124.0 * s - lift);
+        // the cell is 2 art px per unit (times the home's scale); the animal rests on its point (140, 136), 6 units below the nest's position,
+        // so a bigger home grows round the animal. A carried home sways a little about its base.
+        let s = k * 0.5 * f;
+        let (ox, oy) = (n.x - 140.0 * s, n.y + 6.0 * k - 136.0 * s - lift);
+        if !front {
+            // the ground shadow: centre and half sizes (units) under each home at scale 1, two soft layers; it grows with the home about the resting spot
+            let (sx, sy, sw, sh) = match n.species { Species::Frog => (2.0, 19.0, 61.0, 27.0), Species::Cricket => (2.0, 34.0, 63.0, 12.0), Species::Lizard => (3.0, 22.0, 58.0, 24.0), Species::Penguin => (2.0, 23.0, 66.0, 14.0) };
+            dc.SetTransform(&Matrix3x2::identity());
+            for (grow, a) in [(1.0f32, 0.10f32), (0.86, 0.14)] { dc.FillEllipse(&el(n.x + sx * f * k, n.y + (6.0 + (sy - 6.0) * f) * k + lift * 0.4, sw * f * k * grow, sh * f * k * grow), self.c(0, a)); }
+        }
         let (px, py) = (n.x, oy + 200.0 * s);
         let (sn, cs) = sway.sin_cos();
         dc.SetTransform(&Matrix3x2 { M11: cs, M12: sn, M21: -sn, M22: cs, M31: px - px * cs + py * sn, M32: py - px * sn - py * cs });
-        let (col, row) = (match n.species { Species::Frog | Species::Lizard => 0.0, _ => 1.0 }, match n.species { Species::Frog | Species::Cricket => 0.0, _ => 1.0 });
-        let src = rf(col * NEST_CELL.0, row * NEST_CELL.1, (col + 1.0) * NEST_CELL.0, (row + 1.0) * NEST_CELL.1);
-        dc.DrawBitmap(&bmp, Some(&rf(ox, oy, ox + NEST_CELL.0 * s, oy + NEST_CELL.1 * s)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, Some(&src), None);
+        // (anisotropic, not cubic: a paint clipped to a dirty rectangle must equal the whole paint to the last level, and cubic resampling of a
+        // bitmap drawn near 1:1 differs by one level at a few edge pixels depending on the clip)
+        let (col, row) = if front { front_at } else { back_at };
+        let src = rf(col, row, col + NEST_CELL.0, row + NEST_CELL.1);
+        dc.DrawBitmap(&bmp, Some(&rf(ox, oy, ox + NEST_CELL.0 * s, oy + NEST_CELL.1 * s)), 1.0, D2D1_INTERPOLATION_MODE_ANISOTROPIC, Some(&src), None);
         dc.SetTransform(&Matrix3x2::identity());
         Ok(())
     }
@@ -601,19 +659,19 @@ mod tests {
     #[test]
     fn only_moving_things_make_the_dynamic_box() {
         let tools = Tools::default();
-        let quiet = Scene { poses: &[], nest: Some(NestDraw { species: Species::Frog, x: 500.0, y: 500.0, moving: false }), tools: &tools, items: &[] };
+        let quiet = Scene { poses: &[], nest: Some(NestDraw { species: Species::Frog, x: 500.0, y: 500.0, moving: false }), colony: &[], tools: &tools, items: &[] };
         assert_eq!(dynamic_bbox(&quiet, 1.25, SIZE), None, "a resting nest is static");
         let carried = Scene { nest: Some(NestDraw { moving: true, ..quiet.nest.unwrap() }), ..quiet };
         assert!(dynamic_bbox(&carried, 1.25, SIZE).is_some());
         let mut t = Tools::default();
         t.add_stroke(crate::pet::tools::StrokeSpec { kind: Ink::Squiggle, anchor: None, at: (700.0, 300.0), size: 40.0, color: 1, seed: 3, dur: 2.0, text: String::new(), delay: 0.0 });
         t.tick(1.0);
-        let s = Scene { poses: &[], nest: None, tools: &t, items: &[] };
+        let s = Scene { poses: &[], nest: None, colony: &[], tools: &t, items: &[] };
         let b = dynamic_bbox(&s, 1.25, SIZE).expect("a stroke being drawn is dynamic");
         assert!(b.0 >= 600 && b.2 <= 1000 && b.1 >= 200 && b.3 <= 450, "{b:?}");
         let mut t2 = Tools::default();
         t2.add_costume(crate::pet::tools::CostumeSpec { anchor: "x".into(), kind: Cost::Tag, color: 1 });
         t2.normal();
-        assert_eq!(dynamic_bbox(&Scene { poses: &[], nest: None, tools: &t2, items: &[] }, 1.25, SIZE), Some((0, 0, 1920, 1200)));
+        assert_eq!(dynamic_bbox(&Scene { poses: &[], nest: None, colony: &[], tools: &t2, items: &[] }, 1.25, SIZE), Some((0, 0, 1920, 1200)));
     }
 }

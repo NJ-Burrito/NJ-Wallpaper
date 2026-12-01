@@ -17,6 +17,8 @@ mod pet_checks;
 #[cfg(test)]
 mod pet_cricket_checks;
 #[cfg(test)]
+mod pet_homes_checks;
+#[cfg(test)]
 mod pet_penguin_checks;
 mod pet_colony_checks;
 mod surface;

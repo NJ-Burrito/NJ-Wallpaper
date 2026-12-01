@@ -111,7 +111,7 @@ fn render_penguin_r5() {
     let name = format!("r5-penguin-{}.png", std::env::var("R5_NAME").unwrap_or_else(|_| "after".into()));
     let (raw, sheet) = render(w, h, &|painter, tex| {
         for (n, (nest, _)) in sleepers.iter().enumerate() {
-            let sc = Scene { poses: &poses, nest: Some(NestDraw { species: Species::Penguin, x: nest.0, y: nest.1, moving: false }), tools: &combined, items: &items };
+            let sc = Scene { poses: &poses, nest: Some(NestDraw { species: Species::Penguin, x: nest.0, y: nest.1, moving: false }), colony: &[], tools: &combined, items: &items };
             let clip = (n > 0).then_some((nest.0 as i32 - 118, nest.1 as i32 - 150, nest.0 as i32 + 118, nest.1 as i32 + 90));
             painter.draw_scene(tex, &sc, k, size, false, clip).expect("draw the scene");
         }
@@ -136,7 +136,7 @@ fn the_flipper_holds_the_pen_and_the_net_in_every_heading() {
         let tip = (x + off.0 * k, y + off.1 * k);
         let pose = Pose { x, y, heading, gear: Some(Gear::Marker { tip, color: 0xFF0000 }), ..Pose::at_rest(Species::Penguin) };
         let scene = |p: &Pose| { let p = p.clone(); move |painter: &Painter, tex: &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D| {
-            painter.draw_scene(tex, &Scene { poses: &[p.clone()], nest: None, tools: &Tools::default(), items: &[] }, k, size, false, None).unwrap(); } };
+            painter.draw_scene(tex, &Scene { poses: &[p.clone()], nest: None, colony: &[], tools: &Tools::default(), items: &[] }, k, size, false, None).unwrap(); } };
         let (raw, _) = render(w, h, &scene(&pose));
         let px = |i: usize, j: usize| &raw[(j * w as usize + i) * 4..(j * w as usize + i) * 4 + 4];
         let near = |c: (u8, u8, u8), at: (f32, f32), r: f32| -> usize {
@@ -158,7 +158,7 @@ fn the_flipper_holds_the_pen_and_the_net_in_every_heading() {
     // the net: the hoop is held by the same flipper, the pole runs from the grip to the hoop
     let hoop_at = (x + 60.0 * k, y - 20.0 * k);
     let pose = Pose { x, y, heading: 0.0, gear: Some(Gear::Net { at: hoop_at, swing: 0.5 }), lure: Some(Lure { x: hoop_at.0, y: hoop_at.1 }), ..Pose::at_rest(Species::Penguin) };
-    let (raw, _) = render(w, h, &|painter, tex| { painter.draw_scene(tex, &Scene { poses: &[pose.clone()], nest: None, tools: &Tools::default(), items: &[] }, k, size, false, None).unwrap(); });
+    let (raw, _) = render(w, h, &|painter, tex| { painter.draw_scene(tex, &Scene { poses: &[pose.clone()], nest: None, colony: &[], tools: &Tools::default(), items: &[] }, k, size, false, None).unwrap(); });
     let count = |c: (u8, u8, u8), r: (usize, usize, usize, usize)| (r.1..r.3).flat_map(|j| (r.0..r.2).map(move |i| (i, j))).filter(|&(i, j)| { let q = &raw[(j * w as usize + i) * 4..][..4]; q[3] == 255 && (q[2] as i32 - c.0 as i32).abs() <= 6 && (q[1] as i32 - c.1 as i32).abs() <= 6 && (q[0] as i32 - c.2 as i32).abs() <= 6 }).count();
     assert!(count((0x7A, 0x5A, 0x32), (400, 330, 520, 400)) > 40, "the pole is not painted between the penguin and the hoop");
     assert!(count((0x5B, 0x74, 0xA8), (395, 340, 460, 400)) > 40, "no flipper holding the pole");
