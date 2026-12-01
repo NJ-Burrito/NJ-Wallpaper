@@ -797,7 +797,9 @@ impl Pet {
             }
             Act::Rest(d) => {
                 self.rest_mood(dt, w);
-                if self.t >= d && self.dizzy <= 0.0 {
+                // food still waiting (a carry or a nap interrupted the trip): go and eat it first
+                if self.t >= d && self.dizzy <= 0.0 && self.fly.is_some() && m != Mood::Asleep { self.begin(Goal::Fly, w); }
+                else if self.t >= d && self.dizzy <= 0.0 {
                     let resting = w.cursor.is_some() && w.cursor_still_s >= 1.0 && self.hunt_cool == 0.0;
                     let r = self.roll();
                     let items: &[Item] = if w.floor.is_some() { &[] } else { w.items };
@@ -1543,6 +1545,31 @@ mod tests {
         assert!(run(&|t| (600.0 + 70.0 * (tau * 0.5 * t).sin(), 400.0), 8.0).is_none(), "a lazy swing, once every two seconds");
         assert!(run(&|t| (600.0 + 12.0 * (tau * 6.0 * t).sin(), 400.0), 3.0).is_none(), "hand tremor below the swing size");
         assert!(run(&|_| (500.0, 500.0), 3.0).is_none(), "holding still");
+    }
+
+    /// Food put down, then the pet picked up on its way and dropped: it still goes and eats it (Nader 2026-12-01).
+    #[test]
+    fn food_is_not_forgotten_after_a_carry() {
+        let items: [Item; 0] = [];
+        for sp in SPECIES {
+            let mut p = Pet::new(5, 1920.0, 1200.0);
+            p.species = sp;
+            let mut w = world(&items, 12);
+            for _ in 0..30 { p.step(1.0 / 30.0, &w); }
+            w.dbl = Some((1500.0, 900.0));
+            p.step(1.0 / 30.0, &w);
+            w.dbl = None;
+            let (x0, y0) = p.pos();
+            w.drag = Drag::Start((x0, y0));
+            p.step(1.0 / 60.0, &w);
+            for n in 0..60 { w.drag = Drag::Hold((x0 - n as f32 * 3.0, y0)); p.step(1.0 / 60.0, &w); }
+            w.drag = Drag::Release;
+            p.step(1.0 / 60.0, &w);
+            w.drag = Drag::None;
+            let mut ate = false;
+            for _ in 0..1200 { p.step(1.0 / 30.0, &w); if p.fly.is_none() { ate = true; break; } }
+            assert!(ate, "{sp:?} forgot its food after being carried");
+        }
     }
 
     /// Picked up: surprise, then a resigned dangle. Shaken: dizzy face and call, staggering after the drop for a few seconds.
