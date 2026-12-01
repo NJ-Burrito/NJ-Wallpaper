@@ -186,14 +186,17 @@ impl Painter {
                 if touches(disc_bbox(t.x, t.y - 10.0 * k, 34.0 * k, size)) { self.toy(&PropPose { kind: t.kind, x: t.x, y: t.y - if t.held { 8.0 * k } else { 0.0 }, spin: t.spin }, k); }
             }
             for p in s.poses {
-                if let Some(l) = p.lure { self.lure(&l, k, p.fx); }
+                if let Some(l) = p.lure { if p.species == Species::Frog { self.frog_lure(&l, p, k) } else { self.lure(&l, k, p.fx) } }
                 if let Some(t) = p.prop { self.toy(&t, k); }
             }
             for p in s.poses {
                 match p.cut { Some(rc) => r = r.and(self.paint_cut(p, k, rc, size)), None => r = r.and(self.paint(p, k)) }
             }
             for p in s.poses { r = r.and(self.overlay(p, k, size, ar)); }
-            for p in s.poses { if let Some(g) = p.gear { self.gear(&g, p, k); } }
+            for p in s.poses {
+                if let Some(g) = p.gear { self.gear(&g, p, k); }
+                else if let (Species::Frog, Some(l)) = (p.species, p.lure) { self.frog_hold_hand(&l, p, k); }
+            }
             if let Some(w) = s.tools.wipe { self.wipe(w, size, k); }
             self.dc.SetTransform(&Matrix3x2::identity());
             self.dc.PopAxisAlignedClip();
@@ -312,6 +315,7 @@ impl Painter {
         match *g {
             Gear::Marker { tip, color } if p.species == Species::Cricket => self.cricket_marker(p, tip, color, k), // held in its own front leg
             Gear::Marker { tip, color } => {
+                if p.species == Species::Frog { self.frog_marker(tip, color, p, k); return; }
                 // the marker sits in the animal's front limb (a paw, or the flipper): the limb comes from its shoulder, bends at an elbow and
                 // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
                 let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);

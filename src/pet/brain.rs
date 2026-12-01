@@ -10,6 +10,8 @@ mod penguin;
 #[cfg(test)]
 pub(crate) use penguin::frames as penguin_frames;
 mod social;
+mod frog;
+pub use frog::frog_pen_tip;
 pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 pub use social::{route, snapshot};
 use super::colony::{self, Bond};
@@ -461,6 +463,8 @@ pub struct Eating { pub kind: EatKind, pub t: f32, pub target: (f32, f32) }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Sfx {
     Voice, Step, Eat(EatKind), Pickup, Drop,
+    /// A leaping animal (frog, cricket) leaves the ground / touches down.
+    Jump, Land,
     /// The pet's reaction call to a feeling (Content = its plain voice).
     React(Feel),
     /// A speech bubble just appeared: a short call of the animal, in the feeling it has now.
@@ -625,6 +629,7 @@ impl Pet {
                         dur: (2.0 * leg / (G * kp)).sqrt(), apex: leg / 4.0 };
                     self.ht = 0.0;
                     self.kick(-5.0, -5.0);
+                    self.sfx.push(Sfx::Jump);
                 }
             }
             Hop::Air { from, to: land, dur, apex } => {
@@ -633,7 +638,7 @@ impl Pet {
                 self.y = from.1 + (land.1 - from.1) * u;
                 self.lift = 4.0 * apex * u * (1.0 - u); // = v0·t − ½g·t²
                 self.squash = 0.25 * (1.0 - 2.0 * u).max(0.0);
-                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.hop = Hop::Land; self.ht = 0.0; self.kick(9.0, 9.0); }
+                if u >= 1.0 { self.lift = 0.0; self.squash = -0.28; self.hop = Hop::Land; self.ht = 0.0; self.kick(9.0, 9.0); self.sfx.push(Sfx::Land); }
             }
             Hop::Land => {
                 // follow-through: the squash overshoots once and settles

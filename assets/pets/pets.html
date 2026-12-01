@@ -94,6 +94,16 @@ const eye = (x, y, ring, s = 1) => `<ellipse cx="${x}" cy="${y}" rx="${8.6 * s}"
   ? `<ellipse cx="${x}" cy="${y - 1}" rx="${4.6 * s}" ry="${5.6 * s}" fill="#1c150f"/><circle cx="${x - 1.6 * s}" cy="${y - 3 * s}" r="${1.8 * s}" fill="#fff"/>` : "");
 // a little paw with three toes, pointing along `rot`
 const paw = (x, y, rot, fill, col, s = 1) => `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})">${shape("M-12 4 q0 -11 5 -10 q4 -1 4 3 q0 -6 3 -6 q3 0 3 6 q0 -4 4 -3 q5 -1 5 10 z", fill, col, 2.3)}</g>`;
+// the frog's webbed hind foot (front = false) or four-fingered hand (front = true): a fan of toes joined by a scalloped web, a round pad at each tip,
+// drawn pointing along `rot` from its root (the ankle / wrist) at (x, y)
+const webbed = (x, y, rot, fill, col, s = 1, front = false) => {
+  const L = front ? 20 : 43, N = front ? 12 : 26, spread = front ? [-36, -12, 12, 36] : [-42, -14, 14, 42], pr = front ? 4.3 : 5.8, bw = front ? 7 : 12;
+  const at = (a, r) => [Math.sin(a * Math.PI / 180) * r, -Math.cos(a * Math.PI / 180) * r], t = spread.map(a => at(a, L)), n = [0, 1, 2].map(i => at((spread[i] + spread[i + 1]) / 2, N));
+  const d = `M${-bw} 5 L${P2(t[0])} Q${P2(n[0])} ${P2(t[1])} Q${P2(n[1])} ${P2(t[2])} Q${P2(n[2])} ${P2(t[3])} L${bw} 5 Z`;
+  const toes = t.map(q => ln(`M0 0 L${P2(q)}`, col, 1.2, 0.22)).join("");
+  const pads = t.map(q => shape(oval(q[0] * 0.97, q[1] * 0.97, pr, pr * 0.94), fill, col, 1.8)).join("");
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})">${shape(d, fill, col, 2.3)}${toes}${pads}</g>`;
+};
 // a tapered capsule between two joints (radius r1 at a, r2 at b): the closed outline of one limb segment
 const cap = (a, b, r1, r2) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l, f = v => v.toFixed(1);
@@ -122,24 +132,24 @@ function critter(o) {
 const FROG = { base: "#f59a2c", glow: "#ffe58a", shade: "#8a3c08", line: "#4f2506", ring: "#ffe0a8", wart: "#b85f12", foot: "#ee8a1e", mouth: "#e5586f" };
 function frog(row) {
   const pal = FROG, S = (d, f = pal.base) => shape(d, f, pal.line);
-  // Every limb is jointed and in one piece: tube segments (hip/shoulder -> knee/elbow -> ankle/wrist) with the paw sitting on the last joint and turned along the last
-  // segment, so no foot floats away from its leg. The root is under the body, so each limb grows out of the body's outline (the right side is the mirror).
-  // r1 = the thick end (hip / shoulder) radius, r2 = the ankle / wrist radius; the thigh barely tapers, the shin and the forearm are slimmer
-  const limb = (j, r1, r2, rot, s = 1) => shape(cap(j[1], j[2], r1 * 0.62, r2), pal.base, pal.line) + shape(cap(j[0], j[1], r1, r1 * 0.85), pal.base, pal.line) + paw(j[2][0], j[2][1], rot, pal.foot, pal.line, s);
+  // Every limb is jointed and in one piece: tube segments (hip/shoulder -> knee/elbow -> ankle/wrist) with the hand or foot sitting on the last joint and turned along the last
+  // segment, so nothing floats away from its leg. The root is under the body, so each limb grows out of the body's outline (the right side is the mirror).
+  // r1 = the thick end (hip / shoulder) radius, r2 = the ankle / wrist radius. Round 5: chunkier limbs, a big webbed hind foot, a four-fingered front hand.
+  const limb = (j, r1, r2, rot, s = 1, front = false) => shape(cap(j[1], j[2], r1 * 0.62, r2), pal.base, pal.line) + shape(cap(j[0], j[1], r1, r1 * 0.85), pal.base, pal.line) + webbed(j[2][0], j[2][1], rot, pal.foot, pal.line, s, front);
   const hind = {
-    idle:   limb([[56, 126], [22, 138], [30, 168]], 15, 8, 165),
-    crouch: limb([[58, 128], [28, 130], [36, 158]], 14, 7.5, 170, 0.9),
-    launch: limb([[58, 132], [36, 156], [32, 180]], 12.5, 7, 175),
+    idle:   limb([[56, 126], [24, 136], [34, 160]], 21, 12, 165, 0.86),
+    crouch: limb([[58, 128], [28, 130], [38, 152]], 20, 11.5, 170, 0.82),
+    launch: limb([[58, 132], [40, 152], [38, 166]], 17, 10.5, 175, 0.78),
     // the air legs stay inside radius 133 of the cell centre (longer ones were cut by the cell edge on the four diagonal headings: the 4 px gutter rule)
-    air:    limb([[58, 136], [40, 160], [35, 182]], 11.5, 6.5, 177),
-    land:   limb([[56, 124], [18, 138], [26, 168]], 15, 8, 165),
+    air:    limb([[58, 136], [44, 154], [41, 164]], 15.5, 9.5, 177, 0.74),
+    land:   limb([[56, 124], [22, 136], [30, 158]], 21, 12, 165, 0.86),
   }[row === "mouth" ? "idle" : row];
   const fore = {
-    idle:   limb([[62, 90], [38, 102], [42, 84]], 8, 6.5, -12),
-    crouch: limb([[62, 92], [44, 104], [46, 90]], 8, 6.5, -12, 0.9),
-    launch: limb([[60, 80], [44, 60], [38, 44]], 8, 6.5, -18),
-    air:    limb([[60, 78], [46, 58], [40, 40]], 8, 6.5, -16),
-    land:   limb([[60, 88], [40, 74], [22, 70]], 8, 6.5, -62),
+    idle:   limb([[62, 90], [38, 102], [42, 82]], 13, 10.5, -12, 1.12, true),
+    crouch: limb([[62, 92], [44, 104], [46, 88]], 13, 10.5, -12, 1.04, true),
+    launch: limb([[60, 80], [44, 62], [38, 50]], 12.5, 10, -18, 1.1, true),
+    air:    limb([[60, 78], [46, 60], [40, 46]], 12.5, 10, -16, 1.1, true),
+    land:   limb([[60, 88], [40, 74], [26, 70]], 12.5, 10, -62, 1.1, true),
   }[row === "mouth" ? "idle" : row];
   const mouth = row === "mouth"
     ? shape("M84 38 C88 22 112 22 116 38 C112 48 88 48 84 38 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="39" rx="8" ry="4" fill="#8b2a3e"/>` : "";

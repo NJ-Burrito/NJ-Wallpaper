@@ -147,6 +147,8 @@ pub fn lunge(t: f32) -> f32 {
 mod props;
 mod penguin_gear;
 mod cricket;
+mod frog;
+pub use frog::PEN_TIP;
 pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
@@ -578,8 +580,15 @@ impl Painter {
                         let d = dx.hypot(dy).max(1.0);
                         let len = (d * ext).min(150.0 * kp * ext.max(0.0));
                         let tip = (lay.mouth.0 + dx / d * len, lay.mouth.1 + dy / d * len);
-                        dc.DrawLine(pt(lay.mouth.0, lay.mouth.1), pt(tip.0, tip.1), self.c(0xF06E8C, 1.0), 3.2 * kp, None);
-                        dc.FillEllipse(&el(tip.0, tip.1, 4.2 * kp, 4.2 * kp), self.c(0xF06E8C, 1.0));
+                        // the tongue grows out of the open mouth (a little inside the snout), thick at its root and thinner towards its sticky tip
+                        let root = (lay.at.0 + (lay.mouth.0 - lay.at.0) * 0.93, lay.at.1 + (lay.mouth.1 - lay.at.1) * 0.93);
+                        let at = |t: f32| (root.0 + (tip.0 - root.0) * t, root.1 + (tip.1 - root.1) * t);
+                        for (t0, t1, w) in [(0.0f32, 0.4f32, 6.2f32), (0.4, 0.75, 5.0), (0.75, 1.0, 4.0)] {
+                            let (a, b) = (at(t0), at(t1));
+                            dc.DrawLine(pt(a.0, a.1), pt(b.0, b.1), self.c(0xF06E8C, 1.0), w * kp, None);
+                        }
+                        dc.FillEllipse(&el(tip.0, tip.1, 4.8 * kp, 4.8 * kp), self.c(0xF06E8C, 1.0));
+                        dc.FillEllipse(&el(tip.0 - 1.4 * kp, tip.1 - 1.4 * kp, 1.5 * kp, 1.5 * kp), self.c(0xFFC4D2, 0.9));
                     }
                 }
                 // crumbs fly off a nibbled leaf
