@@ -2,6 +2,8 @@ pub mod brain;
 pub mod draw;
 pub mod host;
 pub mod icons;
+pub mod scrawl;
 pub mod sound;
+pub mod toybox;
 pub mod tools;
 pub mod verbs;

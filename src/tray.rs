@@ -65,7 +65,7 @@ pub fn remove(hwnd: HWND) {
 
 /// What a menu entry does. The wallpaper process turns each into a config change or an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cmd { Pause, Mute, Volume(u8), Next(usize), Pet, Tools, Normal, Kind(PetKind), Rule(Rule), Quality(Quality), Settings, Update, Quit }
+pub enum Cmd { Pause, Mute, Volume(u8), Next(usize), Pet, Tools, Normal, Toy(u32), Kind(PetKind), Rule(Rule), Quality(Quality), Settings, Update, Quit }
 
 /// The menu as plain data (labels already in the app language), so it can be tested without a window.
 #[derive(Debug, Clone, PartialEq)]
@@ -96,6 +96,8 @@ pub fn model(cfg: &Config, ar: bool, screens: &[usize]) -> Vec<Item> {
     let mut pet = vec![item(Cmd::Pet, "pet_on", cfg.pet.enabled), Item::Sep];
     pet.extend(KINDS.iter().map(|&k| item(Cmd::Kind(k), &format!("pet_{k:?}"), cfg.pet.kind == k)));
     pet.extend([Item::Sep, item(Cmd::Tools, "pet_tools", cfg.pet.tools), item(Cmd::Normal, "pet_normal", false)]);
+    // toys to play with: each button drops one on the desktop; the last removes them all
+    pet.extend([Item::Sep, item(Cmd::Toy(1), "toy_ball", false), item(Cmd::Toy(2), "toy_leaf", false), item(Cmd::Toy(3), "toy_snow", false), item(Cmd::Toy(crate::pet::toybox::CLEAR), "toy_clear", false)]);
     m.push(Item::Sub(tr("pet_title", ar), pet));
     m.push(Item::Sub(tr("tray_rules", ar), Rule::ALL.iter().map(|&r| item(Cmd::Rule(r), rule_key(r), cfg.auto_pause.get(r) != crate::config::Act::Keep)).collect()));
     m.push(Item::Sub(tr("quality", ar), [Quality::Low, Quality::Balanced, Quality::High].iter().map(|&q| item(Cmd::Quality(q), &format!("q_{q:?}"), cfg.quality == q)).collect()));
@@ -114,6 +116,7 @@ pub fn apply(cfg: &mut Config, cmd: Cmd) -> bool {
         Cmd::Tools => cfg.pet.tools = !cfg.pet.tools,
         // back to normal: the tools go off, which clears every doodle and costume (the wallpaper process does it on seeing the change)
         Cmd::Normal => cfg.pet.tools = false,
+        Cmd::Toy(code) => cfg.pet.toy = crate::pet::toybox::press(cfg.pet.toy, code),
         Cmd::Kind(k) => cfg.pet.kind = k,
         Cmd::Rule(r) => cfg.auto_pause.toggle(r),
         Cmd::Quality(q) => cfg.quality = q,
@@ -192,7 +195,7 @@ mod tests {
         let mut c = Config::default();
         let m = model(&c, false, &[1]);
         let all = cmds(&m);
-        for want in [Cmd::Pause, Cmd::Mute, Cmd::Volume(50), Cmd::Next(0), Cmd::Pet, Cmd::Tools, Cmd::Normal, Cmd::Kind(PetKind::Penguin), Cmd::Rule(Rule::Audio),
+        for want in [Cmd::Pause, Cmd::Mute, Cmd::Volume(50), Cmd::Next(0), Cmd::Pet, Cmd::Tools, Cmd::Normal, Cmd::Toy(1), Cmd::Toy(3), Cmd::Toy(15), Cmd::Kind(PetKind::Penguin), Cmd::Rule(Rule::Audio),
                      Cmd::Rule(Rule::Locked), Cmd::Quality(Quality::High), Cmd::Settings, Cmd::Update, Cmd::Quit] {
             assert!(all.iter().any(|(x, _)| *x == want), "{want:?} missing");
         }
@@ -205,6 +208,25 @@ mod tests {
         let m = model(&c, false, &[1]);
         assert_eq!(label(&m, Cmd::Pause), "Resume all");
         assert!(!cmds(&m).iter().find(|(x, _)| *x == Cmd::Mute).unwrap().1);
+    }
+
+    /// The toy buttons are commands: each press bumps a counter the wallpaper process sees, whatever the button, and the config
+    /// otherwise stays as it was.
+    #[test]
+    fn the_toy_buttons_are_new_presses_each_time() {
+        use crate::pet::toybox::{command, Cmd as ToyCmd, CLEAR};
+        let mut c = Config::default();
+        let before = c.clone();
+        let mut last = c.pet.toy;
+        for code in [1, 1, 2, 3, CLEAR] {
+            assert!(apply(&mut c, Cmd::Toy(code)));
+            assert!(command(last, c.pet.toy).is_some(), "button {code} is a new press");
+            last = c.pet.toy;
+        }
+        assert_eq!(command(0, c.pet.toy), Some(ToyCmd::Clear));
+        c.pet.toy = before.pet.toy;
+        assert_eq!(c, before, "nothing else in the config changed");
+        assert_eq!(label(&model(&c, false, &[1]), Cmd::Toy(1)), "Ball");
     }
 
     #[test]

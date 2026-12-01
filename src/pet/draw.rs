@@ -11,7 +11,7 @@
 //! The frog's two rump cheeks are their own painted sheet (`frogcheeks.png`: 8 headings x left / right), drawn over the body
 //! with a small scale and offset driven by the brain's springs, so they jiggle. Faces (lids, spiral eyes, open mouth) and marks
 //! (hearts, veins, steam, stars, a rumbling tummy) are drawn live from `Pose::face`.
-use super::brain::{ease_in_out, ease_out, Anim, EatKind, Face, Pose, Species};
+use super::brain::{ease_in_out, ease_out, Anim, EatKind, Face, Gear, Pose, Species};
 use crate::gfx::Gfx;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -472,6 +472,13 @@ impl Painter {
         if p.species == Species::Frog { self.draw_cheeks(p, &lay); }
         dc.SetTransform(&m);
 
+        // writing with the marker (and in no worse mood): the face of a child drawing, eyes narrowed on the tip of the pen
+        let focus = !p.zz && matches!(p.gear, Some(Gear::Marker { .. })) && !matches!(p.face, Face::Angry | Face::Dizzy | Face::Surprised | Face::Resigned);
+        let face = if focus { Face::Focus } else { p.face };
+        let look = match (focus, p.look, p.gear) {
+            (true, Some(_), Some(Gear::Marker { tip, .. })) => { let (dx, dy) = (tip.0 - p.x, tip.1 - (p.y - 30.0 * kp)); let d = dx.hypot(dy).max(1.0); Some((dx / d, dy / d)) }
+            _ => p.look,
+        };
         // eyes: pupils that follow the look vector, spiral eyes when dizzy, or closed lids (still under the sprite's own transform);
         // lids drawn over them carry the expression (angry, annoyed, hungry, resigned, smiling)
         if lay.live_eyes {
@@ -481,7 +488,7 @@ impl Painter {
             let n = lay.eyes.len();
             for (ei, &(ex, ey)) in lay.eyes.iter().enumerate() {
                 let inner = if n == 1 || ei == 0 { 1.0 } else { -1.0 }; // +1: this eye's inner side is towards +x
-                if p.face == Face::Dizzy {
+                if face == Face::Dizzy {
                     let (rm, turns, w) = (6.4 * s * u, 3.0f32, 1.4 * u);
                     let mut prev = (ex, ey);
                     for k in 1..=24 {
@@ -491,8 +498,8 @@ impl Painter {
                         dc.DrawLine(pt(prev.0, prev.1), pt(q.0, q.1), self.c(0x2A2118, 1.0), w, None);
                         prev = q;
                     }
-                } else if let (Some((lx, ly)), Some(inv)) = (p.look, inv) {
-                    let ps = if p.face == Face::Surprised { 0.55 } else { 1.0 };
+                } else if let (Some((lx, ly)), Some(inv)) = (look, inv) {
+                    let ps = if face == Face::Surprised { 0.55 } else { 1.0 };
                     let d = apply(inv, (lx * 2.6 * s * u, ly * 2.6 * s * u));
                     let (cx, cy) = (ex + d.0, ey + d.1);
                     dc.FillEllipse(&el(cx, cy, 5.2 * s * u * ps, 6.4 * s * u * ps), self.c(PUPIL, 1.0));
@@ -502,12 +509,12 @@ impl Painter {
                     let (rx, ry) = (8.9 * s * u, 9.7 * s * u);
                     dc.FillEllipse(&el(ex, ey, rx, ry), self.c(a.lid, 1.0));
                     let w = 2.0 * u;
-                    let dip = if matches!(p.face, Face::Sated | Face::Happy) { -3.4 } else { 2.6 };
+                    let dip = if matches!(face, Face::Sated | Face::Happy) { -3.4 } else { 2.6 };
                     let (l, r, mid) = (pt(ex - 6.0 * s * u, ey - 0.5 * s * u), pt(ex + 6.0 * s * u, ey - 0.5 * s * u), pt(ex, ey + dip * s * u));
                     dc.DrawLine(l, mid, self.c(0x2A2118, 1.0), w, None);
                     dc.DrawLine(mid, r, self.c(0x2A2118, 1.0), w, None);
                 }
-                if p.look.is_some() { self.lid(&lay, p.face, ex, ey, s, inner, a.lid); }
+                if look.is_some() { self.lid(&lay, face, ex, ey, s, inner, a.lid); }
             }
             dc.SetTransform(&m);
         }
@@ -519,6 +526,7 @@ impl Painter {
             dc.DrawEllipse(&el(mp.0, mp.1, 3.4 * kp, 4.4 * kp), self.c(0x2A1A0E, 1.0), 1.1 * kp, None);
         }
         dc.SetTransform(&id);
+        if focus { self.focus_mouth(p, &lay); }
 
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
@@ -589,7 +597,7 @@ impl Painter {
     unsafe fn lid(&self, lay: &Lay, face: Face, ex: f32, ey: f32, s: f32, inner: f32, skin: u32) {
         let (q, tilt, bottom) = match face {
             Face::Angry => (0.55, 0.5 * inner, false), Face::Annoyed | Face::Resigned => (0.5, 0.0, false),
-            Face::Hungry => (0.38, -0.32 * inner, false), Face::Happy => (0.34, 0.0, true), _ => return };
+            Face::Hungry => (0.38, -0.32 * inner, false), Face::Happy => (0.34, 0.0, true), Face::Focus => (0.52, 0.2 * inner, false), _ => return };
         let (u, hw, hh) = (lay.u, 8.9 * s * lay.u, 9.7 * s * lay.u);
         let flat = if bottom { (1.0 - 2.0 * q) * hh } else { (2.0 * q - 1.0) * hh };
         let ry = q * 2.0 * hh + 0.6 * s * u;
@@ -603,6 +611,34 @@ impl Painter {
         self.dc.SetTransform(&Self::local(lay, [1.0, 0.0, 0.0, 1.0], (0.0, 0.0)));
         let e = apply(turn, (hw, 0.0));
         self.dc.DrawLine(pt(centre.0 - e.0, centre.1 - e.1), pt(centre.0 + e.0, centre.1 + e.1), self.c(0x2A2118, 1.0), 1.6 * u, None);
+    }
+
+    /// The child's face of concentration at the mouth: the tongue pokes out of its corner and wiggles with the pen; the frog also bites
+    /// its lower lip. `lay.mouth` is the snout (the beak for the penguin); the pet's left is the side the tongue comes out on.
+    unsafe fn focus_mouth(&self, p: &Pose, lay: &Lay) {
+        let dc = &self.dc;
+        let kp = lay.kp;
+        let (sn, cs) = p.heading.sin_cos();
+        let (fwd, left) = ((cs, sn), (sn, -cs)); // the animal's left, seen from above
+        let w = (p.fx * 9.0).sin();
+        let (mx, my) = lay.mouth;
+        let (tx, ty) = if p.species == Species::Penguin {
+            // upright: the tongue peeps out under the beak, towards the side it is turned to
+            (mx + cs.signum() * 2.5 * kp + w * 0.8 * kp, my + 4.0 * kp)
+        } else {
+            (mx - fwd.0 * 4.0 * kp + left.0 * 5.4 * kp + left.0 * w * 0.9 * kp, my - fwd.1 * 4.0 * kp + left.1 * 5.4 * kp + left.1 * w * 0.9 * kp)
+        };
+        let (rx, ry) = (4.2 * kp, 3.2 * kp);
+        dc.FillEllipse(&el(tx, ty, rx, ry), self.c(0xF2708C, 1.0));
+        dc.DrawEllipse(&el(tx, ty, rx, ry), self.c(0x8A2A44, 1.0), 0.9 * kp, None);
+        dc.DrawLine(pt(tx - 1.2 * kp, ty), pt(tx + 1.2 * kp, ty), self.c(0xC9506C, 0.9), 0.8 * kp, None);
+        if p.species == Species::Frog {
+            // the lower lip, bitten: a short dark lip line with one little white tooth over it
+            let (bx, by) = (mx - fwd.0 * 3.0 * kp - left.0 * 3.0 * kp, my - fwd.1 * 3.0 * kp - left.1 * 3.0 * kp);
+            dc.DrawLine(pt(bx - fwd.0 * 3.0 * kp, by - fwd.1 * 3.0 * kp), pt(bx + fwd.0 * 3.0 * kp, by + fwd.1 * 3.0 * kp), self.c(0x7A3A1C, 0.9), 1.3 * kp, None);
+            dc.FillEllipse(&el(bx, by, 1.5 * kp, 1.9 * kp), self.c(WHITE, 1.0));
+            dc.DrawEllipse(&el(bx, by, 1.5 * kp, 1.9 * kp), self.c(0x7A3A1C, 0.8), 0.6 * kp, None);
+        }
     }
 
     /// A small red anger mark (four corner brackets) at (`x`, `y`).
@@ -678,7 +714,7 @@ impl Painter {
                     for s in pts.windows(2) { dc.DrawLine(pt(s[0].0, s[0].1), pt(s[1].0, s[1].1), self.c(NAVY, 0.85), 1.5 * kp, None); }
                 }
             }
-            Face::Plain | Face::Sated => {}
+            Face::Plain | Face::Sated | Face::Focus => {}
         }
     }
 

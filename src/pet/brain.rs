@@ -97,6 +97,8 @@ pub enum Goal {
     Wander, Bin, Tongue(usize), Visit(usize), Name(usize), Hunt, Fly, Avoid,
     /// Round 3: a verb with a file, the nest (home, moving it, putting it down), the tools.
     Verb(usize), Home, MoveNest, NestPut, Play, Stalk, Scribble(Option<usize>), Dress(usize),
+    /// Plays with a toy Nader put on the desktop.
+    Fetch,
 }
 
 pub const HUNGRY: f32 = 1.0;
@@ -257,7 +259,9 @@ pub enum Feel { Happy, Content, Annoyed, Angry, Dizzy }
 
 /// The expression on its face: from the feeling, the hunger and whether it is in the hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Face { Plain, Sated, Happy, Annoyed, Angry, Dizzy, Surprised, Resigned, Hungry }
+pub enum Face { Plain, Sated, Happy, Annoyed, Angry, Dizzy, Surprised, Resigned, Hungry,
+    /// Writing with the marker: eyes narrowed on the paper, tongue out (the painter shows it while the pet holds a marker; the brain never sets it)
+    Focus }
 
 /// Valence runs -1 (furious) .. +1 (delighted) and drifts back to 0 at this rate per second (about 80 s from furious to content).
 pub const MOOD_DECAY: f32 = 0.008;
@@ -393,6 +397,8 @@ pub struct World<'a> {
     pub over: bool, pub tools: bool, pub mischief: f32,
     /// Where the nest is (backbuffer px) and the line above the taskbar.
     pub nest: Option<(f32, f32)>, pub bottom: f32,
+    /// The toys Nader summoned.
+    pub toys: &'a [super::toybox::ToyBody],
 }
 
 impl<'a> World<'a> {
@@ -400,7 +406,7 @@ impl<'a> World<'a> {
     pub fn plain(w: f32, h: f32, k: f32, hour: u32, items: &'a [Item]) -> World<'a> {
         World { w, h, k, hour, items, bin_full: false, cursor: None, cursor_still_s: 0.0, click_frog: false, dbl: None, hunt: true, ar: false,
             scale: 1.0, energy: 1.0, eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: None, drag: Drag::None, moods: true,
-            over: false, tools: false, mischief: 1.0, nest: None, bottom: h }
+            over: false, tools: false, mischief: 1.0, nest: None, bottom: h, toys: &[] }
     }
     fn kp(&self) -> f32 { self.k * self.scale }
     fn mood(&self) -> Mood {
@@ -447,6 +453,8 @@ pub enum Sfx {
     React(Feel),
     /// A speech bubble just appeared: a short call of the animal, in the feeling it has now.
     Bubble(Feel),
+    /// The marker on the paper (a real recording of a felt-tip; the same for every animal).
+    Scribble,
 }
 
 /// What to draw this frame.
@@ -528,7 +536,7 @@ pub struct Pet {
     later: Vec<(f32, Sfx)>,
     // round 3: toys, prey, marker, verbs, nest
     fdt: f32, hop_t: f32, tool_cool: f32, nest_due: f32, doze: bool, did_tag: bool,
-    toy: Option<play::Toy>, lure_at: Option<(f32, f32)>, gear: Option<Gear>, cut: Option<[f32; 4]>, ink: Option<(super::tools::StrokeSpec, (f32, f32))>,
+    toy: Option<play::Toy>, lure_at: Option<(f32, f32)>, gear: Option<Gear>, cut: Option<[f32; 4]>, ink: Option<(Vec<super::tools::StrokeSpec>, (f32, f32))>,
     carrying: bool, carry_off: (f32, f32), nest_now: (f32, f32), nest_to: Option<(f32, f32)>, ev: Vec<Ev>,
 }
 
@@ -644,7 +652,7 @@ impl Pet {
             Goal::Hunt => w.cursor.map(|(cx, cy)| { let d = if cx > self.x { -1.0 } else { 1.0 }; (cx + d * 70.0 * w.kp(), cy + 30.0 * w.k) }).unwrap_or((self.x, self.y)),
             Goal::Avoid => w.cursor.map(|(cx, cy)| { let (dx, dy) = (self.x - cx, self.y - cy); let d = dx.hypot(dy).max(1.0);
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
-            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) => self.spot_extra(g, w),
+            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) | Goal::Fetch => self.spot_extra(g, w),
             Goal::Fly => self.fly.map(|(fx, fy)| {
                 // where the feet stand so the mouth reaches the food: the penguin's beak, bent down in the dip, reaches ~40 px out and ~27 px up
                 let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (self.species.food_gap() * w.kp(), 20.0 * w.k) };
@@ -989,7 +997,7 @@ impl Pet {
                 }
             }
             Goal::Wander | Goal::Avoid => {}
-            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) => self.act_extra(g, w),
+            Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) | Goal::Fetch => self.act_extra(g, w),
         }
     }
 

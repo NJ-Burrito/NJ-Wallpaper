@@ -53,6 +53,8 @@ extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             unsafe { if let Ok(owner) = GetWindow(h, GW_OWNER) { let _ = SetForegroundWindow(owner); } }
             LRESULT(0)
         }
+        // a right-click on a toy deletes it: the click is ours, and no desktop menu may follow it
+        WM_CONTEXTMENU => LRESULT(0),
         WM_ERASEBKGND => LRESULT(1),
         _ => unsafe { DefWindowProcW(h, m, w, l) },
     }
@@ -142,6 +144,13 @@ impl Overlay {
             let Some(s) = src.get(n * src_stride..n * src_stride + row) else { return };
             unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), self.bits.add(y as usize * self.stride() + dirty.left as usize * 4), row); }
         }
+    }
+
+    /// How many pixels in `r` have any paint (alpha over 40) in the bitmap now (what the window shows, since the bitmap is what is sent).
+    #[cfg(test)]
+    pub fn painted(&self, r: RECT) -> usize {
+        let (x0, x1, y0, y1) = (r.left.max(0), r.right.min(self.size.0), r.top.max(0), r.bottom.min(self.size.1));
+        (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| unsafe { *self.bits.add(y as usize * self.stride() + x as usize * 4 + 3) } > 40).count()
     }
 
     /// Send the part of the bitmap in `dirty` to the screen.

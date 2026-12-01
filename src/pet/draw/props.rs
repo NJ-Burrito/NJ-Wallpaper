@@ -3,7 +3,8 @@
 //! inside a clip (the dirty rect) so only that part of the bitmap is touched. Nothing here reads or writes a file.
 use super::*;
 use crate::pet::brain::{Gear, Item, Lure, PropKind, PropPose};
-use crate::pet::tools::{Cost, Ink, Tools, WIPE_S};
+use crate::pet::scrawl;
+use crate::pet::tools::{self, Cost, Ink, Stroke, Tools, WIPE_S};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_FILL_MODE_ALTERNATE;
 
 /// The nest as drawn: where, and whether the pet is carrying it (lifted a little).
@@ -70,7 +71,7 @@ pub fn dynamic_boxes(s: &Scene, k: f32, size: (f32, f32)) -> Vec<Rect4> {
     let mut v: Vec<Rect4> = s.poses.iter().map(|p| pose_extent(p, k, size)).collect();
     if let Some(n) = s.nest.filter(|n| n.moving) { v.push(nest_bbox(&n, k, size)); }
     for st in &s.tools.strokes {
-        if s.tools.clock - st.born < st.spec.dur + 0.1 {
+        if s.tools.clock - st.born < st.spec.delay + st.spec.dur + 0.1 {
             if let Some(pts) = s.tools.stroke_now(st, s.items) {
                 let mut r = None;
                 for q in pts.iter().step_by(4).chain(pts.last()) { r = union(r, Some(disc_bbox(q.0, q.1, 14.0 * k, size))); }
@@ -78,6 +79,8 @@ pub fn dynamic_boxes(s: &Scene, k: f32, size: (f32, f32)) -> Vec<Rect4> {
             }
         }
     }
+    // a toy that is held or still rolling (one at rest is still paint on the layer, repainted only when it goes)
+    for t in s.tools.toys.iter().filter(|t| crate::pet::toybox::moving(t)) { v.push(disc_bbox(t.x, t.y - 10.0 * k, 34.0 * k, size)); }
     for c in &s.tools.costumes {
         if s.tools.clock - c.born < 0.5 { if let Some(it) = s.items.iter().find(|i| i.name == c.spec.anchor) { v.push(clip_to(((it.l - 20.0 * k) as i32, (it.t - 60.0 * k) as i32, (it.r + 20.0 * k) as i32, (it.b + 20.0 * k) as i32), size)); } }
     }
@@ -179,6 +182,9 @@ impl Painter {
             let touches = |b: Rect4| b.0 < c.2 && b.2 > c.0 && b.1 < c.3 && b.3 > c.1;
             if let Some(n) = s.nest.filter(|n| touches(nest_bbox(n, k, size))) { r = r.and(self.nest(&n, k, s.tools.clock)); }
             r = r.and(self.strokes_and_costumes(s, k, &touches, size));
+            for t in &s.tools.toys {
+                if touches(disc_bbox(t.x, t.y - 10.0 * k, 34.0 * k, size)) { self.toy(&PropPose { kind: t.kind, x: t.x, y: t.y - if t.held { 8.0 * k } else { 0.0 }, spin: t.spin }, k); }
+            }
             for p in s.poses {
                 if let Some(l) = p.lure { self.lure(&l, k, p.fx); }
                 if let Some(t) = p.prop { self.toy(&t, k); }
@@ -304,12 +310,45 @@ impl Painter {
         let kp = k * p.scale;
         match *g {
             Gear::Marker { tip, color } => {
+                // the marker sits in the animal's front limb (a paw, or the flipper): the limb comes from its shoulder, bends at an elbow and
+                // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
                 let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);
                 let d = dx.hypot(dy).max(1.0);
-                let back = (tip.0 + dx / d * 30.0 * k, tip.1 + dy / d * 30.0 * k);
+                // the shoulder: on the side of the body nearer the pen (the penguin: its flipper)
+                let (sn, cs) = p.heading.sin_cos();
+                let r = p.species.body().r * kp;
+                let side = if p.species == Species::Penguin { (if tip.0 >= p.x { 1.0 } else { -1.0 }, 0.0) } else { (-sn, cs) };
+                let side = if side.0 * (tip.0 - p.x) + side.1 * (tip.1 - p.y) < 0.0 && p.species != Species::Penguin { (-side.0, -side.1) } else { side };
+                // the marker is held slanted towards the hand's side (about 35 degrees), not pointing at the animal's own face
+                let (c, sa) = (0.82f32, 0.57f32);
+                let (ux, uy) = ((dx / d) * c + side.0 * sa, (dy / d) * c + side.1 * sa);
+                let ul = ux.hypot(uy).max(1e-3);
+                let (ux, uy) = (ux / ul, uy / ul); // from the tip towards the hand
+                let (nx, ny) = (-uy, ux); // across the marker
+                let wob = (p.fx * 17.0).sin();
+                let hand = (tip.0 + ux * 13.0 * kp + nx * wob * 1.3 * kp, tip.1 + uy * 13.0 * kp + ny * wob * 1.3 * kp);
+                let back = (tip.0 + ux * 34.0 * kp + nx * wob * 2.2 * kp, tip.1 + uy * 34.0 * kp + ny * wob * 2.2 * kp);
+                let shoulder = if p.species == Species::Penguin { (p.x + side.0 * r * 0.85, p.y - 36.0 * kp) } else { (p.x + cs * r * 0.35 + side.0 * r * 0.6, p.y + sn * r * 0.35 + side.1 * r * 0.6) };
+                let mid = ((shoulder.0 + hand.0) / 2.0, (shoulder.1 + hand.1) / 2.0);
+                let (ax, ay) = (hand.0 - shoulder.0, hand.1 - shoulder.1);
+                let al = ax.hypot(ay).max(1.0);
+                let bend = 3.5 * kp * (1.0 + 0.4 * wob);
+                let perp = (-ay / al, ax / al);
+                let out = if perp.0 * (mid.0 - p.x) + perp.1 * (mid.1 - p.y) >= 0.0 { 1.0 } else { -1.0 }; // the elbow bends away from the body
+                let elbow = (mid.0 + perp.0 * bend * out, mid.1 + perp.1 * bend * out);
+                let (limb, edge) = match p.species { Species::Frog => (0xF59A2C, 0x8A4A10), Species::Lizard => (0xE5752F, 0x7A3A12), Species::Cricket => (0xA2CC4A, 0x4C6A1C), Species::Penguin => (0x2B3A55, 0x141C2C) };
+                for (w, c) in [(8.6 * kp, edge), (6.4 * kp, limb)] {
+                    dc.DrawLine(pt(shoulder.0, shoulder.1), pt(elbow.0, elbow.1), self.c(c, 1.0), w, None);
+                    dc.DrawLine(pt(elbow.0, elbow.1), pt(hand.0, hand.1), self.c(c, 1.0), w, None);
+                    dc.FillEllipse(&el(elbow.0, elbow.1, w * 0.5, w * 0.5), self.c(c, 1.0));
+                }
                 dc.DrawLine(pt(back.0, back.1), pt(tip.0, tip.1), self.c(0x30343C, 1.0), 6.0 * k, None); // the barrel
-                dc.DrawLine(pt(back.0, back.1), pt(tip.0 + dx / d * 9.0 * k, tip.1 + dy / d * 9.0 * k), self.c(color, 1.0), 6.2 * k, None); // the cap, in the ink's colour
+                dc.DrawLine(pt(back.0, back.1), pt(tip.0 + ux * 9.0 * k, tip.1 + uy * 9.0 * k), self.c(color, 1.0), 6.2 * k, None); // the cap, in the ink's colour
                 dc.FillEllipse(&el(tip.0, tip.1, 2.6 * k, 2.6 * k), self.c(color, 1.0));
+                // the hand over the marker: a fist with the thumb across
+                dc.FillEllipse(&el(hand.0, hand.1, 5.2 * kp, 4.8 * kp), self.c(edge, 1.0));
+                dc.FillEllipse(&el(hand.0, hand.1, 4.2 * kp, 3.8 * kp), self.c(limb, 1.0));
+                dc.DrawLine(pt(hand.0 - nx * 3.2 * kp - ux * 1.6 * kp, hand.1 - ny * 3.2 * kp - uy * 1.6 * kp), pt(hand.0 + nx * 3.2 * kp - ux * 1.6 * kp, hand.1 + ny * 3.2 * kp - uy * 1.6 * kp), self.c(edge, 0.8), 0.9 * kp, None);
             }
             Gear::Net { at, swing } => {
                 // the hoop sweeps over the prey from one side to the other
@@ -332,7 +371,17 @@ impl Painter {
         let dc = &self.dc;
         dc.SetTransform(&Matrix3x2::identity());
         for st in &s.tools.strokes {
-            let Some(pts) = s.tools.stroke_now(st, s.items) else { continue };
+            let Some(o) = s.tools.origin(st, s.items) else { continue };
+            if s.tools.local_t(st) <= 0.0 { continue; }
+            if st.spec.kind.is_text() {
+                let (l, t, r, b) = tools::words_box(&st.spec);
+                let pad = tools::words_pad(&st.spec);
+                if !touches(clip_to(((o.0 + l - pad) as i32, (o.1 + t - pad) as i32, (o.0 + r + pad) as i32 + 1, (o.1 + b + pad) as i32 + 1), size)) { continue; }
+                self.words(st, o, s.tools.wipe_u(st))?;
+                continue;
+            }
+            let Some(paths) = s.tools.paths_now(st, s.items) else { continue };
+            let pts: Vec<(f32, f32)> = paths.iter().flatten().copied().collect();
             if pts.is_empty() { continue; }
             let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
             for q in &pts { l = l.min(q.0); t = t.min(q.1); r = r.max(q.0); b = b.max(q.1); }
@@ -348,9 +397,7 @@ impl Painter {
                 }
                 dc.SetTransform(&Matrix3x2::identity());
             } else {
-                let w = 3.4 * k;
-                for seg in pts.windows(2) { dc.DrawLine(pt(seg[0].0, seg[0].1), pt(seg[1].0, seg[1].1), self.c(col, 0.92), w, None); }
-                for q in pts.iter().step_by(2) { dc.FillEllipse(&el(q.0, q.1, w * 0.5, w * 0.5), self.c(col, 0.92)); }
+                self.pen(&paths, col, 3.4 * k);
             }
         }
         for c in &s.tools.costumes {
@@ -359,6 +406,60 @@ impl Painter {
             self.costume(c.spec.kind, c.spec.color, it, k, ease_out(((s.tools.clock - c.born) / 0.3).clamp(0.0, 1.0)))?;
         }
         dc.SetTransform(&Matrix3x2::identity());
+        Ok(())
+    }
+
+    /// Pen paths as marker lines (round dots at the joints).
+    unsafe fn pen(&self, paths: &[Vec<(f32, f32)>], col: u32, w: f32) {
+        let dc = &self.dc;
+        for p in paths {
+            for seg in p.windows(2) { dc.DrawLine(pt(seg[0].0, seg[0].1), pt(seg[1].0, seg[1].1), self.c(col, 0.92), w, None); }
+            for q in p.iter().step_by(2) { dc.FillEllipse(&el(q.0, q.1, w * 0.5, w * 0.5), self.c(col, 0.92)); }
+        }
+    }
+
+    /// A line of words written with the marker: it appears by a wipe that follows the pen, from the side the text starts on (right to
+    /// left for Arabic, left to right for English), never letter by letter (that would break Arabic's joined letters). A signature
+    /// ends with its mark, drawn stroke by stroke once the name is written. `u` is how far the pen has got, 0..1.
+    unsafe fn words(&self, st: &Stroke, o: (f32, f32), u: f32) -> Result<()> {
+        let sp = &st.spec;
+        let k = (sp.size / 22.0).max(0.5); // the marker's thickness follows the line's own size
+        let rtl = scrawl::is_rtl(&sp.text);
+        let (weight, slant, tilt) = match sp.kind { Ink::Sign(a) => scrawl::hand(a), _ => (2, false, ((sp.seed % 100) as f32 / 100.0 - 0.5) * 0.12) };
+        let sign = matches!(sp.kind, Ink::Sign(_));
+        let uw = if sign { (u / 0.8).min(1.0) } else { u };
+        let w = [DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_BOLD][(weight as usize).clamp(1, 3) - 1];
+        let f = self.dw.CreateTextFormat(FONT, None, w, if slant { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, sp.size,
+            if rtl { w!("ar-jo") } else { w!("en-us") })?;
+        if rtl { f.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?; }
+        f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        let (bl, _, br, bb) = tools::words_box(sp);
+        let layout = self.dw.CreateTextLayout(&w16(&sp.text), &f, (br - bl).max(10.0), bb * 1.2)?;
+        let mut m = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut m)?;
+        // the text's own edges on the screen (the layout box's left edge is `o.0 + bl`)
+        let (tl, tr) = (o.0 + bl + m.left, o.0 + bl + m.left + m.width);
+        let pad = 3.0 * k;
+        let wipe = if rtl { rf(tr - (m.width + pad) * uw, o.1 - sp.size * 2.0, tr + pad, o.1 + sp.size * 3.0) } else { rf(tl - pad, o.1 - sp.size * 2.0, tl + (m.width + pad) * uw, o.1 + sp.size * 3.0) };
+        let dc = &self.dc;
+        dc.SetTransform(&Matrix3x2::identity());
+        if uw > 0.0 {
+            dc.PushAxisAlignedClip(&wipe, D2D1_ANTIALIAS_MODE_ALIASED);
+            dc.SetTransform(&tf(1.0, 1.0, tilt, o.0, o.1));
+            dc.DrawTextLayout(pt(bl, 0.0), &layout, self.c(sp.color, 0.93), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            dc.SetTransform(&Matrix3x2::identity());
+            dc.PopAxisAlignedClip();
+        }
+        if let (Ink::Sign(who), true) = (sp.kind, u > 0.8) {
+            // the mark follows the name's trailing end, in the same hand
+            let z = sp.size * 1.1;
+            let x = if rtl { tl - sp.size * 0.45 - z / 2.0 } else { tr + sp.size * 0.45 + z / 2.0 };
+            let paths = tools::reveal(&scrawl::mark_paths(who, z), (u - 0.8) / 0.2, 1.0, true);
+            dc.SetTransform(&tf(1.0, 1.0, tilt, o.0, o.1));
+            let p: Vec<Vec<(f32, f32)>> = paths.into_iter().map(|p| p.into_iter().map(|q| (x - o.0 + q.0, sp.size * 0.7 + q.1)).collect()).collect();
+            self.pen(&p, sp.color, 2.4 * k);
+            dc.SetTransform(&Matrix3x2::identity());
+        }
         Ok(())
     }
 
@@ -495,7 +596,7 @@ mod tests {
         let carried = Scene { nest: Some(NestDraw { moving: true, ..quiet.nest.unwrap() }), ..quiet };
         assert!(dynamic_bbox(&carried, 1.25, SIZE).is_some());
         let mut t = Tools::default();
-        t.add_stroke(crate::pet::tools::StrokeSpec { kind: Ink::Squiggle, anchor: None, at: (700.0, 300.0), size: 40.0, color: 1, seed: 3, dur: 2.0 });
+        t.add_stroke(crate::pet::tools::StrokeSpec { kind: Ink::Squiggle, anchor: None, at: (700.0, 300.0), size: 40.0, color: 1, seed: 3, dur: 2.0, text: String::new(), delay: 0.0 });
         t.tick(1.0);
         let s = Scene { poses: &[], nest: None, tools: &t, items: &[] };
         let b = dynamic_bbox(&s, 1.25, SIZE).expect("a stroke being drawn is dynamic");

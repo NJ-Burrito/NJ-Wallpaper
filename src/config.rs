@@ -217,13 +217,16 @@ pub struct PetCfg {
     pub tools: bool,
     /// How often the pet reaches for a tool (0-100, 50 = normal).
     pub mischief: u8,
+    /// The last toy button pressed (tray or settings): a counter in the high bits and what to do in the low four (see `pet::toybox::command`).
+    /// It is a command, not a setting: the wallpaper process acts on a new press and ignores the number at start.
+    pub toy: u32,
 }
 
 impl Default for PetCfg {
     fn default() -> Self {
         PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto, sound: true, volume: 35, size: 100, energy: 100,
             eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true,
-            over_icons: true, tools: true, mischief: 50 }
+            over_icons: true, tools: true, mischief: 50, toy: 0 }
     }
 }
 

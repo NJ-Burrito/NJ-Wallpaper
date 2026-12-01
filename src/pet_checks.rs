@@ -18,6 +18,9 @@ fn pet_module_has_no_writes() {
         ("tools.rs", include_str!("pet/tools.rs")),
         ("brain/play.rs", include_str!("pet/brain/play.rs")),
         ("draw/props.rs", include_str!("pet/draw/props.rs")),
+        // round 4: what the pets scribble, and the toys Nader summons
+        ("scrawl.rs", include_str!("pet/scrawl.rs")),
+        ("toybox.rs", include_str!("pet/toybox.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "Reg", "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",
@@ -436,7 +439,7 @@ fn render_round_three_sheets() {
             tools.add_costume(CostumeSpec { anchor: format!("icon{i}"), kind, color });
         }
         for (i, (kind, color)) in [(Ink::Heart, 0xE8506E), (Ink::Squiggle, 0x3FA34D), (Ink::Foot, 0xE5752F), (Ink::Doodle, 0x2F7BD9)].into_iter().enumerate() {
-            tools.add_stroke(StrokeSpec { kind, anchor: None, at: (150.0 + i as f32 * 330.0, 640.0), size: 55.0, color, seed: 9 + i as u32, dur: 2.0 });
+            tools.add_stroke(StrokeSpec { kind, anchor: None, at: (150.0 + i as f32 * 330.0, 640.0), size: 55.0, color, seed: 9 + i as u32, dur: 2.0, text: String::new(), delay: 0.0 });
         }
         tools.tick(10.0);
         let at = |x: f32, y: f32, sp: Species, f: &dyn Fn(Pose) -> Pose| f(Pose { x, y, heading: 0.4, ..Pose::at_rest(sp) });
@@ -542,7 +545,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
         let icons: Vec<Item> = (0..4).map(|i| Item { name: format!("icon{i}"), kind: Kind::Folder, l: 30.0, t: 40.0 + i as f32 * 140.0, r: 125.0, b: 160.0 + i as f32 * 140.0 }).collect();
         let mut tools = Tools::default();
         tools.add_costume(CostumeSpec { anchor: "icon1".into(), kind: Cost::Crown, color: 0xF2B632 });
-        tools.add_stroke(StrokeSpec { kind: Ink::Heart, anchor: Some("icon2".into()), at: (130.0, 10.0), size: 50.0, color: 0xE8506E, seed: 5, dur: 1.0 });
+        tools.add_stroke(StrokeSpec { kind: Ink::Heart, anchor: Some("icon2".into()), at: (130.0, 10.0), size: 50.0, color: 0xE8506E, seed: 5, dur: 1.0, text: String::new(), delay: 0.0 });
         tools.tick(5.0);
         let nest = Some(NestDraw { species: Species::Frog, x: 200.0, y: 300.0, moving: false });
         let long = "Comfy, this Holiday folder!".to_string();
@@ -592,6 +595,278 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
             assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {clip:?}", bad.len(), bad.first());
         }
         assert!(most_boxes >= 3, "three far-apart pets must stay three boxes, not one across the screen (most boxes in a frame: {most_boxes})");
+    }
+}
+
+/// Offscreen render helper for the sheets below: `f` paints into a transparent bitmap of `w` x `h` (the overlay's own painter), which is read back
+/// and composited over a flat desktop colour with a lighter square for each stand-in icon, then saved as `measurements/ui/<name>`. Returns the raw
+/// premultiplied pixels (BGRA, `w * 4` bytes a row) for the asserts. No screen is copied.
+pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[crate::pet::brain::Item], f: &dyn Fn(&crate::pet::draw::Painter, &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D)) -> Vec<u8> {
+    use crate::gfx::Gfx;
+    use windows::core::*;
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mut tex = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        let tex = tex.unwrap();
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        f(&painter, &tex);
+        let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+        let mut st = None;
+        gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+        let st = st.unwrap();
+        gfx.ctx.CopyResource(&st, &tex);
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+        let raw: Vec<u8> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4).to_vec()).collect();
+        gfx.ctx.Unmap(&st, 0);
+        let mut sheet = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h as usize { for x in 0..w as usize {
+            let on_icon = icons.iter().any(|i| (x as f32) >= i.l && (x as f32) < i.r && (y as f32) >= i.t && (y as f32) < i.b);
+            let base = if on_icon { [bg[0] + 90, bg[1] + 76, bg[2] + 60] } else { bg };
+            let s = &raw[(y * w as usize + x) * 4..(y * w as usize + x) * 4 + 4];
+            let a = s[3] as u32;
+            for c in 0..3 { sheet[(y * w as usize + x) * 4 + c] = (s[c] as u32 + base[c] * (255 - a) / 255).min(255) as u8; }
+            sheet[(y * w as usize + x) * 4 + 3] = 255;
+        } }
+        // (only the two sheets to look at are kept; the progressive-paint checks use this helper just to read pixels back)
+        if name == "play4-scribbles.png" || name == "play4-focus.png" {
+            let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
+            let _ = std::fs::create_dir_all(out.parent().unwrap());
+            let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+            let stream = wic.CreateStream().unwrap();
+            stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
+            let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+            let mut frame = None;
+            enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+            let frame = frame.unwrap();
+            frame.Initialize(None).unwrap();
+            frame.SetSize(w, h).unwrap();
+            let mut fmt = GUID_WICPixelFormat32bppBGRA;
+            frame.SetPixelFormat(&mut fmt).unwrap();
+            frame.WritePixels(h, w * 4, &sheet).unwrap();
+            frame.Commit().unwrap();
+            enc.Commit().unwrap();
+            println!("sheet: {}", out.display());
+        }
+        raw
+    }
+}
+
+/// Painted pixels (alpha over 40) of `raw` (`w` pixels a row) inside `r` = (left, top, right, bottom).
+pub(crate) fn painted_in(raw: &[u8], w: usize, r: (usize, usize, usize, usize)) -> usize {
+    (r.1..r.3).flat_map(|y| (r.0..r.2).map(move |x| (x, y))).filter(|&(x, y)| raw[y * w * 4 + x * 4 + 3] > 40).count()
+}
+
+/// Paint `tools` the way `Layer::render` does for `steps` frames of 1/60 s: the whole layer first, then only the boxes of what moved (now and
+/// as last drawn), each painted over the previous frame.
+fn paint_steps(painter: &crate::pet::draw::Painter, tex: &windows::Win32::Graphics::Direct3D11::ID3D11Texture2D, tools: &mut crate::pet::tools::Tools, items: &[crate::pet::brain::Item],
+    size: (f32, f32), k: f32, steps: usize, each: &mut dyn FnMut(usize, &crate::pet::tools::Tools)) {
+    use crate::pet::draw::{dynamic_boxes, merge_boxes, Scene};
+    let mut last = vec![];
+    for n in 0..=steps {
+        if n > 0 { tools.tick(1.0 / 60.0); }
+        let sc = Scene { poses: &[], nest: None, tools, items };
+        let now = dynamic_boxes(&sc, k, size);
+        let rects = if n == 0 { vec![(0, 0, size.0 as i32, size.1 as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
+        for r in &rects { painter.draw_scene(tex, &sc, k, size, false, Some(*r)).unwrap(); }
+        last = now;
+        each(n, tools);
+    }
+}
+
+/// A doodle is drawn progressively on the overlay (the dirty-rect path painted offscreen frame by frame): its painted pixels grow with the
+/// drawing time instead of the whole stroke being there from the first frame, and the finished picture equals a whole paint.
+#[test]
+fn a_stroke_grows_on_the_overlay_frame_by_frame() {
+    use crate::pet::tools::{Ink, StrokeSpec, Tools};
+    let (w, h, k) = (400u32, 300u32, 1.25f32);
+    let mut counts: Vec<usize> = vec![];
+    let raw = render_png("play4-grow.png", (w, h), [58, 44, 40], &[], &|painter, tex| {
+        let mut t = Tools::default();
+        t.add_stroke(StrokeSpec { kind: Ink::Doodle, anchor: None, at: (200.0, 150.0), size: 120.0, color: 0xFF0000, seed: 7, dur: 2.6, text: String::new(), delay: 0.0 });
+        let mut seen = vec![];
+        paint_steps(painter, tex, &mut t, &[], (w as f32, h as f32), k, 170, &mut |n, _| seen.push(n));
+        assert_eq!(seen.len(), 171);
+    });
+    let _ = &mut counts;
+    // the same stroke at four moments, each painted through the steps up to it
+    let at = |steps: usize| {
+        let r = render_png(&format!("play4-grow-{steps}.png"), (w, h), [58, 44, 40], &[], &|painter, tex| {
+            let mut t = Tools::default();
+            t.add_stroke(StrokeSpec { kind: Ink::Doodle, anchor: None, at: (200.0, 150.0), size: 120.0, color: 0xFF0000, seed: 7, dur: 2.6, text: String::new(), delay: 0.0 });
+            paint_steps(painter, tex, &mut t, &[], (w as f32, h as f32), k, steps, &mut |_, _| {});
+        });
+        painted_in(&r, w as usize, (0, 0, w as usize, h as usize))
+    };
+    let (a, b, c, d) = (at(10), at(50), at(100), at(170));
+    println!("GROWTH painted pixels at 10, 50, 100, 170 frames: {a} {b} {c} {d}");
+    assert!(a > 0 && a * 3 < d && a < b && b < c && c < d, "the stroke is drawn over its time, not all at once: {a} {b} {c} {d}");
+    assert_eq!(painted_in(&raw, w as usize, (0, 0, w as usize, h as usize)), d, "the same picture at the end");
+}
+
+/// A line of words is written by a wipe from the side it starts on: English from the left, Arabic from the right (never letter by letter,
+/// which would break Arabic's joined letters); each painted through the dirty-rect steps, so this is what the overlay shows.
+#[test]
+fn the_wipe_runs_from_the_side_the_text_starts_on() {
+    use crate::pet::tools::{Ink, StrokeSpec, Tools};
+    let (w, h, k) = (1000u32, 300u32, 1.25f32);
+    let spec = |text: &str, x: f32, y: f32| StrokeSpec { kind: Ink::Words, anchor: None, at: (x, y), size: 30.0, color: 0xFF0000, seed: 50, dur: 2.0, text: text.into(), delay: 0.0 };
+    let mut out = vec![];
+    for steps in [30usize, 60, 119] {
+        let raw = render_png(&format!("play4-wipe-{steps}.png"), (w, h), [58, 44, 40], &[], &|painter, tex| {
+            let mut t = Tools::default();
+            t.add_stroke(spec("Holiday photos from last year", 40.0, 40.0));
+            t.add_stroke(spec("تقرير الشهر الماضي للمشروع", 960.0, 160.0));
+            paint_steps(painter, tex, &mut t, &[], (w as f32, h as f32), k, steps, &mut |_, _| {});
+        });
+        let px = |r| painted_in(&raw, w as usize, r);
+        out.push((px((0, 0, 220, 110)), px((220, 0, 520, 110)), px((480, 110, 740, 300)), px((740, 110, 1000, 300))));
+    }
+    println!("WIPE (en-left, en-right, ar-left, ar-right) at 25 %, 50 %, 100 %: {out:?}");
+    // (the lines are about 400 px long: the first 220 px are where a line starts, the rest is its far end)
+    let (q, m, e) = (out[0], out[1], out[2]);
+    assert!(q.0 > 50 && q.1 * 4 < q.0, "English at a quarter: ink at the left ({}), none yet at the right ({})", q.0, q.1);
+    assert!(q.3 > 50 && q.2 * 4 < q.3, "Arabic at a quarter: ink at the right ({}), none yet at the left ({})", q.3, q.2);
+    assert!(m.0 > q.0 && m.3 > q.3, "it keeps growing: {q:?} then {m:?}");
+    assert!(e.1 > m.1 && e.2 > m.2 && e.1 > 100 && e.2 > 100, "and the far end fills in last: {m:?} then {e:?}");
+}
+
+/// The scribble sheet: every kind of scribble, by each animal, in English and in Arabic, as the overlay shows it when done (synthetic file names;
+/// stand-in icons) to measurements/ui/play4-scribbles.png. The asserts hold that each group painted something and the signature is below the picture.
+#[test]
+fn render_the_scribble_sheet() {
+    use crate::pet::brain::{Item, Species};
+    use crate::pet::icons::Kind;
+    use crate::pet::scrawl::{group, others, place, Topic};
+    use crate::pet::tools::{Ink, Tools};
+    let (w, h, k) = (1900u32, 1100u32, 1.25f32);
+    let size = (w as f32, h as f32);
+    let colors = [(Species::Frog, 0x3FA34D), (Species::Cricket, 0x8A63D2), (Species::Lizard, 0xE5752F), (Species::Penguin, 0x2F7BD9)];
+    // icons for the names: synthetic names only
+    let icons: Vec<Item> = ["Holiday Photos", "Budget 2026.xlsx", "تقرير الشهر.docx", "Project Plan.pdf"].iter().enumerate().map(|(i, n)| {
+        let kind = if n.contains('.') { Kind::File(n.rsplit('.').next().unwrap().into()) } else { Kind::Folder };
+        Item { name: n.to_string(), kind, l: 30.0, t: 30.0 + i as f32 * 130.0, r: 125.0, b: 150.0 + i as f32 * 130.0 }
+    }).collect();
+    let mut tools = Tools::default();
+    let mut sheet_groups: Vec<(Species, Topic, bool, Option<usize>, (f32, f32))> = vec![];
+    for (i, &(sp, _)) in colors.iter().enumerate() {
+        let o = others(sp);
+        let x = 560.0 + (i % 2) as f32 * 620.0;
+        let y = 40.0 + (i / 2) as f32 * 520.0;
+        sheet_groups.push((sp, Topic::Opinion(o[0]), false, None, (x, y)));
+        sheet_groups.push((sp, Topic::Opinion(o[2]), i % 2 == 1, None, (x, y + 150.0)));
+        sheet_groups.push((sp, Topic::Tool(i), i >= 2, None, (x, y + 300.0)));
+        sheet_groups.push((sp, Topic::Myself, i % 2 == 0, None, (x + 400.0, y)));
+        sheet_groups.push((sp, Topic::Plain, false, None, (x + 400.0, y + 150.0)));
+    }
+    // the names next to the stand-in icons
+    for (i, it) in icons.iter().enumerate() {
+        let sp = colors[i].0;
+        let name = crate::pet::scrawl::name_words(it).unwrap();
+        sheet_groups.push((sp, Topic::Name(name), false, Some(i), (0.0, 0.0)));
+    }
+    for (n, (sp, topic, ar, item, free)) in sheet_groups.iter().enumerate() {
+        let color = colors.iter().find(|c| c.0 == *sp).unwrap().1;
+        let g = group(*sp, topic, k, color, *ar, 11 + n as u32 * 3);
+        // (pushed straight in: this sheet shows more scribbles than the desktop's cap)
+        for spec in place(&g, item.map(|i| &icons[i]), *free, size, k) { tools.strokes.push(crate::pet::tools::Stroke { spec, born: 0.0, lost: 0.0 }); }
+    }
+    tools.tick(30.0);
+    let raw = render_png("play4-scribbles.png", (w, h), [58, 44, 40], &icons, &|painter, tex| {
+        let sc = crate::pet::draw::Scene { poses: &[], nest: None, tools: &tools, items: &icons };
+        painter.draw_scene(tex, &sc, k, size, false, None).unwrap();
+    });
+    let area = |x0: f32, y0: f32, x1: f32, y1: f32| painted_in(&raw, w as usize, (x0 as usize, y0 as usize, (x1 as usize).min(w as usize), (y1 as usize).min(h as usize)));
+    for (n, (sp, topic, _, item, free)) in sheet_groups.iter().enumerate() {
+        let g = group(*sp, topic, k, 0, false, 11 + n as u32 * 3);
+        let (x, y) = match item { Some(i) => (icons[*i].r + 8.0 * k, icons[*i].t + (icons[*i].b - icons[*i].t) * 0.2), None => *free };
+        assert!(area(x, y, x + g.w, y + g.h) > 150, "{sp:?} {topic:?}: nothing painted");
+        let sign = g.specs.last().unwrap();
+        assert!(matches!(sign.kind, Ink::Sign(_)) && sign.at.1 >= g.h * 0.4, "the signature is below the picture");
+    }
+}
+
+/// The dirty-rect path with lines of words and rolling toys: English and Arabic lines mid-wipe, a signature that waits for its turn, a doodle,
+/// a toy that is thrown across the screen (and deleted at the far side) and a pet with a bubble walking over the lines. Every frame, painting only
+/// the boxes of what moved (now and as last drawn, as `Layer::render` does, and the whole layer when the strokes or toys changed) must equal a
+/// fresh whole paint pixel for pixel: the cull trusts `text_extent`'s estimate of where the words reach.
+#[test]
+fn a_dirty_rect_paint_equals_a_whole_paint_with_words_and_toys() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::{Pose, PropKind, Species};
+    use crate::pet::draw::{dynamic_boxes, merge_boxes, Scene};
+    use crate::pet::toybox::{self, ToyBody};
+    use crate::pet::tools::{Ink, StrokeSpec, Tools};
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (900u32, 400u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mk = || { let mut t = None; gfx.device.CreateTexture2D(&desc, None, Some(&mut t)).unwrap(); t.unwrap() };
+        let (partial, whole) = (mk(), mk());
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let (k, size) = (1.25f32, (w as f32, h as f32));
+        let words = |text: &str, x: f32, y: f32, kind: Ink, delay: f32| StrokeSpec { kind, anchor: None, at: (x, y), size: 28.0, color: 0xE0583C, seed: 21, dur: 1.2, text: text.into(), delay };
+        let mut tools = Tools::default();
+        tools.add_stroke(words("Holiday photos from last year", 40.0, 50.0, Ink::Words, 0.0));
+        tools.add_stroke(words("تقرير الشهر الماضي للمشروع", 860.0, 130.0, Ink::Words, 0.2));
+        tools.add_stroke(words("Froggo", 560.0, 210.0, Ink::Sign(Species::Frog), 0.5));
+        tools.add_stroke(words("نوت", 300.0, 300.0, Ink::Sign(Species::Penguin), 0.7));
+        tools.add_stroke(StrokeSpec { kind: Ink::Doodle, anchor: None, at: (700.0, 330.0), size: 90.0, color: 0x3FA34D, seed: 4, dur: 1.5, text: String::new(), delay: 0.3 });
+        tools.toys.push(ToyBody { id: 1, kind: PropKind::Ball, x: 100.0, y: 250.0, vx: 2200.0, vy: -120.0, spin: 0.0, held: false });
+        tools.toys.push(ToyBody { id: 2, kind: PropKind::Leaf, x: 470.0, y: 200.0, vx: 0.0, vy: 0.0, spin: 0.3, held: false });
+        let read = |t: &ID3D11Texture2D| -> Vec<u8> {
+            let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+            let mut st = None;
+            gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+            let st = st.unwrap();
+            gfx.ctx.CopyResource(&st, t);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+            let rows: Vec<u8> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4).to_vec()).collect();
+            gfx.ctx.Unmap(&st, 0);
+            rows
+        };
+        let mut last: Vec<crate::pet::draw::Rect4> = vec![];
+        let (mut ids, mut gone_total) = (vec![1u32, 2], 0);
+        for n in 0..110 {
+            tools.tick(1.0 / 60.0);
+            gone_total += toybox::step(&mut tools.toys, 1.0 / 60.0, w as f32, h as f32).len();
+            let now_ids: Vec<u32> = tools.toys.iter().map(|t| t.id).collect();
+            let pose = Pose { x: 100.0 + n as f32 * 6.0, y: 230.0, heading: 0.3, bubble: (n % 60 < 30).then(|| "Comfy, this Holiday folder!".to_string()), ..Pose::at_rest(Species::Lizard) };
+            let poses = [pose];
+            let sc = Scene { poses: &poses, nest: None, tools: &tools, items: &[] };
+            let now = dynamic_boxes(&sc, k, size);
+            // (the layer repaints whole when the set of toys changes, as `still_sig` says)
+            let rects = if n == 0 || now_ids != ids { vec![(0, 0, w as i32, h as i32)] } else { merge_boxes(now.iter().chain(last.iter()).copied().collect()) };
+            ids = now_ids;
+            for r in &rects { painter.draw_scene(&partial, &sc, k, size, false, Some(*r)).unwrap(); }
+            painter.draw_scene(&whole, &sc, k, size, false, None).unwrap();
+            last = now;
+            let (a, b) = (read(&partial), read(&whole));
+            // (Direct2D draws an antialiased shape that a clip cuts through a few levels differently from the same shape unclipped: measured on a lone
+            // ball, 4 edge pixels of a few percent. Such a pixel is not a leak; a wrong box shows as ink or a clear that is missing, many levels off.)
+            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x.iter().zip(y.iter()).any(|(p, q)| (*p as i32 - *q as i32).abs() > 24)).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
+            let small = a.chunks(4).zip(b.chunks(4)).filter(|(x, y)| x != y).count();
+            assert!(small < 40, "frame {n}: {small} pixels differ slightly between the dirty-rect paint and a whole paint");
+            let detail: Vec<_> = bad.iter().take(5).map(|&(x, y)| { let o = (y as usize * w as usize + x as usize) * 4; (x, y, a[o..o + 4].to_vec(), b[o..o + 4].to_vec()) }).collect();
+            assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {rects:?}, partial vs whole {detail:?}", bad.len(), bad.first());
+        }
+        assert_eq!(gone_total, 1, "the thrown ball left the screen and was deleted; the leaf at rest stayed");
+        assert_eq!(tools.toys.len(), 1);
     }
 }
 

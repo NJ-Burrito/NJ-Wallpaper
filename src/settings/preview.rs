@@ -135,11 +135,12 @@ fn mood_of(face: Face) -> (Feel, f32, bool) {
         Face::Plain => (Feel::Content, 0.4, false), Face::Sated => (Feel::Content, 0.05, false), Face::Happy => (Feel::Happy, 0.4, false),
         Face::Annoyed => (Feel::Annoyed, 0.4, false), Face::Angry => (Feel::Angry, 0.4, false), Face::Dizzy => (Feel::Dizzy, 0.4, false),
         Face::Surprised => (Feel::Content, 0.4, true), Face::Resigned => (Feel::Content, 0.4, true), Face::Hungry => (Feel::Content, 1.0, false),
+        Face::Focus => (Feel::Content, 0.4, false),
     }
 }
 
-const FACES: [(Face, &str); 9] = [(Face::Plain, "plain"), (Face::Sated, "sated"), (Face::Happy, "happy"), (Face::Annoyed, "annoyed"), (Face::Angry, "angry"),
-    (Face::Dizzy, "dizzy"), (Face::Surprised, "surprised"), (Face::Resigned, "resigned"), (Face::Hungry, "hungry")];
+const FACES: [(Face, &str); 10] = [(Face::Plain, "plain"), (Face::Sated, "sated"), (Face::Happy, "happy"), (Face::Annoyed, "annoyed"), (Face::Angry, "angry"),
+    (Face::Dizzy, "dizzy"), (Face::Surprised, "surprised"), (Face::Resigned, "resigned"), (Face::Hungry, "hungry"), (Face::Focus, "focus")];
 
 fn moods(sp: Species) -> Vec<Tile> {
     FACES.iter().map(|&(face, id)| tile("moods", id, 8, 6.0, move |i, at| {
@@ -197,7 +198,7 @@ pub fn tiles(sp: Species) -> Vec<Tile> { actions(sp).into_iter().chain(moods(sp)
 /// A short key for what asks for a sound (the page labels it `pv_use_<key>`). No wildcard: a new `Sfx` must be named here.
 fn use_key(s: Sfx) -> &'static str {
     match s {
-        Sfx::Voice => "voice", Sfx::Step => "step", Sfx::Pickup => "pickup", Sfx::Drop => "drop", Sfx::React(_) => "react", Sfx::Bubble(_) => "bubble",
+        Sfx::Voice => "voice", Sfx::Step => "step", Sfx::Pickup => "pickup", Sfx::Drop => "drop", Sfx::React(_) => "react", Sfx::Bubble(_) => "bubble", Sfx::Scribble => "scribble",
         Sfx::Eat(EatKind::Tongue) => "eat_tongue", Sfx::Eat(EatKind::Bite) => "eat_bite", Sfx::Eat(EatKind::Nibble) => "eat_nibble", Sfx::Eat(EatKind::Swallow) => "eat_swallow",
     }
 }
@@ -205,7 +206,7 @@ fn use_key(s: Sfx) -> &'static str {
 /// Every sound request there is, for `sp` (an animal asks only for its own way of eating).
 fn requests(sp: Species) -> Vec<Sfx> {
     let feels = [Feel::Content, Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy];
-    let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Eat(sp.eat_kind()), Sfx::Pickup, Sfx::Drop];
+    let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Eat(sp.eat_kind()), Sfx::Pickup, Sfx::Drop, Sfx::Scribble];
     v.extend(feels.iter().map(|&f| Sfx::React(f)));
     v.extend(feels.iter().map(|&f| Sfx::Bubble(f)));
     v
@@ -360,8 +361,8 @@ mod tests {
     }
     fn all_faces() -> Vec<Face> {
         let v: Vec<Face> = FACES.iter().map(|f| f.0).collect();
-        for f in &v { match f { Face::Plain | Face::Sated | Face::Happy | Face::Annoyed | Face::Angry | Face::Dizzy | Face::Surprised | Face::Resigned | Face::Hungry => {} } }
-        assert_eq!(v.len(), 9);
+        for f in &v { match f { Face::Plain | Face::Sated | Face::Happy | Face::Annoyed | Face::Angry | Face::Dizzy | Face::Surprised | Face::Resigned | Face::Hungry | Face::Focus => {} } }
+        assert_eq!(v.len(), 10);
         v
     }
     fn all_props() -> Vec<PropKind> {
@@ -370,10 +371,10 @@ mod tests {
         v
     }
     fn all_sfx() -> Vec<Sfx> {
-        let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop];
+        let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble];
         for k in [EatKind::Tongue, EatKind::Bite, EatKind::Nibble, EatKind::Swallow] { v.push(Sfx::Eat(k)); }
         for f in [Feel::Happy, Feel::Content, Feel::Annoyed, Feel::Angry, Feel::Dizzy] { v.push(Sfx::React(f)); v.push(Sfx::Bubble(f)); }
-        for s in &v { match s { Sfx::Voice | Sfx::Step | Sfx::Eat(_) | Sfx::Pickup | Sfx::Drop | Sfx::React(_) | Sfx::Bubble(_) => {} } }
+        for s in &v { match s { Sfx::Voice | Sfx::Step | Sfx::Eat(_) | Sfx::Pickup | Sfx::Drop | Sfx::React(_) | Sfx::Bubble(_) | Sfx::Scribble => {} } }
         for f in [Feel::Happy, Feel::Content, Feel::Annoyed, Feel::Angry, Feel::Dizzy] { match f { Feel::Happy | Feel::Content | Feel::Annoyed | Feel::Angry | Feel::Dizzy => {} } }
         v
     }
