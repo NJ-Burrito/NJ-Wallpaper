@@ -52,7 +52,9 @@
 // The penguin: front, side, back = columns, one pose per row.
 const LAYOUT = {
   frog:    { rows: ["idle", "crouch", "launch", "air", "land", "mouth"] },
-  cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp", "nibble2"] },
+  // rows 8..11 (round 5): chirp2 / chirp3 are the other two wing frames of the chirp, sleep is the curled-up resting pose, ink has no front legs (the app
+  // draws them: one holds the marker)
+  cricket: { rows: ["idle", "tripA", "tripB", "crouch", "air", "nibble", "chirp", "nibble2", "chirp2", "chirp3", "sleep", "ink"] },
   lizard:  { rows: ["idle", "walkA", "walkB", "walkC", "walkD", "bite"] },
   penguin: { rows: ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle"], stand: true },
   // the frog's two rump cheeks: their own sheet, drawn over the frog's body and made to jiggle by the app (see CHEEK_AT in draw.rs)
@@ -167,20 +169,23 @@ const CRICKET = { base: "#a2cc4a", glow: "#f3f7a8", shade: "#33511a", line: "#22
 const CHIP = { f: [80, 66], m: [78, 90], h: [78, 122] };
 const CLEN = { f: [19, 17], m: [23, 18], h: [42, 62] };
 const CANG = {
-  f: { rest: [198, 200], tuck: [212, 228], fwd: [218, 225], back: [191, 148] },
-  m: { rest: [183, 165], fwd: [174, 207], back: [175, 133] },
-  h: { rest: [196, 97], fwd: [182, 100], back: [172, 92], crouch: [198, 102], air: [139, 93] },
+  f: { rest: [198, 200], tuck: [212, 228], fwd: [218, 225], back: [191, 148], sleep: [205, 60] },
+  m: { rest: [183, 165], fwd: [174, 207], back: [175, 133], sleep: [196, 40] },
+  h: { rest: [196, 97], fwd: [182, 100], back: [172, 92], crouch: [198, 102], air: [139, 93], sleep: [100, 262] },
 };
 function cricket(row) {
   const pal = CRICKET;
   // [left front, left mid, left hind, right front, right mid, right hind]
   const st = {
     idle: ["rest", "rest", "rest", "rest", "rest", "rest"], nibble: ["tuck", "rest", "rest", "tuck", "rest", "rest"], nibble2: ["tuck", "rest", "rest", "tuck", "rest", "rest"],
-    chirp: ["rest", "rest", "rest", "rest", "rest", "rest"],
+    chirp: ["rest", "rest", "rest", "rest", "rest", "rest"], chirp2: ["rest", "rest", "rest", "rest", "rest", "rest"], chirp3: ["rest", "rest", "rest", "rest", "rest", "rest"],
+    // asleep: every leg folded in under the body (the hind legs along its flanks); ink: no front legs (the app draws them)
+    sleep: ["sleep", "sleep", "sleep", "sleep", "sleep", "sleep"], ink: [null, "rest", "rest", null, "rest", "rest"],
     tripA: ["fwd", "back", "fwd", "back", "fwd", "back"], tripB: ["back", "fwd", "back", "fwd", "back", "fwd"],
     crouch: ["rest", "rest", "crouch", "rest", "rest", "crouch"], air: ["tuck", "back", "air", "tuck", "back", "air"],
   }[row];
   const leg = (kind, which, right) => {
+    if (!which) return "";
     const [a1, a2] = CANG[kind][which], [l1, l2] = CLEN[kind], h = CHIP[kind], rad = d => d * Math.PI / 180;
     const knee = [h[0] + l1 * Math.cos(rad(a1)), h[1] + l1 * Math.sin(rad(a1))];
     const pts = [h, knee, [knee[0] + l2 * Math.cos(rad(a2)), knee[1] + l2 * Math.sin(rad(a2))]];
@@ -189,13 +194,24 @@ function cricket(row) {
   };
   const legs = ["f", "m", "h"].map((k, i) => leg(k, st[i], false)).join("") + ["f", "m", "h"].map((k, i) => leg(k, st[3 + i], true)).join("");
   // feelers: they twitch a little frame to frame, and sweep forward when it nibbles
-  const sway = { idle: 0, tripA: 5, tripB: -5, crouch: -3, air: 6, nibble: 10, nibble2: 8, chirp: 0 }[row];
+  const sway = { idle: 0, tripA: 5, tripB: -5, crouch: -3, air: 6, nibble: 10, nibble2: 8, chirp: 0, chirp2: 3, chirp3: -3, sleep: 0, ink: 0 }[row];
   const feeler = right => { const d = right ? mirOnly : x => x;
+    if (row === "sleep") return d(ln("M92 38 C80 33 64 38 58 58", pal.line, 2.4) + `<circle cx="58" cy="58" r="3.2" fill="${pal.line}"/>`);
     return d(ln(`M92 38 C${84 + sway} 18 ${66 + sway * 1.5} 8 ${50 + sway * 2} 12`, pal.line, 2.4) + `<circle cx="${50 + sway * 2}" cy="12" r="3.2" fill="${pal.line}"/>`); };
-  const wings = row === "chirp"
-    ? [-1, 1].map(s => `<g transform="rotate(${s * 26} 100 96)">` + `<path d="${oval(100, 112, 22, 52)}" fill="#eef7c4" opacity=".72"/>` + ln(oval(100, 112, 22, 52), pal.line, 1.6, 0.75) + ln("M100 66 L100 164", pal.line, 1.2, 0.6) + ln("M90 84 q-6 30 0 62 M110 84 q6 30 0 62", pal.line, 1, 0.55) + "</g>").join("")
+  // the chirp (round 5): the forewings lift off the back from a hinge behind the head and rub: seen from above each one is foreshortened (it is tilted up)
+  // and the two part into a V (they no longer cross), so the abdomen shows between them. Three frames (spread in degrees, length) played back and forth.
+  const CHIRP = { chirp: [15, 0.78], chirp2: [10, 0.68], chirp3: [21, 0.88] }[row];
+  const wingUp = (s, [a, f]) => { const L = 100 * f, hw = 21;
+    const o = oval(100, 80 + L / 2, hw, L / 2);
+    return `<g transform="rotate(${s * a} 100 80)"><path d="${o}" fill="#e6f4ae" opacity=".92"/>` +
+      `<path d="${oval(100, 80 + L * 0.62, hw * 0.55, L * 0.26)}" fill="#fbffe0" opacity=".55"/>` + ln(o, pal.line, 1.7, 0.85) + ln(`M100 82 L100 ${80 + L - 3}`, pal.line, 1.5, 0.75) +
+      ln(`M88 ${80 + L * 0.3} q-3 ${L * 0.3} 2 ${L * 0.58} M112 ${80 + L * 0.3} q3 ${L * 0.3} -2 ${L * 0.58}`, pal.line, 1, 0.6) + "</g>"; };
+  const wings = CHIRP
+    ? wingUp(1, CHIRP) + wingUp(-1, CHIRP)
     : `<path d="${oval(100, 130, 25, 46)}" fill="${pal.wing}" opacity=".85"/>` + ln(oval(100, 130, 25, 46), pal.line, 1.6, 0.7) + ln("M100 86 L100 176", pal.line, 1.8) +
       ln("M88 100 q-7 34 2 64", pal.line, 1.2, 0.7) + ln("M112 100 q7 34 -2 64", pal.line, 1.2, 0.7);
+  // the abdomen under the lifted wings: soft rings
+  const rings = CHIRP ? ln("M80 134 q20 8 40 0 M78 148 q22 9 44 0 M79 162 q21 8 42 0 M84 174 q16 6 32 0", pal.shade, 1.8, 0.55) : "";
   // nibbling: the mandibles hold a leaf in front of the head and take a bite out of it (the bite is the app's crumb origin, BITE in draw.rs);
   // two frames, jaws open with the leaf pushed out, jaws shut with the leaf drawn back, so the leaf never blinks away between them
   const open = row === "nibble", nib = open || row === "nibble2"
@@ -204,8 +220,8 @@ function cricket(row) {
   return critter({ pal, dy: -5, // the body's centre (y 105) sits on the cell's centre: the app turns the sprite about it
     body: "M100 30 C84 30 74 42 76 56 C78 66 72 72 70 84 C64 110 68 152 84 172 C92 180 108 180 116 172 C132 152 136 110 130 84 C128 72 122 66 124 56 C126 42 116 30 100 30 Z",
     behind: feeler(false) + feeler(true) + legs,
-    inside: (row === "chirp" ? "" : wings) + ln("M74 76 q26 10 52 0", pal.line, 1.6, 0.8),
-    front: (row === "chirp" ? wings : "") + eye(82, 48, pal.ring, 0.85) + eye(118, 48, pal.ring, 0.85) + nib });
+    inside: (CHIRP ? rings : wings) + ln("M74 76 q26 10 52 0", pal.line, 1.6, 0.8),
+    front: (CHIRP ? wings : "") + eye(85, 47, pal.ring, 1.15) + eye(115, 47, pal.ring, 1.15) + nib });
 }
 
 // ---- LIZARD: sprawling trot. Diagonal limbs move together, the body bends into an S, the tail follows a beat late --------------------

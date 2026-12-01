@@ -7,6 +7,8 @@ use crate::pet::toybox;
 use crate::pet::tools::{self, Cost, CostumeSpec, StrokeSpec};
 use crate::pet::verbs::{self, Stand};
 
+mod cricket_pen;
+
 /// What the pet asks the host to put on the overlay.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ev {
@@ -324,19 +326,24 @@ impl Pet {
             self.ink = Some((specs, it.map_or((0.0, 0.0), |i| (i.l, i.t))));
         }
         // the tip: on the stroke being drawn now (the last one that has started)
-        let tip = {
+        let (tip, area) = {
             let Some((specs, origin)) = &self.ink else { return };
             let Some(now) = specs.iter().rev().find(|s| self.t >= s.delay).or(specs.first()) else { return };
             let o = if now.anchor.is_some() { (origin.0 + now.at.0, origin.1 + now.at.1) } else { now.at };
             let q = tools::tip_of(now, (self.t - now.delay).max(0.0));
-            (o.0 + q.0, o.1 + q.1)
+            // the cricket's hand scribbles around the area of the stroke instead of following its line (the others follow the tip)
+            if self.species == Species::Cricket { cricket_pen::hand(now, o, self.t - now.delay, self.t, kp) } else { let t = (o.0 + q.0, o.1 + q.1); (t, t) }
         };
         let color = self.ink.as_ref().and_then(|i| i.0.first()).map_or(0, |s| s.color);
         self.gear = Some(Gear::Marker { tip, color });
         // the pet stands below the pen, so its body never covers what has been written (it used to trail the tip along the line, over its own
         // ink); with no room below it stands above. The penguin faces the paper from the front so its face shows.
-        let below = (if self.species == Species::Penguin { 78.0 } else { self.species.body().r + 16.0 }) * kp;
-        let stand = (tip.0, if tip.1 + below > w.h - 40.0 * kp { tip.1 - below } else { tip.1 + below });
+        let cricket = self.species == Species::Cricket;
+        let below = (if self.species == Species::Penguin { 78.0 } else if cricket { cricket_pen::AHEAD } else { self.species.body().r + 16.0 }) * kp;
+        let flip = area.1 + below > w.h - 40.0 * kp;
+        // the cricket faces the paper, so the area is ahead of its left front leg: it stands a little to the right of it (to the left when it faces down)
+        let stand = if cricket { (area.0 + if flip { -cricket_pen::ASIDE } else { cricket_pen::ASIDE } * kp, if flip { area.1 - below } else { area.1 + below }) }
+            else { (tip.0, if flip { tip.1 - below } else { tip.1 + below }) };
         let (dx, dy) = (stand.0 - self.x, stand.1 - self.y);
         if dx.hypot(dy) > 3.0 * kp {
             let a = 1.0 - (-dt * 7.0).exp();
@@ -344,7 +351,9 @@ impl Pet {
             (self.x, self.y) = clamp((self.x, self.y), w.w, w.h, kp, self.species);
             self.moving = true; self.cycle += dt * 6.0;
         }
-        if self.species == Species::Penguin { self.heading = PI / 2.0; } else { self.turn(tip.0, tip.1); }
+        if self.species == Species::Penguin { self.heading = PI / 2.0; }
+        else if cricket { self.turn(self.x, if flip { self.y + 200.0 } else { self.y - 200.0 }); } // straight at the paper, whatever the pen does
+        else { self.turn(tip.0, tip.1); }
     }
 
     /// The toy of Nader's that is nearest (one in his hand counts too).

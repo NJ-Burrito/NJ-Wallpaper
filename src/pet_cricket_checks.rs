@@ -93,3 +93,46 @@ fn render_cricket_live() {
         println!("live cricket: {}", out.display());
     }
 }
+
+/// Round 5 review sheet (Nader 2026-12-01): the chirp frames, the sleeping pose, every mood and the marker, drawn offscreen with the real painter
+/// to `measurements/ui/r5-cricket-<tag>.png` (`NJW_R5_TAG`, default "after"). A look-by-eye sheet; it checks only that every cell holds a cricket.
+#[test]
+fn render_cricket_r5_sheet() {
+    use crate::pet::brain::{Gear, Feel};
+    use crate::pet::draw::Scene;
+    let tag = std::env::var("NJW_R5_TAG").unwrap_or_else(|_| "after".into());
+    let (k, cw) = (2.0f32, 280.0f32);
+    let faces = [Face::Happy, Face::Annoyed, Face::Angry, Face::Hungry, Face::Surprised, Face::Resigned, Face::Dizzy, Face::Plain];
+    let mut poses = Vec::new();
+    for col in 0..8usize {
+        let x = col as f32 * cw + cw / 2.0;
+        let at = |row: usize| (x, row as f32 * cw + 190.0);
+        let up = -std::f32::consts::FRAC_PI_2;
+        // row 0: the chirp over a third of a second (four frames), then at the other headings
+        let (cx, cy) = at(0);
+        let (heading, t) = if col < 4 { (up, col as f32 * 0.035) } else { ((col as f32 - 4.0) * 0.9 - 0.4, 0.07) };
+        poses.push(Pose { x: cx, y: cy, heading, anim: Anim::Chirp, t, fx: t, ..Pose::at_rest(Species::Cricket) });
+        // row 1: asleep, at four headings, cap on and eyes shut (and awake at rest for the next four, for the comparison)
+        let (cx, cy) = at(1);
+        poses.push(if col < 4 { Pose { x: cx, y: cy, heading: up + col as f32 * 1.1, zz: true, cap: true, look: None, ..Pose::at_rest(Species::Cricket) } }
+            else { Pose { x: cx, y: cy, heading: up + (col as f32 - 4.0) * 1.1, ..Pose::at_rest(Species::Cricket) } });
+        // row 2: every mood, looking at the viewer's right
+        let (cx, cy) = at(2);
+        poses.push(Pose { x: cx, y: cy, heading: up + 0.5, face: faces[col], feel: Feel::Content, fx: 0.7, look: Some((0.7, -0.2)), ..Pose::at_rest(Species::Cricket) });
+        // row 3: holding the marker, the pen's tip 46 units ahead and 15 to the left (as the brain stands it; one to the right, one near the middle), eyes on the pen, with its focus face
+        let (cx, cy) = at(3);
+        let (ang, off) = [(up, -14.0f32), (up, -8.0), (up, 15.0), (0.0, -15.0), (std::f32::consts::PI, -15.0), (up + 0.6, -15.0), (up - 0.6, -15.0), (std::f32::consts::FRAC_PI_2, -15.0)][col];
+        let tip = (cx + ang.cos() * 46.0 * k - ang.sin() * off * k, cy + ang.sin() * 46.0 * k + ang.cos() * off * k);
+        poses.push(Pose { x: cx, y: cy, heading: ang, fx: 0.3 + col as f32 * 0.17, gear: Some(Gear::Marker { tip, color: 0x3A7BD5 }), look: Some((0.0, -0.5)), ..Pose::at_rest(Species::Cricket) });
+    }
+    let size = (2250.0, 1180.0);
+    let tools = crate::pet::tools::Tools::default();
+    let raw = crate::pet_checks::render_png(&format!("r5-cricket-{tag}.png"), (2250, 1180), [40, 70, 110], &[], &|painter, tex| {
+        painter.draw_scene(tex, &Scene { poses: &poses, nest: None, tools: &tools, items: &[] }, k, size, false, None).unwrap();
+    });
+    for (i, p) in poses.iter().enumerate() {
+        let (x, y) = (p.x as usize, p.y as usize);
+        let n = crate::pet_checks::painted_in(&raw, 2250, (x - 60, y - 60, x + 60, y + 60));
+        assert!(n > 800, "pose {i}: no cricket at ({x}, {y})");
+    }
+}
