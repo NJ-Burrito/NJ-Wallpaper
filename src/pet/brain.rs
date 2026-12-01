@@ -12,6 +12,7 @@ pub(crate) use penguin::frames as penguin_frames;
 mod social;
 mod frog;
 pub use frog::frog_pen_tip;
+mod lizard_hand;
 pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 pub use social::{route, snapshot};
 use super::colony::{self, Bond};

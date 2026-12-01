@@ -342,6 +342,7 @@ impl Pet {
         };
         let color = self.ink.as_ref().and_then(|i| i.0.first()).map_or(0, |s| s.color);
         self.gear = Some(Gear::Marker { tip, color });
+        if self.species == Species::Lizard { self.lizard_write(tip, w); return; }
         // the pet stands below the pen, so its body never covers what has been written (it used to trail the tip along the line, over its own
         // ink); with no room below it stands above. The penguin faces the paper from the front so its face shows.
         let cricket = self.species == Species::Cricket;
