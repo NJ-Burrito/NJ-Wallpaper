@@ -99,7 +99,7 @@
   "pet_energy": {"en": "Energy", "ar": "النشاط"},
   "pet_energy_d": {"en": "Higher: it moves faster and rests less.", "ar": "كلما زاد: تحرّك أسرع واستراح أقل."},
   "pet_count": {"en": "How many pets", "ar": "عدد الحيوانات"},
-  "pet_count_d": {"en": "One to three of the same animal.", "ar": "من واحد إلى ثلاثة من الحيوان نفسه."},
+  "pet_count_d": {"en": "One to three of the same animal. The second is the kinder one in brighter colours, the third the grumpier one in darker colours; they greet, play, share food and sleep near (or away from) each other.", "ar": "من واحد إلى ثلاثة من الحيوان نفسه. الثاني هو الألطف بألوان أفتح، والثالث هو الأكثر تجهّمًا بألوان أغمق؛ يُحيّي بعضهم بعضًا، ويلعبون، ويتشاركون الطعام، وينامون قريبين من بعضهم أو بعيدين."},
   "pet_eat": {"en": "How often it eats", "ar": "عدد مرات الأكل"},
   "pet_eat_d": {"en": "Each animal eats its own way: the frog flicks its tongue, the lizard bites, the cricket nibbles, the penguin dips for fish.", "ar": "لكل حيوان طريقته: الضفدع يقذف لسانه، والسحلية تعضّ، والجدجد يقضم، والبطريق يغطس منقاره لصيد السمك."},
   "pet_talk": {"en": "How often it talks", "ar": "عدد مرات الكلام"},
@@ -344,5 +344,12 @@
   "pv_toys_net": {"en": "Net hunt", "ar": "صيد بالشبكة"},
   "pv_toys_prey": {"en": "Hunting prey", "ar": "مطاردة فريسة"},
   "pv_toys_marker": {"en": "Marker doodle", "ar": "الرسم بقلم التلوين"},
-  "pv_toys_nest": {"en": "Its nest", "ar": "عشّه"}
+  "pv_toys_nest": {"en": "Its nest", "ar": "عشّه"},
+  "pv_group_colony": {"en": "The colony", "ar": "المجموعة"},
+  "pv_colony_main": {"en": "The main pet", "ar": "الحيوان الرئيسي"},
+  "pv_colony_kinder": {"en": "The kinder one", "ar": "الأكثر لطفًا"},
+  "pv_colony_grumpier": {"en": "The grumpier one", "ar": "الأكثر تجهّمًا"},
+  "pet_slot_0": {"en": "Main pet", "ar": "الحيوان الرئيسي"},
+  "pet_slot_1": {"en": "Kinder, brighter colours", "ar": "الأكثر لطفًا، ألوانه أفتح"},
+  "pet_slot_2": {"en": "Grumpier, darker colours", "ar": "الأكثر تجهّمًا، ألوانه أغمق"}
 }

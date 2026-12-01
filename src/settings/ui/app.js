@@ -322,7 +322,9 @@ function renderPetState() {
   const st = S.petst, pets = st && st.fresh ? st.pets : [], on = S.cfg && S.cfg.pet.enabled;
   box.replaceChildren(h("div", { class: "tog" + (on ? "" : " dis") }, h("span", {}, h("b", {}, L("pet_stat")), h("small", {}, L("pet_stat_d")))),
     ...(on && pets.length ? pets.map(p => { const n = Math.round(Math.min(p.hunger, 1) * 100);
-      return h("div", { class: "tog col" }, h("span", {}, h("b", {}, L("pet_" + p.animal)), " ", h("span", { class: "chip" + (p.feel === "Content" ? "" : " live") }, L("feel_" + p.feel)),
+      const nm = p.name ? (isAr() ? p.name_ar : p.name) : L("pet_" + p.animal);
+      return h("div", { class: "tog col" }, h("span", {}, h("b", {}, nm), " ", h("span", { class: "chip" }, L("pet_" + p.animal)), " ", h("span", { class: "chip" + (p.feel === "Content" ? "" : " live") }, L("feel_" + p.feel)),
+        pets.length > 1 ? h("small", {}, L("pet_slot_" + (p.slot || 0))) : "",
         h("small", {}, L(p.hunger >= 1 ? "hunger_hungry" : "hunger_pct", { n }))),
         h("input", { type: "range", min: 0, max: 100, value: n, disabled: "", "aria-label": L("pet_hunger") })); })
       : [h("div", { class: "tog dis" }, h("span", {}, h("small", {}, L("pet_stat_off"))))]));
@@ -390,7 +392,7 @@ function pvBuild(m) {
       }))));
   const groups = m.groups.map(g => h("div", { class: "pvg" }, h("h3", { class: "gh" }, pvLabel("pv_group_" + g.id, g.id)),
     h("div", { class: "card pad" }, h("div", { class: "pvgrid" }, ...g.items.map(it => {
-      const name = pvLabel("pv_" + g.id + "_" + it.id, it.id.replace(/_/g, " "));
+      const name = it.label ? (isAr() ? it.label.ar : it.label.en) : pvLabel("pv_" + g.id + "_" + it.id, it.id.replace(/_/g, " "));
       const cv = h("canvas", { width: m.cell, height: m.cell, role: "img", "aria-label": name, style: `width:${m.css}px;height:${m.css}px` });
       const fig = h("figure", { class: "pvt" }, cv, h("figcaption", {}, name));
       const t = { cv, ctx: cv.getContext("2d"), row: it.row, frames: it.frames, fps: it.fps, last: -1, vis: true, hot: false };

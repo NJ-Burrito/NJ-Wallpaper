@@ -18,6 +18,7 @@ mod pet_checks;
 mod pet_cricket_checks;
 #[cfg(test)]
 mod pet_penguin_checks;
+mod pet_colony_checks;
 mod surface;
 mod tray;
 mod update;

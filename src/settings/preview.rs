@@ -11,6 +11,7 @@
 //! sends one PNG and drops all of it; the page drops its copy when it leaves the pet page.
 use super::{push, Proxy};
 use crate::pet::brain::{self, eat_len, toy_of, Anim, EatKind, Eating, Face, Feel, Gear, Lure, Pose, PropKind, PropPose, Sfx, Species, HELD_LIFT};
+use crate::pet::colony;
 use crate::pet::draw::{art, row_of, NestDraw, Painter, Scene};
 use crate::pet::sound::{clip_for, Audio, CLIPS};
 use crate::pet::tools::Tools;
@@ -47,11 +48,13 @@ impl At {
 pub struct Frame { pub poses: Vec<Pose>, pub nest: Option<NestDraw> }
 
 /// One tile of the gallery: `n` frames played at `fps`, `make(i, at)` builds frame `i`.
-pub struct Tile { pub group: &'static str, pub id: String, pub n: usize, pub fps: f32, make: Box<dyn Fn(usize, At) -> Frame> }
+pub struct Tile { pub group: &'static str, pub id: String, pub n: usize, pub fps: f32, make: Box<dyn Fn(usize, At) -> Frame>,
+    /// A caption of its own (English, Arabic) instead of the page's label for the tile: the colony's pets are shown by name.
+    pub label: Option<(String, String)> }
 
 fn tile(group: &'static str, id: impl Into<String>, n: usize, fps: f32, make: impl Fn(usize, At) -> Frame + 'static) -> Tile {
     assert!(n >= 1 && n <= COLS, "a tile has 1..={COLS} frames");
-    Tile { group, id: id.into(), n, fps, make: Box::new(make) }
+    Tile { group, id: id.into(), n, fps, make: Box::new(make), label: None }
 }
 
 fn solo(p: Pose) -> Frame { Frame { poses: vec![p], nest: None } }
@@ -190,8 +193,20 @@ fn toys(sp: Species) -> Vec<Tile> {
     v
 }
 
-/// Every tile of one animal, in page order (groups: actions, moods, toys).
-pub fn tiles(sp: Species) -> Vec<Tile> { actions(sp).into_iter().chain(moods(sp)).chain(toys(sp)).collect() }
+/// The colony (round 5): the main pet, the kinder one in brighter colours and the grumpier one in darker colours, each as it feels and under its own name.
+fn colony_tiles(sp: Species) -> Vec<Tile> {
+    [(0u8, "main", Face::Plain, Feel::Content), (1, "kinder", Face::Happy, Feel::Happy), (2, "grumpier", Face::Annoyed, Feel::Annoyed)].into_iter().map(|(slot, id, face, feel)| {
+        let mut t = tile("colony", id, 8, 6.0, move |i, at| {
+            let fx = i as f32 * 0.3;
+            solo(Pose { slot, feel, face, fx, look: Some((0.6, 0.3)), squash: 0.03 * (fx * 2.0).sin(), ..base(sp, at, front(sp)) })
+        });
+        t.label = Some((colony::name(sp, slot, false), colony::name(sp, slot, true)));
+        t
+    }).collect()
+}
+
+/// Every tile of one animal, in page order (groups: actions, moods, toys, colony).
+pub fn tiles(sp: Species) -> Vec<Tile> { actions(sp).into_iter().chain(moods(sp)).chain(toys(sp)).chain(colony_tiles(sp)).collect() }
 
 // ---------------------------------------------------------------- sounds
 
@@ -250,7 +265,8 @@ pub fn open(p: &Proxy, species: &str, dpr: f32) {
         let tl = tiles(sp);
         let mut groups: Vec<Value> = Vec::new();
         for (row, t) in tl.iter().enumerate() {
-            let item = json!({"id": t.id, "row": row, "frames": t.n, "fps": t.fps});
+            let mut item = json!({"id": t.id, "row": row, "frames": t.n, "fps": t.fps});
+            if let Some((en, ar)) = &t.label { item["label"] = json!({"en": en, "ar": ar}); }
             match groups.iter_mut().find(|g| g["id"] == t.group) {
                 Some(g) => g["items"].as_array_mut().unwrap().push(item),
                 None => groups.push(json!({"id": t.group, "items": [item]})),
@@ -439,7 +455,7 @@ mod tests {
                 for u in uses { assert!(has(&format!("pv_use_{u}")), "missing label pv_use_{u}"); }
             }
         }
-        for g in ["actions", "moods", "toys", "sounds"] { assert!(has(&format!("pv_group_{g}")), "missing group label {g}"); }
+        for g in ["actions", "moods", "toys", "sounds", "colony"] { assert!(has(&format!("pv_group_{g}")), "missing group label {g}"); }
     }
 
     /// Drawn for real: each tile holds animal pixels (not an empty cell), nothing crosses into the next tile's frame, and the

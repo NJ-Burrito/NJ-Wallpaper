@@ -146,7 +146,9 @@ pub struct Group { pub specs: Vec<StrokeSpec>, pub w: f32, pub h: f32, pub total
 
 /// What the pet decided to write or draw.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Topic { Plain, Name(String), Opinion(Species), Tool(usize), Myself }
+pub enum Topic { Plain, Name(String), Opinion(Species), Tool(usize), Myself,
+    /// Round 5: about another pet of the colony (its own slot, the other's): the same animal twice, with a heart or a cross.
+    Pal(u8, u8) }
 
 /// Choose the topic from a die roll (0..100): the file's name when there is one, else its own pictures.
 pub fn topic(sp: Species, name: Option<String>, roll: u32) -> Topic {
@@ -168,7 +170,10 @@ fn words(text: &str, size: f32, color: u32, seed: u32, delay: f32, at: (f32, f32
 
 /// The group for `topic`: `k` pixels per unit, `ink` the pet's marker colour, `ar` the interface language (the signature's), `seed` varies the doodles.
 /// The pen paths of a plain scribble, a heart and so on are the ones `tools` draws.
-pub fn group(sp: Species, topic: &Topic, k: f32, ink: u32, ar: bool, seed: u32) -> Group {
+pub fn group(sp: Species, topic: &Topic, k: f32, ink: u32, ar: bool, seed: u32) -> Group { group_as(sp, topic, k, ink, ar, seed, signature(sp, ar)) }
+
+/// `group` signed with `sig` (a colony pet signs with its own name, see `colony::name`).
+pub fn group_as(sp: Species, topic: &Topic, k: f32, ink: u32, ar: bool, seed: u32, sig: &str) -> Group {
     let z = 38.0 * k;
     let fs = 22.0 * k; // font size of the words
     let mut specs: Vec<StrokeSpec> = vec![];
@@ -195,8 +200,8 @@ pub fn group(sp: Species, topic: &Topic, k: f32, ink: u32, ar: bool, seed: u32) 
         Topic::Myself => {
             add(&mut specs, plain(Ink::Portrait(sp), (0.55 * z * 1.3, 0.55 * z * 1.3), z * 1.3, ink, 0.0, 2.2), 1.4 * z * 1.3, 1.1 * z * 1.3, &mut gw, &mut gh, &mut t);
         }
-        Topic::Opinion(other) => {
-            let love = opinion(sp, *other) == Some(Feeling::Like);
+        Topic::Opinion(_) | Topic::Pal(..) => {
+            let (other, love) = match topic { Topic::Pal(a, b) => (&sp, super::colony::opinion(*a, *b) == Feeling::Like), Topic::Opinion(o) => (o, opinion(sp, *o) == Some(Feeling::Like)), _ => unreachable!() };
             let (zz, gap) = (z * 1.25, 1.5 * z * 1.25);
             let (me, you) = ((0.6 * zz, 0.8 * zz), (0.6 * zz + gap, 0.8 * zz));
             add(&mut specs, plain(Ink::Portrait(sp), me, zz, ink, 0.0, 2.0), 0.0, 0.0, &mut gw, &mut gh, &mut t);
@@ -210,7 +215,6 @@ pub fn group(sp: Species, topic: &Topic, k: f32, ink: u32, ar: bool, seed: u32) 
         }
     }
     // every scribble is signed: the animal's name in its own hand, then its mark
-    let sig = signature(sp, ar);
     let (sw, sh) = text_extent(sig, fs * 0.8);
     let (sw, sh) = (sw + z * 0.9, sh);
     let rtl = is_rtl(sig);
@@ -310,12 +314,12 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for r in 0..400u32 {
             let t = topic(Species::Frog, Some("Holiday".into()), r * 7);
-            seen.insert(match t { Topic::Plain => 0, Topic::Name(_) => 1, Topic::Opinion(_) => 2, Topic::Tool(_) => 3, Topic::Myself => 4 });
+            seen.insert(match t { Topic::Plain => 0, Topic::Name(_) => 1, Topic::Opinion(_) => 2, Topic::Tool(_) => 3, Topic::Myself => 4, Topic::Pal(..) => 5 }); // (`topic` never picks Pal: the brain does, for a pet with mates)
             assert!(!matches!(topic(Species::Frog, None, r), Topic::Name(_)), "no file, no name");
         }
         assert_eq!(seen.len(), 5, "all five kinds of scribble happen");
         for sp in SPECIES { for ar in [false, true] {
-            for t in [Topic::Plain, Topic::Name("Holiday".into()), Topic::Name("تقرير".into()), Topic::Tool(3), Topic::Myself, Topic::Opinion(others(sp)[0]), Topic::Opinion(others(sp)[2])] {
+            for t in [Topic::Plain, Topic::Name("Holiday".into()), Topic::Name("تقرير".into()), Topic::Tool(3), Topic::Myself, Topic::Opinion(others(sp)[0]), Topic::Opinion(others(sp)[2]), Topic::Pal(0, 1), Topic::Pal(2, 1)] {
                 let g = group(sp, &t, 1.25, 0x3FA34D, ar, 7);
                 let sign = g.specs.last().unwrap();
                 assert!(matches!(sign.kind, Ink::Sign(s) if s == sp) && sign.text == signature(sp, ar), "{sp:?} {t:?} not signed");
