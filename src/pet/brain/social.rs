@@ -7,10 +7,12 @@ use crate::pet::scrawl::Topic;
 
 /// A pet's social memory: the cooldown to its next move of its own, the seconds since it last met each slot, the notes waiting for it
 /// (age, from, what) and the notes it has left for the others.
-pub(super) struct Social { cool: f32, met: [f32; MAX], inbox: Vec<(f32, u8, Mail)>, out: Vec<Msg> }
+pub(super) struct Social { cool: f32, met: [f32; MAX], inbox: Vec<(f32, u8, Mail)>, out: Vec<Msg>,
+    /// How many times it has walked up again because its mate moved off before it could say hello.
+    chase: u8 }
 
 impl Social {
-    pub(super) fn new() -> Social { Social { cool: 8.0, met: [colony::GREET_EVERY; MAX], inbox: Vec::new(), out: Vec::new() } }
+    pub(super) fn new() -> Social { Social { cool: 8.0, met: [colony::GREET_EVERY; MAX], inbox: Vec::new(), out: Vec::new(), chase: 0 } }
 }
 
 /// What each pet shows the others, for one frame (the slice a pet gets in its `World` leaves out itself).
@@ -26,6 +28,9 @@ pub fn route(pets: &mut [Pet]) {
         if let Some(p) = pets.iter_mut().find(|p| p.slot == m.to) { p.soc.inbox.push((0.0, m.from, m.mail)); }
     }
 }
+
+/// A hello is said from within this many logical units (a bit over a body's length and a half).
+const GREET_RANGE: f32 = 130.0;
 
 impl Pet {
     fn mate(&self, w: &World, slot: u8) -> Option<Mate> { w.mates.iter().find(|m| m.slot == slot).copied() }
@@ -70,7 +75,16 @@ impl Pet {
         s.cool = (s.cool - dt).max(0.0);
         for t in &mut s.met { *t += dt; }
         for e in &mut s.inbox { e.0 += dt; }
-        s.inbox.retain(|e| e.0 < 6.0);
+        // on its way to greet or tag along with a mate that keeps moving: the trip ends where the mate is now (the leaps and steps follow `to`)
+        if let Act::Travel { then: Goal::Social(who, b @ (Bond::Greet | Bond::Follow)), .. } = self.act {
+            let mut at = self.spot_social(who, b, w);
+            if let Some(fy) = w.floor { at.1 = fy; }
+            let at = clamp(at, w.w, w.h, w.kp(), self.species);
+            if let Act::Travel { to, .. } = &mut self.act { *to = at; }
+        }
+        let s = &mut self.soc;
+        // a note waits a few seconds; a meal handed on waits much longer (the giver has let go of it: it must not vanish while the mate is carried or asleep)
+        s.inbox.retain(|e| e.0 < if matches!(e.2, Mail::Gift(_)) { 300.0 } else { 6.0 });
         if s.inbox.is_empty() { return; }
         let p = colony::persona(self.slot);
         let up = m != Mood::Asleep && !self.is_held() && self.act != Act::Fall;
@@ -122,7 +136,7 @@ impl Pet {
     }
 
     /// Where to stand for a social goal: a body's length from the mate on this pet's side, or well away from it.
-    pub(super) fn spot_social(&mut self, s: u8, b: Bond, w: &World) -> (f32, f32) {
+    pub(super) fn spot_social(&self, s: u8, b: Bond, w: &World) -> (f32, f32) {
         let (kp, here) = (w.kp(), (self.x, self.y));
         let Some(m) = self.mate(w, s) else { return here };
         let side = if m.x >= self.x { -1.0 } else { 1.0 };
@@ -147,7 +161,14 @@ impl Pet {
         match b {
             Bond::Greet => {
                 self.turn(m.x, m.y);
+                // the mate has moved off since the trip began: walk up again (twice at most) instead of calling across the screen
+                if first && self.soc.chase < 2 && (m.x - self.x).hypot(m.y - self.y) > GREET_RANGE * kp {
+                    self.soc.chase += 1;
+                    let to = self.spot_social(s, Bond::Greet, w);
+                    return self.go(to, Goal::Social(s, Bond::Greet), w);
+                }
                 if first {
+                    self.soc.chase = 0;
                     let line = colony::say(Say::Hello, self.slot, &n, w.ar);
                     self.chat(line, 2.4, w);
                     self.soc.out.push(Msg { to: s, from: self.slot, mail: Mail::Hello });
@@ -160,7 +181,6 @@ impl Pet {
                 if first {
                     let line = colony::say(Say::Follow, self.slot, &n, w.ar);
                     self.chat(line, 2.0, w);
-                    self.soc.met[s as usize % MAX] = 0.0;
                     self.joy(0.2);
                 }
                 self.turn(m.x, m.y);
@@ -286,8 +306,9 @@ mod tests {
     /// A hello is answered: the greeted pet counts the greeter as met just now (it turned and spoke) within a few seconds.
     #[test]
     fn a_greeting_is_answered() {
-        let (mut greeted, mut answered) = (0, 0);
+        let (mut greeted, mut answered, mut gaps, mut per_seed) = (0, 0, Vec::new(), Vec::new());
         for seed in 0..SEEDS {
+            let before = greeted;
             let mut pets = colony(2, seed, &[(700.0, 600.0), (900.0, 600.0)]);
             let mut prev = false;
             for _ in 0..(240.0 * 30.0) as usize {
@@ -295,15 +316,19 @@ mod tests {
                 let now = matches!(pets[1].act, Act::Do { goal: Goal::Social(0, Bond::Greet), .. }) && pets[1].t < 0.1; // it has arrived and speaks
                 if now && !prev {
                     greeted += 1;
+                    gaps.push(dist(&pets[1], &pets[0]));
                     let mut ok = false;
                     for _ in 0..(8.0 * 30.0) as usize { frame(&mut pets, 12, None, &|_, _| {}); ok |= pets[0].soc.met[1] < 3.0; if ok { break; } }
                     answered += ok as u32;
                 }
                 prev = now;
             }
+            per_seed.push(greeted - before);
         }
-        println!("hellos {greeted}, answered {answered}");
-        assert!(greeted >= 10, "the kinder pet greets the main one over the seeds ({greeted})");
+        gaps.sort_by(|a, b| a.total_cmp(b));
+        println!("hellos {greeted} (per seed {per_seed:?}), answered {answered}; distance at the hello: median {:.0}, worst {:.0}", gaps[gaps.len() / 2], gaps[gaps.len() - 1]);
+        assert!(greeted >= 15 && per_seed.iter().filter(|&&n| n >= 2).count() >= SEEDS as usize / 2, "the kinder pet greets again and again over 240 s, not once ({greeted}, {per_seed:?})");
+        assert!(gaps.iter().filter(|&&g| g <= GREET_RANGE * K * 1.3).count() * 10 >= gaps.len() * 8, "a hello is said close up, not across the screen: {gaps:?}");
         assert!(answered * 10 >= greeted * 7, "most hellos are answered ({answered} of {greeted})");
     }
 
@@ -316,6 +341,7 @@ mod tests {
             for seed in 0..N {
                 let mut pets = colony(3, seed, &[main_at, (1700.0, 1000.0), (980.0, 600.0)]);
                 pets[2].soc.cool = 0.0;
+                pets[0].soc.cool = f32::MAX; pets[1].soc.cool = f32::MAX; // the others do not come over by themselves: only wandering brings them near
                 let mut said = false;
                 run(&mut pets, 60.0, 12, |ps| said |= ps[2].bubble.as_ref().is_some_and(|b| b.0.contains("space")));
                 spoke += said as u32;
@@ -352,11 +378,13 @@ mod tests {
     #[test]
     fn at_the_nest_each_has_its_own_spot() {
         let nest = (1400.0, 800.0);
-        let mut pets = colony(3, 5, &APART);
-        for _ in 0..(150.0 * 30.0) as usize { frame(&mut pets, 2, Some(nest), &|_, _| {}); }
-        assert!(pets.iter().all(|p| matches!(p.act, Act::Sleep | Act::Do { goal: Goal::Home, .. })), "all in bed");
-        assert!(dist(&pets[0], &pets[1]) > 40.0 && dist(&pets[0], &pets[2]) > 40.0 && dist(&pets[1], &pets[2]) > 40.0, "never stacked");
-        assert!(dist(&pets[1], &pets[0]) < dist(&pets[2], &pets[0]), "the kinder one is nearer the main pet than the grumpy one");
+        for seed in 0..SEEDS {
+            let mut pets = colony(3, seed, &APART);
+            for _ in 0..(150.0 * 30.0) as usize { frame(&mut pets, 2, Some(nest), &|_, _| {}); }
+            assert!(pets.iter().all(|p| matches!(p.act, Act::Sleep | Act::Do { goal: Goal::Home, .. })), "seed {seed}: all in bed");
+            assert!(dist(&pets[0], &pets[1]) > 40.0 && dist(&pets[0], &pets[2]) > 40.0 && dist(&pets[1], &pets[2]) > 40.0, "seed {seed}: never stacked");
+            assert!(dist(&pets[1], &pets[0]) < dist(&pets[2], &pets[0]), "seed {seed}: the kinder one is nearer the main pet than the grumpy one");
+        }
     }
 
     /// A meal dropped on a pet that is not hungry goes to a hungrier mate: nearly always from the kinder pet, now and then from the main
@@ -374,6 +402,28 @@ mod tests {
         let (kind, main, grumpy) = (gifts(1), gifts(0), gifts(2));
         println!("meals handed on, of 20: kinder {kind}, main {main}, grumpy {grumpy}");
         assert!(kind >= 14 && grumpy == 0 && kind >= main + 4, "kinder {kind}, main {main}, grumpy {grumpy}");
+    }
+
+    /// A meal handed on is never lost: a mate that is carried for ten seconds still gets it when it is put down.
+    #[test]
+    fn a_handed_on_meal_waits_for_a_mate_that_is_being_carried() {
+        let mut kept = 0;
+        for seed in 0..SEEDS {
+            let mut pets = colony(2, seed, &[(700.0, 600.0), (800.0, 600.0)]);
+            pets[0].slot = 1; pets[1].slot = 0; // the kinder pet gets the meal, the hungry main pet is picked up at once and carried
+            pets[0].hunger = 0.1; pets[1].hunger = 0.9;
+            let mut got_after = false;
+            for n in 0..(25.0 * 30.0) as usize {
+                frame(&mut pets, 12, None, &|i, w| {
+                    if n == 0 && i == 0 { w.dbl = Some((760.0, 640.0)); }
+                    if i == 1 { w.drag = if n == 0 { Drag::Start((800.0, 600.0)) } else if n < 300 { Drag::Hold((800.0, 600.0)) } else if n == 300 { Drag::Release } else { Drag::None }; }
+                });
+                if n > 300 { got_after |= pets[1].fly.is_some(); }
+            }
+            // either the giver kept the meal (it did not hand it on this seed), or the carried pet got it once it was down
+            kept += (got_after || pets[0].fly.is_some() || pets[0].hunger < 0.01 || pets[1].hunger < 0.5) as u32;
+        }
+        assert_eq!(kept, SEEDS, "no seed loses the meal");
     }
 
     /// The first click delights the kinder pet most and the grumpy one least (the main pet as it always was); left alone they settle to
