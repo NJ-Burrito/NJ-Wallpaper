@@ -310,6 +310,7 @@ impl Painter {
         let kp = k * p.scale;
         match *g {
             Gear::Marker { tip, color } => {
+                if p.species == Species::Lizard { self.lizard_marker(tip, color, p, k); return; } // its own front foot holds it
                 // the marker sits in the animal's front limb (a paw, or the flipper): the limb comes from its shoulder, bends at an elbow and
                 // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
                 let (dx, dy) = (p.x - tip.0, p.y - 12.0 * kp - tip.1);

@@ -628,7 +628,8 @@ impl Painter {
         } else {
             (mx - fwd.0 * 4.0 * kp + left.0 * 5.4 * kp + left.0 * w * 0.9 * kp, my - fwd.1 * 4.0 * kp + left.1 * 5.4 * kp + left.1 * w * 0.9 * kp)
         };
-        let (rx, ry) = (4.2 * kp, 3.2 * kp);
+        let tg = if p.species == Species::Lizard { 1.25 } else { 1.0 }; // the lizard's small head needs a bigger tongue to read
+        let (rx, ry) = (4.2 * kp * tg, 3.2 * kp * tg);
         dc.FillEllipse(&el(tx, ty, rx, ry), self.c(0xF2708C, 1.0));
         dc.DrawEllipse(&el(tx, ty, rx, ry), self.c(0x8A2A44, 1.0), 0.9 * kp, None);
         dc.DrawLine(pt(tx - 1.2 * kp, ty), pt(tx + 1.2 * kp, ty), self.c(0xC9506C, 0.9), 0.8 * kp, None);
@@ -730,7 +731,7 @@ impl Painter {
             let x = p.x + body.r * 0.5 * kp;
             dc.DrawText(&w16("z z"), &f, &rf(x, top - 20.0 * k, x + 60.0 * k, top + 2.0 * k), self.c(0xE8EAFF, 0.9), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
-        self.marks(p, k);
+        if p.species == Species::Lizard { self.lizard_marks(p, k); } else { self.marks(p, k); }
         if let Some(text) = &p.bubble { self.bubble(text, p.x, top, k, size, ar)?; }
         Ok(())
     }
@@ -856,6 +857,10 @@ fn w16(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
 
 #[cfg(test)]
 mod lizard_checks;
+#[cfg(test)]
+pub(crate) use lizard_checks::save_png;
+mod lizard_r5;
+pub use lizard_r5::lizard_front_feet;
 
 #[cfg(test)]
 mod tests {

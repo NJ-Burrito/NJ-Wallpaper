@@ -6,6 +6,7 @@ use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
 mod play;
+mod lizard_hand;
 pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

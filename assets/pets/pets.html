@@ -212,6 +212,21 @@ function cricket(row) {
 const LIZARD = { base: "#e5752f", glow: "#ffd9a0", shade: "#6a2410", line: "#4a1c0a", ring: "#ffe0bc", wart: "#7c3214", foot: "#d7672a", mouth: "#e5586f" };
 // half-width along the body (y from the snout to the tail tip); the tail goes on down to y = 226
 const LPROF = [[8, 1.5], [12, 13], [20, 26], [34, 31], [48, 30], [60, 23], [72, 22], [88, 30], [106, 38], [124, 37], [140, 30], [152, 21], [162, 14], [180, 10], [198, 6], [214, 1.8]];
+// a lizard's foot (round 5): a small palm and five splayed toes of different length, each with a claw and a lighter pad, turned along `rot`
+const LTOES = [[-74, 10], [-38, 14], [0, 15.5], [38, 14.5], [74, 10.5]];
+function lpaw(x, y, rot, pal, s = 1) {
+  const f = v => v.toFixed(1);
+  // outlines first, then every toe's fill / pad / claw in ONE shaded group (a filter per toe made the sheet crawl)
+  const geo = LTOES.map(([a, len]) => {
+    const r = a * Math.PI / 180, sx = Math.sin(r), cy = -Math.cos(r);
+    const bx = sx * 4.5, by = cy * 3.5, tx = sx * (len + 3.5), ty = cy * (len + 3);
+    return { sx, cy, len, tx, ty, d: `M${f(bx)} ${f(by)} Q${f((bx + tx) / 2 - cy * 1.4)} ${f((by + ty) / 2 + sx * 1.4)} ${f(tx)} ${f(ty)}` };
+  });
+  const outline = geo.map(t => ln(t.d, pal.line, 8.6)).join("");
+  const fill = geo.map(t => ln(t.d, pal.foot, 5.6) + `<ellipse cx="${f(t.tx)}" cy="${f(t.ty)}" rx="2.6" ry="2.2" fill="${pal.glow}" opacity=".5"/>`).join("");
+  const claws = geo.map(t => ln(`M${f(t.sx * (t.len + 5.2))} ${f(t.cy * (t.len + 4.7))} L${f(t.sx * (t.len + 7.6))} ${f(t.cy * (t.len + 7.1))}`, pal.line, 2.2)).join("");
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})">${outline}<g filter="${form()}">${fill}</g>${claws}${shape(oval(0, 0, 8.2, 6.8), pal.foot, pal.line, 2.3)}</g>`;
+}
 // LA = half the sweep of a planted foot, in art units. One stride (a full leg cycle) is 4 * LA art units of ground, so the foot stays put on the
 // ground while the body runs past it: stride (logical units, `Gait::Scurry` in brain.rs) = 4 * LA * 130 / 280. A test in draw.rs ties the two.
 const LA = 24;
@@ -244,7 +259,7 @@ function lizard(row) {
   };
   const parts = [["fl", shoulder, -1, true], ["fr", shoulder, 1, true], ["rl", hip, -1, false], ["rr", hip, 1, false]].map(([n, b, k, f]) => {
     const l = limb(n, b, k, f);
-    return tube(l.d, 12 - 2 * l.lift, pal.base, pal.line) + paw(l.foot[0], l.foot[1], k * (20 - 10 * l.lift), pal.foot, pal.line, 1 - 0.15 * l.lift);
+    return tube(l.d, 12 - 2 * l.lift, pal.base, pal.line) + lpaw(l.foot[0], l.foot[1], k * ((f ? 16 : 38) - 8 * l.lift), pal, 1 - 0.12 * l.lift);
   }).join("");
   const mouth = row === "bite" ? shape("M88 12 C92 -2 108 -2 112 12 C108 20 92 20 88 12 Z", pal.mouth, pal.line, 2.4) + `<ellipse cx="100" cy="12" rx="6" ry="3.4" fill="#8b2a3e"/>` +
     ln("M92 8 l2 4 M108 8 l-2 4", "#fff6e0", 1.6) : "";

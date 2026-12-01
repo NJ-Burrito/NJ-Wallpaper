@@ -159,3 +159,62 @@ fn lizard_jaw_is_on_the_beetle_at_the_top_of_the_lunge() {
         assert_eq!(row_of(&p), 5, "the jaw is open");
     }
 }
+
+/// Writes premultiplied BGRA pixels (`w * 4` bytes a row) as a PNG over a flat colour, for a look by eye.
+pub(crate) fn save_png(out: &std::path::Path, (w, h): (u32, u32), raw: &[u8], bg: [u32; 3]) {
+    use windows::Win32::Foundation::GENERIC_WRITE;
+    use windows::core::HSTRING;
+    let mut flat = vec![0u8; raw.len()];
+    for (i, p) in raw.chunks(4).enumerate() {
+        let a = p[3] as u32;
+        for c in 0..3 { flat[i * 4 + c] = (p[c] as u32 + bg[c] * (255 - a) / 255).min(255) as u8; }
+        flat[i * 4 + 3] = 255;
+    }
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
+        let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+        enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+        let mut frame = None;
+        enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+        let frame = frame.unwrap();
+        frame.Initialize(None).unwrap();
+        frame.SetSize(w, h).unwrap();
+        let mut fmt = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut fmt).unwrap();
+        frame.WritePixels(h, w * 4, &flat).unwrap();
+        frame.Commit().unwrap();
+        enc.Commit().unwrap();
+    }
+}
+
+/// Round 5 look-by-eye sheet: the lizard through the real painter (feet in every walk frame, the bite, then each mood face seen from four sides)
+/// to measurements/ui/r5-lizard-<tag>.png (`NJW_R5_TAG`, default "after"). No asserts beyond that it paints.
+#[test]
+fn lizard_r5_live_sheet() {
+    let tag = std::env::var("NJW_R5_TAG").unwrap_or_else(|_| "after".into());
+    let (w, h, k) = (2100u32, 1400u32, 2.0f32);
+    let faces = [Face::Happy, Face::Annoyed, Face::Angry, Face::Dizzy, Face::Surprised, Face::Resigned, Face::Hungry];
+    let raw = crate::pet_checks::render_png("r5-scratch.png", (w, h), [38, 60, 90], &[], &|painter, tex| {
+        let cell = |c: usize, r: usize| (150.0 + c as f32 * 300.0, 190.0 + r as f32 * 340.0);
+        let mut poses = vec![];
+        for c in 0..4 { let (x, y) = cell(c, 0); poses.push(Pose { x, y, heading: -FRAC_PI_2, anim: Anim::Walk, cycle: c as f32 * FRAC_PI_2 + 0.1, look: Some((0.0, -0.5)), ..Pose::at_rest(Species::Lizard) }); }
+        let (x, y) = cell(4, 0);
+        poses.push(Pose { x, y, heading: -FRAC_PI_2, look: Some((0.0, -0.5)), ..Pose::at_rest(Species::Lizard) });
+        let (x, y) = cell(5, 0);
+        poses.push(Pose { x, y, heading: 0.0, anim: Anim::Walk, cycle: 0.1, look: Some((0.5, 0.0)), ..Pose::at_rest(Species::Lizard) });
+        let (x, y) = cell(6, 0);
+        poses.push(Pose { x, y, heading: 0.9, anim: Anim::Held, t: 0.05, look: Some((0.5, 0.2)), ..Pose::at_rest(Species::Lizard) });
+        for (r, hd) in [-FRAC_PI_2, FRAC_PI_2, 0.0].into_iter().enumerate() {
+            for (c, f) in faces.iter().enumerate() {
+                let (x, y) = cell(c, r + 1);
+                poses.push(Pose { x, y, heading: hd, face: *f, fx: 1.0, look: Some((0.3, -0.3)), ..Pose::at_rest(Species::Lizard) });
+            }
+        }
+        painter.draw(tex, &poses, k, (w as f32, h as f32), false).expect("draw");
+    });
+    save_png(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(format!("r5-lizard-{tag}.png")), (w, h), &raw, [38, 60, 90]);
+}
