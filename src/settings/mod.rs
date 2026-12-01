@@ -3,6 +3,7 @@
 //! file copies and the online sources, all on background threads.
 pub(crate) mod library;
 pub(crate) mod online;
+mod preview;
 mod thumbs;
 mod we;
 
@@ -256,7 +257,8 @@ fn open_url(url: &str) {
 
 // ---- commands from the page ----
 
-struct Ctx { proxy: Proxy, hwnd: HWND, thumbs: Mutex<mpsc::Sender<PathBuf>>, dev: bool }
+/// `audio` is the pet preview's sound player: dropping it cuts the sound, so it stays here while the sound plays.
+struct Ctx { proxy: Proxy, hwnd: HWND, thumbs: Mutex<mpsc::Sender<PathBuf>>, dev: bool, audio: Mutex<Option<crate::pet::sound::Audio>> }
 
 fn str_of<'a>(m: &'a Value, k: &str) -> &'a str { m[k].as_str().unwrap_or("") }
 
@@ -280,6 +282,13 @@ fn handle(ctx: &Ctx, m: Value) {
             }
         }
         "petstate" => push(p, json!({"type": "petstate", "state": crate::pet_state::read()})),
+        // the pet preview gallery: one animal's tiles and sounds, only while the pet page is open
+        "petview" => if let Some(sp) = preview::species_of(str_of(&m, "species")) { preview::open(p, &format!("{sp:?}"), m["dpr"].as_f64().unwrap_or(1.0) as f32); },
+        "petsound" => if let Some(sp) = preview::species_of(str_of(&m, "species")) {
+            let vol = load_strict().map_or(60, |c| c.pet.volume);
+            preview::play(&ctx.audio, sp, str_of(&m, "clip"), vol);
+        },
+        "petview_off" => { if let Ok(mut a) = ctx.audio.lock() { drop(a.take()); } }
         "thumb" => { let _ = ctx.thumbs.lock().map(|t| t.send(PathBuf::from(str_of(&m, "path")))); }
         "pickFolder" => {
             let ar = m["ar"].as_bool().unwrap_or(false);
@@ -416,7 +425,7 @@ pub fn run() {
         }
     });
 
-    let ctx = Ctx { proxy: proxy.clone(), hwnd, thumbs: Mutex::new(tx), dev };
+    let ctx = Ctx { proxy: proxy.clone(), hwnd, thumbs: Mutex::new(tx), dev, audio: Mutex::new(None) };
     let dp = proxy.clone();
     let mut web = WebContext::new(Some(crate::install::dir().join("webview")));
     let webview = WebViewBuilder::new_with_web_context(&mut web)

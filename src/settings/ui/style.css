@@ -411,3 +411,24 @@ html.intro-on:not(.rm) .brand svg{visibility:hidden}
 }
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.pane{scroll-behavior:auto}}
+
+/* ================= pet preview gallery (#pv): its own block under the pet controls ================= */
+.pv{margin-top:var(--s-2)}
+.pvhead{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s-3)}
+.pvhead .sub{margin:0}
+.pvwait{margin:0 0 var(--s-3);padding-inline:var(--s-4)}
+.pvg .card.pad{padding:var(--s-4)}
+.pvgrid{display:grid;grid-template-columns:repeat(auto-fill,144px);gap:var(--s-3);justify-content:start}
+.pvt{margin:0;width:144px;display:flex;flex-direction:column;align-items:center;gap:var(--s-1);padding:var(--s-2) var(--s-2) var(--s-3);border-radius:var(--r-md);background:var(--sunk)}
+.pvt canvas{display:block;max-width:100%;height:auto}
+.pvt figcaption{max-width:100%;font-size:var(--fs-sm);color:var(--mute);text-align:center;transition:color var(--t-quick) var(--ease)}
+.pvt:hover figcaption{color:var(--text)}
+.pvs .sub{margin:0 0 var(--s-3)}
+.pvsnd{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--s-3)}
+.pvsnd button{position:relative;display:flex;align-items:center;gap:var(--s-3);min-height:56px;padding:var(--s-2) var(--s-3);border:0;border-radius:var(--r-md);background:var(--sunk);color:var(--text);text-align:start;transition:background var(--t-quick) var(--ease),transform var(--t-quick) var(--ease)}
+.pvsnd button:hover{background:var(--raise)}
+.pvsnd button:active{transform:scale(.98)}
+.pvsnd .play{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--acc-wash);color:var(--acc-text);transition:background var(--t-quick) var(--ease),color var(--t-quick) var(--ease)}
+.pvsnd button:hover .play{background:var(--acc-ui);color:var(--on-acc)}
+.pvsnd b{display:block;font-weight:600}
+.pvsnd small{display:block;color:var(--mute);font-size:var(--fs-sm)}

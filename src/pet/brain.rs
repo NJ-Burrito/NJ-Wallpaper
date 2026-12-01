@@ -6,9 +6,7 @@ use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
 mod play;
-pub use play::{Ev, Gear, Lure, PropKind, PropPose};
-#[cfg(test)]
-pub use play::{nets, toy_of};
+pub use play::{nets, toy_of, Ev, Gear, Lure, PropKind, PropPose};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mood { Sleepy, Active, Tired, Asleep }
