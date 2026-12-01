@@ -594,3 +594,127 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
         assert!(most_boxes >= 3, "three far-apart pets must stay three boxes, not one across the screen (most boxes in a frame: {most_boxes})");
     }
 }
+
+/// The four homes alone, offscreen (the overlay's own bitmap composited over flat colours; no screen is copied), to
+/// measurements/ui/homes4-after.png: row 1 empty on a dark ground, row 2 with the animal asleep on it over a light ground (real size,
+/// 125 %), row 3 the same homes at 2x for a close look. The asserts hold the numbers: each home paints a real area and stays inside `nest_bbox`.
+#[test]
+fn render_homes_sheet() {
+    use crate::gfx::Gfx;
+    use crate::pet::brain::Species;
+    use crate::pet::draw::{nest_bbox, NestDraw, Scene};
+    use crate::pet::tools::Tools;
+    use windows::core::*;
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = Gfx::new().expect("d3d device");
+        let (w, h) = (1500u32, 960u32);
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let mut tex = None;
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        let tex = tex.unwrap();
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let tools = Tools::default();
+        let size = (w as f32, h as f32);
+        let species = [Species::Frog, Species::Cricket, Species::Lizard, Species::Penguin];
+        // (row centre y, k, with the animal asleep on it)
+        let rows = [(150.0f32, 1.25f32, false), (390.0, 1.25, true), (760.0, 2.5, false)];
+        let mut boxes = Vec::new();
+        for &(ry, k, pet) in &rows {
+            for (i, &sp) in species.iter().enumerate() {
+                let (nx, ny) = (190.0 + i as f32 * 370.0, ry);
+                let nest = NestDraw { species: sp, x: nx, y: ny, moving: false };
+                let b = nest_bbox(&nest, k, size);
+                let pose = Pose { x: nx, y: ny + 6.0 * k, heading: 0.4, zz: pet, cap: pet && sp == Species::Frog, look: None, scale: k / 1.25, ..Pose::at_rest(sp) };
+                let poses = if pet { vec![pose] } else { vec![] };
+                let sc = Scene { poses: &poses, nest: Some(nest), tools: &tools, items: &[] };
+                painter.draw_scene(&tex, &sc, k, size, false, Some(b)).expect("draw the home");
+                boxes.push((sp, k, pet, b));
+            }
+        }
+        let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
+        let mut st = None;
+        gfx.device.CreateTexture2D(&sd, None, Some(&mut st)).unwrap();
+        let st = st.unwrap();
+        gfx.ctx.CopyResource(&st, &tex);
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+        let px = std::slice::from_raw_parts(map.pData as *const u8, (map.RowPitch * h) as usize).to_vec();
+        gfx.ctx.Unmap(&st, 0);
+        let stride = map.RowPitch as usize;
+        let mut sheet = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h as usize { for x in 0..w as usize {
+            let base = if y < 270 { [44u32, 52, 70] } else if y < 520 { [196, 210, 220] } else { [128, 116, 98] };
+            let s = &px[y * stride + x * 4..y * stride + x * 4 + 4];
+            let a = s[3] as u32;
+            for c in 0..3 { sheet[(y * w as usize + x) * 4 + c] = (s[c] as u32 + base[c] * (255 - a) / 255).min(255) as u8; }
+            sheet[(y * w as usize + x) * 4 + 3] = 255;
+        } }
+        for (sp, k, pet, b) in boxes.iter().filter(|b| !b.2) {
+            let n = (b.1..b.3).flat_map(|y| (b.0..b.2).map(move |x| (x, y))).filter(|&(x, y)| px[y as usize * stride + x as usize * 4 + 3] > 40).count() as f32;
+            let area = ((b.2 - b.0) * (b.3 - b.1)) as f32;
+            assert!(n / area > 0.25, "{sp:?} at {k}x ({pet}): the home paints only {n} of {area} pixels of its box");
+            // nothing is painted on the very edge of the box: the box holds the whole drawing
+            let edge = (b.0..b.2).flat_map(|x| [(x, b.1), (x, b.3 - 1)]).chain((b.1..b.3).flat_map(|y| [(b.0, y), (b.2 - 1, y)]))
+                .filter(|&(x, y)| px[y as usize * stride + x as usize * 4 + 3] > 8).count();
+            assert_eq!(edge, 0, "{sp:?} at {k}x: paint reaches the edge of nest_bbox");
+        }
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join("homes4-after.png");
+        let _ = std::fs::create_dir_all(out.parent().unwrap());
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromFilename(&HSTRING::from(out.as_os_str()), GENERIC_WRITE.0).unwrap();
+        let enc = wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+        enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+        let mut frame = None;
+        enc.CreateNewFrame(&mut frame, std::ptr::null_mut()).unwrap();
+        let frame = frame.unwrap();
+        frame.Initialize(None).unwrap();
+        frame.SetSize(w, h).unwrap();
+        let mut fmt = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut fmt).unwrap();
+        frame.WritePixels(h, w * 4, &sheet).unwrap();
+        frame.Commit().unwrap();
+        enc.Commit().unwrap();
+        println!("homes sheet: {}", out.display());
+    }
+}
+
+/// The homes' sheet (`assets/pets/nests.png`) is 2 x 2 cells of 280 x 224: each cell is painted, and a 4 px band along every cell edge is
+/// fully transparent (so filtering never pulls a neighbour's paint into a home, and the drawing stays inside `nest_bbox`). The sheet stays small.
+#[test]
+fn the_homes_sheet_has_four_painted_cells_with_a_clear_gutter() {
+    use windows::core::*;
+    use windows::Win32::Graphics::Imaging::*;
+    use windows::Win32::System::Com::*;
+    const PNG: &[u8] = include_bytes!("../assets/pets/nests.png");
+    assert!(PNG.len() < 400_000, "the homes sheet is {} bytes: keep it compact", PNG.len());
+    let (w, buf) = unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+        let stream = wic.CreateStream().unwrap();
+        stream.InitializeFromMemory(PNG).unwrap();
+        let frame = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad).unwrap().GetFrame(0).unwrap();
+        let conv = wic.CreateFormatConverter().unwrap();
+        conv.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).unwrap();
+        let (mut w, mut h) = (0u32, 0u32);
+        conv.GetSize(&mut w, &mut h).unwrap();
+        assert_eq!((w, h), (560, 448), "two columns and two rows of 280 x 224");
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        conv.CopyPixels(std::ptr::null(), w * 4, &mut buf).unwrap();
+        (w as usize, buf)
+    };
+    for (i, name) in ["frog", "cricket", "lizard", "penguin"].into_iter().enumerate() {
+        let (x0, y0) = ((i % 2) * 280, (i / 2) * 224);
+        let a = |x: usize, y: usize| buf[((y0 + y) * w + x0 + x) * 4 + 3];
+        let painted = (0..224).flat_map(|y| (0..280).map(move |x| (x, y))).filter(|&(x, y)| a(x, y) > 40).count();
+        assert!(painted > 14_000, "{name}: only {painted} painted pixels");
+        let edge = (0..224).flat_map(|y| (0..280).map(move |x| (x, y))).filter(|&(x, y)| (x < 4 || y < 4 || x >= 276 || y >= 220) && a(x, y) > 0).count();
+        assert_eq!(edge, 0, "{name}: paint in the 4 px gutter of its cell");
+    }
+}
