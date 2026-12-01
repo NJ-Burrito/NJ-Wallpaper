@@ -121,7 +121,7 @@ mod tests {
         }
         // the third scribble is free (no icon): it lies wherever the pet stood; the sheet only needs it in view
         let raw = crate::pet_checks::render_png("r5-scratch.png", (2250, 600), [58, 44, 40], &its, &|painter, tex| {
-            painter.draw_scene(tex, &Scene { poses: &poses, nest: None, tools: &combined, items: &its }, k, size, false, None).unwrap();
+            painter.draw_scene(tex, &Scene { poses: &poses, nest: None, colony: &[], tools: &combined, items: &its }, k, size, false, None).unwrap();
         });
         crate::pet::draw::save_png(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(format!("r5-lizard-marker-{tag}.png")), (2250, 600), &raw, [58, 44, 40]);
     }

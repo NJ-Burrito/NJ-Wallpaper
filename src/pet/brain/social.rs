@@ -15,6 +15,14 @@ impl Social {
     pub(super) fn new() -> Social { Social { cool: 8.0, met: [colony::GREET_EVERY; MAX], inbox: Vec::new(), out: Vec::new(), chase: 0 } }
 }
 
+impl Species {
+    /// The heading an animal lies at in its home (None: the way it already faces). The frog, lizard and cricket sprites are seen from above and
+    /// turn with the heading; at their homes they lie across the picture, the head to the right, so the sleeper lies along its bed.
+    pub fn home_heading(self) -> Option<f32> {
+        match self { Species::Frog => Some(0.0), Species::Lizard => Some(0.0), Species::Cricket => Some(0.0), Species::Penguin => None }
+    }
+}
+
 /// What each pet shows the others, for one frame (the slice a pet gets in its `World` leaves out itself).
 pub fn snapshot(pets: &[Pet]) -> Vec<Mate> {
     pets.iter().map(|p| Mate { slot: p.slot, x: p.x, y: p.y, awake: !matches!(p.act, Act::Sleep), free: !matches!(p.act, Act::Held | Act::Fall),
@@ -202,11 +210,15 @@ impl Pet {
         }
     }
 
-    /// Where this pet beds down (the nest is shared: the main pet at its door, the kinder one beside it, the grumpy one a little off).
+    /// Where this pet beds down: at its own home (every pet of the colony has one, `World::nest` is this pet's).
     pub(super) fn home_spot(&self, w: &World) -> Option<(f32, f32)> {
         let n = if w.over { w.nest? } else { return None };
-        let dx = if w.mates.is_empty() { 0.0 } else { match self.slot { 0 => 0.0, 1 => 58.0, _ => -118.0 } };
-        Some((n.0 + dx * w.kp(), n.1 + self.species.home_dy() * w.k))
+        Some((n.0, n.1 + self.species.home_dy() * w.k))
+    }
+
+    /// It lies at its own home's resting spot (within a body's length of it).
+    pub(super) fn at_home(&self, w: &World) -> bool {
+        self.home_spot(w).is_some_and(|h| (h.0 - self.x).hypot(h.1 - self.y) < 30.0 * w.kp())
     }
 
     /// Night, no nest: sleep here (alone, or the main pet), beside the main pet (the kinder one), or away from the others (the grumpy one).
@@ -374,16 +386,22 @@ mod tests {
         assert!(grumpy > kind + 150.0, "the grumpy pet sleeps farther from the others: {grumpy} vs {kind}");
     }
 
-    /// With a nest the three bed down at its door, each on its own spot (never stacked), the kinder one close and the grumpy one a little off.
+    /// Every pet of the colony has a home of its own, placed apart, and sleeps in that one (never in a mate's, never stacked).
     #[test]
-    fn at_the_nest_each_has_its_own_spot() {
-        let nest = (1400.0, 800.0);
+    fn each_pet_sleeps_in_its_own_home() {
+        const HOMES: [(f32, f32); 3] = [(1400.0, 800.0), (1000.0, 700.0), (1650.0, 400.0)];
+        const OTHERS: [[(f32, f32); 2]; 3] = [[HOMES[1], HOMES[2]], [HOMES[0], HOMES[2]], [HOMES[0], HOMES[1]]];
+        let homes = HOMES;
         for seed in 0..SEEDS {
             let mut pets = colony(3, seed, &APART);
-            for _ in 0..(150.0 * 30.0) as usize { frame(&mut pets, 2, Some(nest), &|_, _| {}); }
+            for _ in 0..(150.0 * 30.0) as usize {
+                frame(&mut pets, 2, Some(homes[0]), &|i, w| { w.nest = Some(HOMES[i]); w.other_homes = &OTHERS[i]; });
+            }
             assert!(pets.iter().all(|p| matches!(p.act, Act::Sleep | Act::Do { goal: Goal::Home, .. })), "seed {seed}: all in bed");
-            assert!(dist(&pets[0], &pets[1]) > 40.0 && dist(&pets[0], &pets[2]) > 40.0 && dist(&pets[1], &pets[2]) > 40.0, "seed {seed}: never stacked");
-            assert!(dist(&pets[1], &pets[0]) < dist(&pets[2], &pets[0]), "seed {seed}: the kinder one is nearer the main pet than the grumpy one");
+            for (i, p) in pets.iter().enumerate() {
+                let (hx, hy) = (homes[i].0, homes[i].1 + p.species.home_dy() * K);
+                assert!((p.x - hx).hypot(p.y - hy) < 12.0, "seed {seed}: pet {i} sleeps at ({:.0}, {:.0}), not in its own home at ({hx:.0}, {hy:.0})", p.x, p.y);
+            }
         }
     }
 

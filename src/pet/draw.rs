@@ -149,7 +149,7 @@ mod penguin_gear;
 mod cricket;
 mod frog;
 pub use frog::PEN_TIP;
-pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
+pub use props::{dynamic_boxes, home_scale, merge_boxes, nests_of, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
 
@@ -169,7 +169,9 @@ pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1Solid
     /// Only the animal on screen is kept decoded (and its pick-up mask); the frog's cheeks only while the frog is.
     art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>>,
     /// Round 5: the colony's colour variants (the sprite sheet, or the frog's cheeks, tinted for slot 1 or 2), made on first use and kept only while that slot is in use.
-    tinted: RefCell<Vec<(Species, u8, bool, ID2D1Bitmap1)>> }
+    tinted: RefCell<Vec<(Species, u8, bool, ID2D1Bitmap1)>>,
+    /// Round 6: a home tinted for the pet of slot 1 or 2 (its back cell, and under it the front cell when the home has one), 250 KB each.
+    nest_tint: RefCell<Vec<(Species, u8, ID2D1Bitmap1)>> }
 
 const FONT: PCWSTR = w!("Thmanyah Sans");
 const NAVY: u32 = 0x15173A;
@@ -342,7 +344,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()) };
+            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()), nest_tint: RefCell::new(Vec::new()) };
             if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
             Ok(p)
         }
@@ -414,7 +416,7 @@ impl Painter {
     }
 
     /// Slots `n` and above are not in the colony (any more): drop their variants.
-    pub fn keep_slots(&self, n: u8) { self.tinted.borrow_mut().retain(|e| e.1 < n); }
+    pub fn keep_slots(&self, n: u8) { self.tinted.borrow_mut().retain(|e| e.1 < n); self.nest_tint.borrow_mut().retain(|e| e.1 < n); }
 
     /// Is the screen point `pt` on the pet's own pixels (with a little slack)? Used to pick it up.
     pub fn hit(&self, p: &Pose, k: f32, pt: (f32, f32)) -> bool {

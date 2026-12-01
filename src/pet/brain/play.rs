@@ -100,7 +100,8 @@ impl Pet {
             self.nest_due = self.rand(240.0, 480.0);
             let nest = self.nest_of(w)?;
             let mut roll = || self.roll();
-            self.nest_to = Some(tools::free_spot(w.items, w.w, w.h, w.k, w.bottom, &[nest], &mut roll));
+            let avoid: Vec<(f32, f32)> = std::iter::once(nest).chain(w.other_homes.iter().copied()).collect();
+            self.nest_to = Some(tools::free_spot(w.items, w.w, w.h, w.k, w.bottom, &avoid, &mut roll));
             return Some(Goal::MoveNest);
         }
         // Nader's toys on the desktop: most of the time it goes and plays with them
@@ -718,7 +719,7 @@ mod tests {
                 let Some(Gear::Marker { tip, .. }) = pose.gear else { panic!("{sp:?}: not holding the marker") };
                 let size = (2250.0, 600.0);
                 let render = |name: &str, poses: &[Pose]| crate::pet_checks::render_png(name, (2250, 600), [58, 44, 40], &[], &|painter, tex| {
-                    painter.draw_scene(tex, &Scene { poses, nest: None, tools: &tools, items: &items }, k, size, false, None).unwrap();
+                    painter.draw_scene(tex, &Scene { poses, nest: None, colony: &[], tools: &tools, items: &items }, k, size, false, None).unwrap();
                 });
                 let bare = ink(&render("play4-occ-bare.png", &[]), color, 2250);
                 let at = |x: f32, y: f32| { let mut q = pose.clone(); (q.x, q.y, q.bubble) = (x, y, None); q };
@@ -742,7 +743,7 @@ mod tests {
             t.add_stroke(crate::pet::tools::StrokeSpec { kind: crate::pet::tools::Ink::Doodle, anchor: None, at: (x + 30.0 * k, y - 10.0 * k), size: 38.0 * k * 1.3, color: 0xFF0000, seed: 5, dur: 2.6, text: String::new(), delay: 0.0 });
             t.tick(2.6);
             let render = |poses: &[Pose]| crate::pet_checks::render_png("play4-occ-doodle.png", (2250, 600), [58, 44, 40], &[], &|painter, tex| {
-                painter.draw_scene(tex, &Scene { poses, nest: None, tools: &t, items: &[] }, k, (2250.0, 600.0), false, None).unwrap();
+                painter.draw_scene(tex, &Scene { poses, nest: None, colony: &[], tools: &t, items: &[] }, k, (2250.0, 600.0), false, None).unwrap();
             });
             let bare = ink(&render(&[]), 0xFF0000, 2250);
             let with = ink(&render(&[Pose { x, y, heading: 0.5, ..Pose::at_rest(sp) }]), 0xFF0000, 2250);
@@ -776,7 +777,7 @@ mod tests {
             poses.push(pose);
         }
         let raw = crate::pet_checks::render_png("play4-focus.png", (2250, 600), [58, 44, 40], &items, &|painter, tex| {
-            painter.draw_scene(tex, &Scene { poses: &poses, nest: None, tools: &combined, items: &items }, k, (2250.0, 600.0), false, None).unwrap();
+            painter.draw_scene(tex, &Scene { poses: &poses, nest: None, colony: &[], tools: &combined, items: &items }, k, (2250.0, 600.0), false, None).unwrap();
         });
         // each animal's own limb colour is painted beside its marker, and the tongue's pink beside its mouth
         let hit = |p: &Pose, c: (i32, i32, i32), r: f32| raw.chunks(4).enumerate().filter(|(n, q)| {

@@ -213,18 +213,23 @@ impl Tools {
     }
 }
 
+/// A home's half size (units) as the desktop must keep it clear: the biggest home is the frog's lily pad, 180 units across. Two homes are
+/// kept at least `HOME_APART` units (centre to centre) from each other, so a colony's homes never touch.
+pub const HOME_R: f32 = 74.0;
+pub const HOME_APART: f32 = 240.0;
+
 /// How far a nest centred at `p` is from the nearest icon, as a margin: below 0 the nest's circle touches an icon or is within 14 units of one.
 pub fn clearance(items: &[Item], p: (f32, f32), k: f32) -> f32 {
     items.iter().map(|i| {
         let (dx, dy) = ((p.0 - p.0.clamp(i.l, i.r)).abs(), (p.1 - p.1.clamp(i.t, i.b)).abs());
-        dx.hypot(dy) - 52.0 * k - 14.0 * k
+        dx.hypot(dy) - HOME_R * k - 14.0 * k
     }).fold(f32::MAX, f32::min)
 }
 
 /// Where the nest may go: inside the screen with a margin, above the taskbar line, clear of every icon and of the `avoid` points
 /// (where it is now). `roll` gives fresh random numbers. Falls back to the best of the candidates when the desktop is crowded.
 pub fn free_spot(items: &[Item], w: f32, _h: f32, k: f32, bottom: f32, avoid: &[(f32, f32)], roll: &mut dyn FnMut() -> u32) -> (f32, f32) {
-    let r = 52.0 * k; // the nest's half size
+    let r = HOME_R * k; // the nest's half size
     let (x0, x1, y0, y1) = (r + 20.0 * k, (w - r - 20.0 * k).max(r + 21.0 * k), r + 20.0 * k, (bottom - r - 10.0 * k).max(r + 21.0 * k));
     let clear = |p: (f32, f32)| clearance(items, p, k);
     let far = |p: (f32, f32)| avoid.iter().map(|a| (a.0 - p.0).hypot(a.1 - p.1)).fold(f32::MAX, f32::min);
@@ -232,8 +237,8 @@ pub fn free_spot(items: &[Item], w: f32, _h: f32, k: f32, bottom: f32, avoid: &[
     for _ in 0..80 {
         let p = (x0 + (roll() % 10_000) as f32 / 10_000.0 * (x1 - x0), y0 + (roll() % 10_000) as f32 / 10_000.0 * (y1 - y0));
         let (c, f) = (clear(p), far(p));
-        if c >= 0.0 && f >= 220.0 * k { return p; }
-        let score = c.min(0.0) * 4.0 + f.min(220.0 * k) / 8.0;
+        if c >= 0.0 && f >= HOME_APART * k { return p; }
+        let score = c.min(0.0) * 4.0 + f.min(HOME_APART * k) / 8.0;
         if score > best.1 { best = (p, score); }
     }
     best.0
@@ -400,9 +405,9 @@ mod tests {
             let mut s = seed.wrapping_mul(2654435761) | 1;
             let mut roll = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s };
             let p = free_spot(&items, 1920.0, 1200.0, k, 1160.0, &[(900.0, 600.0)], &mut roll);
-            assert!(items.iter().all(|i| { let (dx, dy) = ((p.0 - p.0.clamp(i.l, i.r)).abs(), (p.1 - p.1.clamp(i.t, i.b)).abs()); dx.hypot(dy) >= 52.0 * k }), "seed {seed}: {p:?} touches an icon");
+            assert!(items.iter().all(|i| { let (dx, dy) = ((p.0 - p.0.clamp(i.l, i.r)).abs(), (p.1 - p.1.clamp(i.t, i.b)).abs()); dx.hypot(dy) >= HOME_R * k }), "seed {seed}: {p:?} touches an icon");
             assert!(p.0 > 60.0 && p.0 < 1860.0 && p.1 > 60.0 && p.1 < 1160.0, "seed {seed}: {p:?} is off the screen or on the taskbar");
-            assert!((p.0 - 900.0).hypot(p.1 - 600.0) >= 220.0 * k, "seed {seed}: it moved too little");
+            assert!((p.0 - 900.0).hypot(p.1 - 600.0) >= HOME_APART * k, "seed {seed}: it moved too little");
         }
         // a nest on an icon is found, whether it was put there or an icon was dropped on it later
         assert!(clearance(&items, (60.0, 80.0), k) < 0.0 && clearance(&items, (1000.0, 600.0), k) > 0.0);
@@ -412,6 +417,23 @@ mod tests {
         let mut s = 5u32;
         let p = free_spot(&full, 1920.0, 1200.0, k, 1160.0, &[], &mut || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s });
         assert!(p.0.is_finite() && p.1.is_finite() && p.0 > 0.0 && p.1 > 0.0);
+    }
+
+    /// A colony's homes are placed one after another, each apart from the ones already there and clear of the icons.
+    #[test]
+    fn a_colonys_homes_are_placed_apart() {
+        let items: Vec<Item> = (0..8).map(|i| it(&format!("f{i}"), 20.0, 20.0 + i as f32 * 130.0)).collect();
+        let k = 1.25;
+        for seed in 1..40u32 {
+            let mut s = seed.wrapping_mul(2654435761) | 1;
+            let mut roll = || { s ^= s << 13; s ^= s >> 17; s ^= s << 5; s };
+            let mut homes: Vec<(f32, f32)> = vec![];
+            for _ in 0..3 { let p = free_spot(&items, 1920.0, 1200.0, k, 1160.0, &homes, &mut roll); homes.push(p); }
+            for i in 0..3 { for j in i + 1..3 {
+                assert!((homes[i].0 - homes[j].0).hypot(homes[i].1 - homes[j].1) >= HOME_APART * k, "seed {seed}: homes {i} and {j} are too close: {homes:?}");
+            } }
+            assert!(homes.iter().all(|&p| clearance(&items, p, k) >= 0.0), "seed {seed}: a home touches an icon");
+        }
     }
 
     #[test]

@@ -128,7 +128,7 @@ fn render_cricket_r5_sheet() {
     let size = (2250.0, 1180.0);
     let tools = crate::pet::tools::Tools::default();
     let raw = crate::pet_checks::render_png(&format!("r5-cricket-{tag}.png"), (2250, 1180), [40, 70, 110], &[], &|painter, tex| {
-        painter.draw_scene(tex, &Scene { poses: &poses, nest: None, tools: &tools, items: &[] }, k, size, false, None).unwrap();
+        painter.draw_scene(tex, &Scene { poses: &poses, nest: None, colony: &[], tools: &tools, items: &[] }, k, size, false, None).unwrap();
     });
     for (i, p) in poses.iter().enumerate() {
         let (x, y) = (p.x as usize, p.y as usize);

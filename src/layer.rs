@@ -39,7 +39,7 @@ pub struct Layer {
 /// A change means the old pixels may be anywhere, so the whole layer is painted again.
 pub fn still_sig(s: &Scene) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    if let Some(n) = s.nest.filter(|n| !n.moving) { (n.x as i32, n.y as i32, n.species as u8).hash(&mut h); }
+    for (slot, n) in crate::pet::draw::nests_of(s).filter(|(_, n)| !n.moving) { (n.x as i32, n.y as i32, n.species as u8, slot).hash(&mut h); }
     let rect = |name: &str| s.items.iter().find(|i| i.name == name).map(|i| (i.l as i32, i.t as i32));
     for st in &s.tools.strokes { (st.spec.seed, st.spec.anchor.as_deref().and_then(rect), &st.spec.text).hash(&mut h); }
     // which toys there are (a toy added or deleted repaints the layer whole; one that rolls is in the moving boxes, one at rest is still paint)
@@ -180,7 +180,7 @@ mod tests {
     use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
     fn scene<'a>(p: &'a [Pose], tools: &'a Tools) -> Scene<'a> {
-        Scene { poses: p, nest: Some(NestDraw { species: Species::Frog, x: 900.0, y: 500.0, moving: false }), tools, items: &[] }
+        Scene { poses: p, nest: Some(NestDraw { species: Species::Frog, x: 900.0, y: 500.0, moving: false }), colony: &[], tools, items: &[] }
     }
 
     fn mem() -> (f64, f64) {
@@ -257,7 +257,7 @@ mod tests {
             let now = std::time::Instant::now();
             tools.tick(now.duration_since(last).as_secs_f32());
             last = now;
-            let sc = Scene { poses: &[], nest: None, tools: &tools, items: &[] };
+            let sc = Scene { poses: &[], nest: None, colony: &[], tools: &tools, items: &[] };
             layer.render(&gfx, &painter, &sc, 1.25, false, tools.animating()).unwrap();
             let r = |l, t, rr, b| layer.ov.painted(RECT { left: l, top: t, right: rr, bottom: b });
             rows.push((t0.elapsed().as_millis() / 100, r(190, 280, 900, 380), r(500, 400, 800, 640)));
@@ -283,7 +283,7 @@ mod tests {
         let tools = Tools::default();
         let p = [Pose { x: 700.0, y: 600.0, ..Pose::at_rest(Species::Frog) }];
         let nest = Some(NestDraw { species: Species::Frog, x: 900.0, y: 500.0, moving: false });
-        let sc = |nest| Scene { poses: &p, nest, tools: &tools, items: &[] };
+        let sc = |nest| Scene { poses: &p, nest, colony: &[], tools: &tools, items: &[] };
         let time = |label: &str, f: &dyn Fn()| { f(); let t = std::time::Instant::now(); for _ in 0..300 { f(); } println!("PAINT {label}: {:.2} ms", t.elapsed().as_secs_f64() * 1000.0 / 300.0); };
         let box_ = Some((500, 400, 900, 800));
         time("old draw (poses only, no clip)", &|| painter.draw(&layer.tex, &p, 1.25, (1920.0, 1200.0), false).unwrap());
