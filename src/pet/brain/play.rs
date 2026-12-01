@@ -7,7 +7,7 @@ use crate::pet::toybox;
 use crate::pet::tools::{self, Cost, CostumeSpec, StrokeSpec};
 use crate::pet::verbs::{self, Stand};
 
-mod cricket_pen;
+pub(super) mod cricket_pen;
 
 /// What the pet asks the host to put on the overlay.
 #[derive(Debug, Clone, PartialEq)]
@@ -165,7 +165,7 @@ impl Pet {
                 _ => (self.x, self.y),
             },
             Goal::Stalk => match self.lure_at {
-                Some((lx, ly)) => (lx - (lx - self.x).signum() * self.species.food_gap().min(48.0) * w.kp(), ly + 14.0 * k),
+                Some((lx, ly)) => (lx - (lx - self.x).signum() * if self.species == Species::Cricket { cricket_pen::NET_STAND } else { self.species.food_gap().min(48.0) } * w.kp(), ly + 14.0 * k),
                 None => (self.x, self.y),
             },
             Goal::Fetch => self.nearest_toy(w).map(|t| (t.x - (t.x - self.x).signum() * 46.0 * w.kp(), t.y + 10.0 * k)).unwrap_or((self.x, self.y)),
@@ -290,6 +290,18 @@ impl Pet {
         let len = eat_len(self.species.eat_kind());
         if !nets(self.species) { self.eating(prey); }
         else {
+            // the cricket's net has one length: it walks to where the hoop meets the prey (nearer or further), whatever the dice put the prey at
+            if self.species == Species::Cricket {
+                let (dx, dy) = (prey.0 - self.x, prey.1 - self.y);
+                let d = dx.hypot(dy).max(1.0);
+                let off = d - cricket_pen::NET_STAND * kp;
+                if off.abs() > 2.0 * kp {
+                    let a = 1.0 - (-dt * 7.0).exp();
+                    self.x += dx / d * off * a; self.y += dy / d * off * a;
+                    (self.x, self.y) = clamp((self.x, self.y), w.w, w.h, kp, self.species);
+                    self.moving = true; self.cycle += dt * 6.0;
+                }
+            }
             let u = ((self.t - 0.2) / 0.6).clamp(0.0, 1.0);
             self.gear = Some(Gear::Net { at: prey, swing: u });
             self.squash = -0.12 * (u * PI).sin();
@@ -590,6 +602,29 @@ mod tests {
             assert!(peak > 0.25 && end < 0.1, "{sp:?}: the hunt should leave it hungry first ({peak:.2}) and fed after ({end:.2})");
             let (_, _, v) = run(Goal::Play, sp);
             assert!(v > 0.4, "{sp:?}: play should make it happy, mood peaked at {v:.2}");
+        }
+    }
+
+    /// The cricket's net has one length: whatever distance the prey was put at, the cricket walks until it stands `NET_STAND` from it when the net swings.
+    #[test]
+    fn the_cricket_walks_to_the_prey_instead_of_stretching_the_net() {
+        let items = desktop();
+        let mut w = World::plain(1920.0, 1200.0, 1.25, 12, &items);
+        w.over = true; w.tools = true; w.nest = Some((1500.0, 800.0)); w.bottom = 1160.0; w.hunt = false; w.mischief = 0.0;
+        for dist in [90.0f32, 150.0, 230.0] {
+            let mut p = Pet::new(5, 1920.0, 1200.0);
+            p.species = Species::Cricket; p.v = 0.0; p.hunger = 0.4;
+            p.x = 600.0; p.y = 500.0;
+            p.lure_at = Some((p.x + dist * w.kp(), p.y));
+            p.begin(Goal::Stalk, &w);
+            let mut last = None;
+            for _ in 0..(8.0 * 30.0) as usize {
+                p.step(1.0 / 30.0, &w); p.drain_sfx(); p.drain_events();
+                if let Some(Gear::Net { at, .. }) = p.gear { last = Some((at, (p.x, p.y))); }
+            }
+            let (at, me) = last.unwrap_or_else(|| panic!("{dist}: the net never came out"));
+            let d = (at.0 - me.0).hypot(at.1 - me.1);
+            assert!((d - cricket_pen::NET_STAND * w.kp()).abs() < 4.0 * w.kp(), "{dist}: the net swings with the prey {d:.1} away, it reaches {:.1}", cricket_pen::NET_STAND * w.kp());
         }
     }
 

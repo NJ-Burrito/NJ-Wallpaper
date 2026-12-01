@@ -6,6 +6,9 @@ use crate::pet::tools::{self, StrokeSpec};
 /// is out in front of the leg, level with the head, and the pen never has to cross the face.
 pub const AHEAD: f32 = 46.0;
 pub const ASIDE: f32 = 15.0;
+/// How far from the prey the cricket stands to net it (units of its own size): the hoop of its fixed-length net, swung from the front hip (a test in
+/// `draw/cricket.rs` holds this to the drawn net). The net never stretches, so the cricket walks to this distance instead.
+pub const NET_STAND: f32 = 61.3;
 
 /// `(tip, area)` for the stroke `now` (placed at `o`), `local_t` seconds into it and `t` seconds into the job: the area is where the stroke is being
 /// made (the whole of a doodle, the edge of the wipe for words), the tip is the pen, wandering around the area in small loops.

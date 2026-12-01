@@ -136,3 +136,44 @@ fn render_cricket_r5_sheet() {
         assert!(n > 800, "pose {i}: no cricket at ({x}, {y})");
     }
 }
+
+/// Round 6 review sheet (Nader 2026-12-01): the pen and the net as the real painter draws them, at real size (k = 1.25), with the target at
+/// growing distances from the body (the old pen and net stretched to reach it). Saved to `measurements/ui/r6-cricket-<tag>.png`
+/// (`NJW_R6_TAG`, default "after"); row 0 the pen (heading up, tip 30..140 ahead), row 1 the net (heading right, prey 40..150 away).
+#[test]
+fn render_cricket_r6_sheet() {
+    use crate::pet::brain::{Gear, Lure};
+    use crate::pet::draw::Scene;
+    let tag = std::env::var("NJW_R6_TAG").unwrap_or_else(|_| "after".into());
+    let (k, cw) = (1.25f32, 240.0f32);
+    let up = -std::f32::consts::FRAC_PI_2;
+    let mut poses = Vec::new();
+    for col in 0..8usize {
+        let x = col as f32 * cw + cw / 2.0;
+        let ahead = [30.0f32, 46.0, 60.0, 75.0, 90.0, 110.0, 130.0, 150.0][col] * k;
+        let (cx, cy) = (x, 200.0);
+        poses.push(Pose { x: cx, y: cy, heading: up, fx: 0.3, gear: Some(Gear::Marker { tip: (cx - 15.0 * k, cy - ahead), color: 0x3A7BD5 }), look: Some((0.0, -0.5)), ..Pose::at_rest(Species::Cricket) });
+        let (cx, cy) = (x - 60.0, 460.0);
+        let dist = [40.0f32, 61.0, 61.0, 61.0, 80.0, 100.0, 125.0, 150.0][col] * k;
+        let swing = [0.5f32, 0.0, 0.5, 1.0, 0.5, 0.5, 0.5, 0.5][col];
+        let at = (cx + dist, cy);
+        poses.push(Pose { x: cx, y: cy, heading: 0.0, gear: Some(Gear::Net { at, swing }), lure: Some(Lure { x: at.0, y: at.1 }), ..Pose::at_rest(Species::Cricket) });
+    }
+    let (w, h) = (8 * cw as u32, 600u32);
+    let tools = crate::pet::tools::Tools::default();
+    let raw = crate::pet_checks::render_png("r6-cricket-unsaved.png", (w, h), [40, 70, 110], &[], &|painter, tex| {
+        painter.draw_scene(tex, &Scene { poses: &poses, nest: None, tools: &tools, items: &[] }, k, (w as f32, h as f32), false, None).unwrap();
+    });
+    for (i, p) in poses.iter().enumerate() {
+        let (x, y) = (p.x as usize, p.y as usize);
+        assert!(crate::pet_checks::painted_in(&raw, w as usize, (x - 40, y - 40, x + 40, y + 40)) > 600, "pose {i}: no cricket at ({x}, {y})");
+    }
+    let bg = [40u32, 70, 110];
+    let mut sheet = vec![0u8; (w * h * 4) as usize];
+    for i in 0..(w * h) as usize {
+        let (s, a) = (&raw[i * 4..i * 4 + 4], raw[i * 4 + 3] as u32);
+        for c in 0..3 { sheet[i * 4 + c] = (s[c] as u32 + bg[c] * (255 - a) / 255).min(255) as u8; }
+        sheet[i * 4 + 3] = 255;
+    }
+    crate::pet_checks::save_sheet(&format!("r6-cricket-{tag}.png"), w as usize, h as usize, &sheet);
+}

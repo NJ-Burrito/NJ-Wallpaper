@@ -6,6 +6,8 @@ use crate::config::Freq;
 use std::f32::consts::{PI, TAU};
 
 mod play;
+#[cfg(test)]
+pub(crate) use play::cricket_pen::NET_STAND as CRICKET_NET_STAND;
 mod penguin;
 #[cfg(test)]
 pub(crate) use penguin::frames as penguin_frames;
