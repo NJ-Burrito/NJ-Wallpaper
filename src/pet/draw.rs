@@ -254,6 +254,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
         // waddle: the body rolls from foot to foot; dangling: it swings
         let roll = match p.anim { Anim::Walk => 0.14 * p.cycle.sin(), Anim::Held => 0.15 * (p.t * 17.0).sin(), _ => 0.0 };
         if p.anim == Anim::Slide { stretch = (stretch + 0.04).min(0.2); }
+        if row == 9 { stretch *= 1.6; } // asleep: the breath is made big enough to see (it scales the ball about its feet)
         let (along, across) = (1.0 + stretch * 0.5, 1.0 - stretch * 0.25);
         m = mul([flip * across, 0.0, 0.0, along], rot(roll));
         let sway = if p.anim == Anim::Walk { 3.0 * kp * p.cycle.sin() } else { 0.0 };

@@ -1080,7 +1080,7 @@ impl Pet {
         // never frozen: a resting body breathes; a hard landing wobbles once and settles
         let resting = matches!(self.act, Act::Rest(_) | Act::Sleep | Act::Do { .. });
         let wobble = if self.settle < 0.8 { -0.3 * (-7.0 * self.settle).exp() * (18.0 * self.settle).cos() } else { 0.0 };
-        let squash = self.squash + wobble + if resting { 0.02 * self.breath.sin() } else { 0.0 } + if feel == Feel::Dizzy { 0.06 * (self.clock * 8.0).sin() } else { 0.0 };
+        let squash = self.squash + wobble + if resting { (if asleep && self.species == Species::Penguin { 0.07 } else { 0.02 }) * self.breath.sin() } else { 0.0 } + if feel == Feel::Dizzy { 0.06 * (self.clock * 8.0).sin() } else { 0.0 };
         Pose { species: self.species, x: self.x, y: self.y, lift: self.lift, heading: self.heading, squash, anim: self.cur, t: self.t, cycle: self.cycle, look,
             eat: self.eat_target.map(|target| Eating { kind: self.species.eat_kind(), t: self.t, target }),
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),

@@ -91,6 +91,30 @@ fn penguin_frames_stay_registered_and_on_the_ground() {
     }
 }
 
+/// Round 6: asleep it is a tucked ball, not the standing bird squashed. The paint is no wider than the igloo's doorway tunnel (50 units; a sheet
+/// pixel is 0.75 units), both lids are painted shut (a dark lash line where each eye is, no open socket), and the hat is pulled down over the
+/// head: its brim lies well below the standing bird's.
+#[test]
+fn penguin_asleep_is_a_tucked_ball_with_shut_eyes() {
+    let s = Sheet::load();
+    let dark = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0.max(p.1).max(p.2) < 90;
+    for col in 0..3 {
+        let (x0, _, x1, _) = s.bbox(col, 9, 40, 0..C).unwrap();
+        let width = (x1 - x0 + 1) as f32 * 0.75;
+        assert!(width <= 50.0, "asleep col {col}: {width:.1} units wide, the doorway tunnel is 50");
+        // lids: the lash line's middle, under the brim, in both eyes
+        for ex in [79.0f32, 121.0] {
+            let n = (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))).filter(|&(dx, dy)| dark(s.art_px(col, 9, (ex + dx as f32, 123.0 + dy as f32)))).count();
+            assert!(n >= 3, "asleep col {col}: no shut lid at ({ex}, 123)");
+        }
+        for &e in art(Species::Penguin).eyes { assert!(!(|p: (i32, i32, i32, i32)| p.3 > 200 && p.2 >= p.0 && p.0.min(p.1).min(p.2) > 170)(s.art_px(col, 9, e)), "asleep col {col}: an open eye at {e:?}"); }
+        // the hat's wool brim (pale, opaque) is below the standing bird's (its brim ends above art y 85)
+        let cream = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0.min(p.1).min(p.2) > 140 && p.0.max(p.1).max(p.2) - p.0.min(p.1).min(p.2) < 40; // pale and grey: the wool, shaded
+        let brim = (60..140).filter(|&y| cream(s.art_px(col, 9, (100.0, y as f32)))).max().expect("no brim");
+        assert!(brim >= 105, "asleep col {col}: the brim is at {brim}, the hat is not pulled down");
+    }
+}
+
 /// The live overlays sit on what is painted: each eye socket (empty, light) is under the anchor, the back of the head has none,
 /// and the beak anchor is on the beak.
 #[test]
