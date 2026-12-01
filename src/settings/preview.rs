@@ -198,7 +198,7 @@ pub fn tiles(sp: Species) -> Vec<Tile> { actions(sp).into_iter().chain(moods(sp)
 /// A short key for what asks for a sound (the page labels it `pv_use_<key>`). No wildcard: a new `Sfx` must be named here.
 fn use_key(s: Sfx) -> &'static str {
     match s {
-        Sfx::Voice => "voice", Sfx::Step => "step", Sfx::Pickup => "pickup", Sfx::Drop => "drop", Sfx::React(_) => "react", Sfx::Bubble(_) => "bubble", Sfx::Scribble => "scribble",
+        Sfx::Voice => "voice", Sfx::Step => "step", Sfx::Pickup => "pickup", Sfx::Drop => "drop", Sfx::Jump => "jump", Sfx::Land => "land", Sfx::React(_) => "react", Sfx::Bubble(_) => "bubble", Sfx::Scribble => "scribble",
         Sfx::Eat(EatKind::Tongue) => "eat_tongue", Sfx::Eat(EatKind::Bite) => "eat_bite", Sfx::Eat(EatKind::Nibble) => "eat_nibble", Sfx::Eat(EatKind::Swallow) => "eat_swallow",
     }
 }
@@ -206,7 +206,7 @@ fn use_key(s: Sfx) -> &'static str {
 /// Every sound request there is, for `sp` (an animal asks only for its own way of eating).
 fn requests(sp: Species) -> Vec<Sfx> {
     let feels = [Feel::Content, Feel::Happy, Feel::Annoyed, Feel::Angry, Feel::Dizzy];
-    let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Eat(sp.eat_kind()), Sfx::Pickup, Sfx::Drop, Sfx::Scribble];
+    let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Eat(sp.eat_kind()), Sfx::Pickup, Sfx::Drop, Sfx::Scribble, Sfx::Jump, Sfx::Land];
     v.extend(feels.iter().map(|&f| Sfx::React(f)));
     v.extend(feels.iter().map(|&f| Sfx::Bubble(f)));
     v
@@ -371,10 +371,10 @@ mod tests {
         v
     }
     fn all_sfx() -> Vec<Sfx> {
-        let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble];
+        let mut v = vec![Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble, Sfx::Jump, Sfx::Land];
         for k in [EatKind::Tongue, EatKind::Bite, EatKind::Nibble, EatKind::Swallow] { v.push(Sfx::Eat(k)); }
         for f in [Feel::Happy, Feel::Content, Feel::Annoyed, Feel::Angry, Feel::Dizzy] { v.push(Sfx::React(f)); v.push(Sfx::Bubble(f)); }
-        for s in &v { match s { Sfx::Voice | Sfx::Step | Sfx::Eat(_) | Sfx::Pickup | Sfx::Drop | Sfx::React(_) | Sfx::Bubble(_) | Sfx::Scribble => {} } }
+        for s in &v { match s { Sfx::Voice | Sfx::Step | Sfx::Eat(_) | Sfx::Pickup | Sfx::Drop | Sfx::Jump | Sfx::Land | Sfx::React(_) | Sfx::Bubble(_) | Sfx::Scribble => {} } }
         for f in [Feel::Happy, Feel::Content, Feel::Annoyed, Feel::Angry, Feel::Dizzy] { match f { Feel::Happy | Feel::Content | Feel::Annoyed | Feel::Angry | Feel::Dizzy => {} } }
         v
     }

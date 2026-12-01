@@ -11,12 +11,12 @@ use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFA
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clip {
-    FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop, MarkerScribble,
+    FrogCroak, FrogSnap, CricketChirp, LizardScuttle, LizardHiss, PenguinNoot, PenguinFlap, EatCrunch, EatNibble, EatGulp, Pickup, Drop, MarkerScribble, FrogJump, FrogLand, CricketJump, CricketLand,
 }
 
 macro_rules! wav { ($n:literal) => { include_bytes!(concat!("../../assets/pets/sfx/", $n, ".wav")) as &[u8] }; }
 
-pub const CLIPS: [(Clip, &str, &[u8]); 13] = [
+pub const CLIPS: [(Clip, &str, &[u8]); 17] = [
     (Clip::FrogCroak, "frog_croak", wav!("frog_croak")),
     (Clip::FrogSnap, "frog_snap", wav!("frog_snap")),
     (Clip::CricketChirp, "cricket_chirp", wav!("cricket_chirp")),
@@ -30,6 +30,10 @@ pub const CLIPS: [(Clip, &str, &[u8]); 13] = [
     (Clip::Pickup, "pickup", wav!("pickup")),
     (Clip::Drop, "drop", wav!("drop")),
     (Clip::MarkerScribble, "marker_scribble", wav!("marker_scribble")),
+    (Clip::FrogJump, "frog_jump", wav!("frog_jump")),
+    (Clip::FrogLand, "frog_land", wav!("frog_land")),
+    (Clip::CricketJump, "cricket_jump", wav!("cricket_jump")),
+    (Clip::CricketLand, "cricket_land", wav!("cricket_land")),
 ];
 
 /// The animal's plain voice (also its content sound).
@@ -51,6 +55,12 @@ pub fn clip_for(sfx: Sfx, sp: Species) -> Option<Clip> {
         (Sfx::Eat(EatKind::Bite), _) => Clip::EatCrunch,
         (Sfx::Eat(EatKind::Nibble), _) => Clip::EatNibble,
         (Sfx::Eat(EatKind::Swallow), _) => Clip::EatGulp,
+        // the two animals that leap: a push-off and a touch-down, like steps; the others do not leap, so they are silent for it
+        (Sfx::Jump, Species::Frog) => Clip::FrogJump,
+        (Sfx::Land, Species::Frog) => Clip::FrogLand,
+        (Sfx::Jump, Species::Cricket) => Clip::CricketJump,
+        (Sfx::Land, Species::Cricket) => Clip::CricketLand,
+        (Sfx::Jump | Sfx::Land, _) => return None,
         (Sfx::Pickup, _) => Clip::Pickup,
         (Sfx::Drop, _) => Clip::Drop,
     })
@@ -104,6 +114,8 @@ pub fn allowed(sfx: Sfx, now: Instant, last: Option<Instant>, last_step: Option<
         // the marker squeaks over a call that has just ended, never over one that is still sounding
         Sfx::Scribble => since(last) >= Duration::from_millis(600),
         Sfx::Step => since(last) >= Duration::from_millis(2500) && since(last_step) >= Duration::from_secs(4),
+        // a hop's push-off and touch-down: never over a call that is still sounding (a new sound cuts the old one), and not twice within 150 ms
+        Sfx::Jump | Sfx::Land => since(last) >= Duration::from_millis(700) && since(last_step) >= Duration::from_millis(150),
         _ => since(last) >= Duration::from_millis(1000),
     }
 }
@@ -138,7 +150,7 @@ impl Audio {
     /// Remember that `sfx` played at `now`.
     fn note(&mut self, sfx: Sfx, now: Instant) {
         match sfx {
-            Sfx::Step => self.last_step = Some(now),
+            Sfx::Step | Sfx::Jump | Sfx::Land => self.last_step = Some(now),
             Sfx::Pickup | Sfx::Drop | Sfx::Scribble => self.last_foley = Some(now),
             Sfx::Bubble(_) => { self.last_bubble = Some(now); self.last = Some(now); }
             _ => self.last = Some(now),
@@ -202,10 +214,25 @@ mod tests {
         for i in 0..4 { for j in i + 1..4 { assert_ne!(eats[i], eats[j]); } }
         assert!(clip_for(Sfx::Step, Frog).is_none() && clip_for(Sfx::Step, Lizard).is_some());
         // every clip is used by some request
-        let used: Vec<Clip> = [Frog, Cricket, Lizard, Penguin].iter().flat_map(|&s| [Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble,
+        let used: Vec<Clip> = [Frog, Cricket, Lizard, Penguin].iter().flat_map(|&s| [Sfx::Voice, Sfx::Step, Sfx::Pickup, Sfx::Drop, Sfx::Scribble, Sfx::Jump, Sfx::Land,
             Sfx::Eat(EatKind::Tongue), Sfx::Eat(EatKind::Bite), Sfx::Eat(EatKind::Nibble), Sfx::Eat(EatKind::Swallow),
             Sfx::React(Feel::Happy), Sfx::React(Feel::Annoyed), Sfx::React(Feel::Angry), Sfx::React(Feel::Dizzy)].into_iter().filter_map(move |f| clip_for(f, s))).collect();
         for (c, name, _) in CLIPS { assert!(used.contains(&c), "{name} is never played"); }
+    }
+
+    /// Only the two leaping animals make a push-off and a touch-down sound, each its own; a hop sound never cuts a call that is still sounding.
+    #[test]
+    fn only_the_frog_and_the_cricket_jump_and_land_with_a_sound() {
+        use Species::*;
+        for (sp, j, l) in [(Frog, Clip::FrogJump, Clip::FrogLand), (Cricket, Clip::CricketJump, Clip::CricketLand)] {
+            assert_eq!((clip_for(Sfx::Jump, sp), clip_for(Sfx::Land, sp)), (Some(j), Some(l)));
+        }
+        for sp in [Lizard, Penguin] { assert!(clip_for(Sfx::Jump, sp).is_none() && clip_for(Sfx::Land, sp).is_none(), "{sp:?} does not leap"); }
+        let at = |ms: u64| { static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); *T0.get_or_init(Instant::now) + Duration::from_millis(ms) };
+        assert!(allowed(Sfx::Jump, at(5000), None, None));
+        assert!(!allowed(Sfx::Jump, at(5300), Some(at(5000)), None), "a call (or a bite) is still sounding: the hop waits");
+        assert!(allowed(Sfx::Land, at(5800), Some(at(5000)), Some(at(5400))), "a landing 400 ms after the jump plays");
+        assert!(!allowed(Sfx::Land, at(5500), None, Some(at(5400))), "never twice within 150 ms");
     }
 
     /// One voice per animal (Nader 2026-11-30): every feeling and every bubble plays the animal's own plain call.

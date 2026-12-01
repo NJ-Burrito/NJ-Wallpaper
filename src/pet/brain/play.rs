@@ -323,6 +323,7 @@ impl Pet {
             self.ev.extend(specs.iter().cloned().map(Ev::Stroke));
             self.ink = Some((specs, it.map_or((0.0, 0.0), |i| (i.l, i.t))));
         }
+        if self.species == Species::Frog { self.frog_pen(w); return; }
         // the tip: on the stroke being drawn now (the last one that has started)
         let tip = {
             let Some((specs, origin)) = &self.ink else { return };
