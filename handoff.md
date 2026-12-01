@@ -13,6 +13,21 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **v0.2.5 released** 2026-12-01: https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.5, same exe at
+  `Desktop\NJ-Wallpaper.exe`. 235 tests pass, 12 ignored. Anti-sabotage `v0.2.4..HEAD --per-commit`: PASS, 5 accepted
+  (new ignored live layer test; CLIPS 12->13 for marker_scribble.wav; MAX_STROKES 24->60; preview FACES 9->10 for Face::Focus).
+  Made by 4 Sonnet crews in worktrees (all merged, worktrees and branches removed):
+  - Food bug: a pet carried on its way to food now goes back and eats it (`Act::Rest` checks `self.fly`; test `food_is_not_forgotten_after_a_carry`).
+  - Art: frog croak = real CC0 ribbit (Freesound 643666, centroid 2752->562 Hz); penguin hat follows the head, scarf one piece; frog limbs jointed (`pets.html`).
+  - Scribbles (`src/pet/scrawl.rs`): file names, self + liked/hated pets (12-row table), public NJ tools only, signatures; clip-wipe text (RTL for Arabic);
+    pen held in paw + focus face (`Face::Focus`, tongue/lip-bite) drawn at runtime; marker SFX (CC0, BigSoundBank). Instant-scribble root cause: the pet stood on its own ink.
+  - Toys (`src/pet/toybox.rs`): summon ball/leaf/snowball from tray or settings, drag/throw, right-click deletes, off-screen deletes, "Back to normal" clears.
+  - Homes: raster sheet `assets/pets/nests.png` from `assets/pets/nests.html` (`tools/make-nests.ps1`), blitted in `props.rs`.
+  - Settings previews (`src/settings/preview.rs`): per-pet sounds (played by `sound::Audio` over IPC), actions, moods, toys; exhaustive matches break the build when a new Anim/Face/Sfx/PropKind lacks a tile.
+- Not verified live (nobody heard or saw it in the real app): every new sound, scribbles in the running app, toy dragging, previews in the light theme, Arabic strings (unproofread).
+- Known: the penguin sleeps standing in front of its igloo (pose placement, not the art); homes have no idle animation (a test keeps a resting nest cost-free); toys can't be grabbed when click-through is on.
+- Older state (v0.2.4 and before) below.
+
 - **v0.2.2 released** 2026-11-30 (later the same day): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.2,
   same exe at `Desktop\NJ-Wallpaper.exe`. 172 tests pass, 8 ignored. Anti-sabotage v0.2.1..HEAD: PASS, 1 accepted
   (penguin_squawk.wav replaced by Nader's own `penguin_noot.wav`, at his request).
@@ -60,16 +75,7 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## files in flight
 
-**Branch `crew/pets3` (worktree `Desktop\NJW-wt\pets3`, from v0.2.2): pets round 3, not merged, not pushed.**
-Brief: `docs/superpowers/specs/2026-11-30-pets-round3-brief.md`.
-- Overlay: `src/overlay.rs` (click-through layered popup owned by the icon host, stacking rule as pure functions, live z-order and click-through test),
-  `src/layer.rs` (paints with the pet painter, sends dirty rects), `src/app.rs` (`make_layer`, `pet_tick_overlay`, pacing with `DwmFlush`; fallback = behind the icons).
-- Pets: `src/pet/verbs.rs` (a verb per animal per file kind), `src/pet/tools.rs` (strokes, costumes, nest spot, "back to normal"), `src/pet/brain/play.rs`
-  (the new jobs and their simulations), `src/pet/draw/props.rs` (nests, toys, net, marker, costumes, wipe), `src/pet/host.rs` (events to tools, scene).
-- Gates: `src/pet_checks.rs` (`pet_module_has_no_writes` covers the new pet files; `overlay_files_have_no_writes` has its own list because `RegisterClassW`
-  and `CopySubresourceRegion` contain the bare text `Reg`; `render_round_three_sheets` writes `measurements/ui/pets3-sheet.png`).
-- Live checks: `cargo test live_overlay -- --ignored --nocapture` (z-order, click-through, capture, teardown), `cargo test live_layer_cost -- --ignored --nocapture [--release]`.
-- Found on the way: `UpdateLayeredWindowIndirect` with a dirty rect but no position/size is silently ignored (the layer froze); always pass both.
+None. All crew branches merged into `main` and pushed; worktrees under `Desktop\NJW-wt` recycled.
 
 ## changed
 
@@ -90,6 +96,8 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
   `--default-background-color=00000000`; D3D11 WARP + VIDEO_SUPPORT fails.
 
 ## next step
+
+0. **Nader tries v0.2.5 live:** run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 
 1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
    eye and ear: each pet walking, eating, picked up and dropped, its sounds; a video wallpaper's sound and
