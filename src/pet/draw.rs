@@ -62,8 +62,8 @@ pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 6, size: 150.0, stand: false,
             eyes: &[(71.0, 57.0), (129.0, 57.0)], eye_s: 1.0, lid: 0xF59A2C, snout: 66.0, shadow: (36.0, 34.0, 3.75) },
-        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 8, size: 120.0, stand: false,
-            eyes: &[(82.0, 43.0), (118.0, 43.0)], eye_s: 0.85, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
+        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 12, size: 120.0, stand: false,
+            eyes: &[(85.0, 42.0), (115.0, 42.0)], eye_s: 1.15, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 6, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 10, size: 120.0, stand: true,
@@ -113,14 +113,8 @@ pub fn row_of(p: &Pose) -> u32 {
             _ => 0,
         },
         // idle, tripA, tripB, crouch, air, nibble, chirp, nibble2 (the jaws shut: the leaf stays in the picture between bites)
-        Species::Cricket => match p.anim {
-            Anim::Walk => [1, 0, 2, 0][step4()],
-            Anim::Crouch | Anim::Land => 3, Anim::Launch | Anim::Air => 4,
-            Anim::Held => if alt(10.0) { 1 } else { 2 },
-            Anim::Eat(_) => if alt(5.0) { 5 } else { 7 },
-            Anim::Chirp => 6,
-            _ => 0,
-        },
+        // + chirp frames B and C, asleep, writing (round 5; see `cricket.rs`)
+        Species::Cricket => cricket::row(p),
         // idle, walkA, walkB, walkC, walkD, bite
         Species::Lizard => match p.anim {
             Anim::Walk => 1 + step4() as u32,
@@ -152,6 +146,7 @@ pub fn lunge(t: f32) -> f32 {
 
 mod props;
 mod penguin_gear;
+mod cricket;
 pub use props::{dynamic_boxes, merge_boxes, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
@@ -662,6 +657,8 @@ impl Painter {
         let kp = k * p.scale;
         let body = p.species.body();
         let (hx, hy) = (p.x + body.r * 0.45 * kp, p.y - p.lift - top_of(p) * kp);
+        // the cricket's marks float close over its head and are bigger (its own frame, `cricket.rs`)
+        let (hx, hy, kp) = if p.species == Species::Cricket { cricket::marks_frame(p, k) } else { (hx, hy, kp) };
         let f = p.fx;
         match p.face {
             Face::Happy => {

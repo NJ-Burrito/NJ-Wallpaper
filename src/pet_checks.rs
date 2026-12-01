@@ -24,6 +24,9 @@ fn pet_module_has_no_writes() {
         // round 4: what the pets scribble, and the toys Nader summons
         ("scrawl.rs", include_str!("pet/scrawl.rs")),
         ("toybox.rs", include_str!("pet/toybox.rs")),
+        // round 5: the cricket's own drawing and its pen
+        ("draw/cricket.rs", include_str!("pet/draw/cricket.rs")),
+        ("brain/play/cricket_pen.rs", include_str!("pet/brain/play/cricket_pen.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "Reg", "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",
@@ -640,7 +643,7 @@ pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[
             sheet[(y * w as usize + x) * 4 + 3] = 255;
         } }
         // (only the two sheets to look at are kept; the progressive-paint checks use this helper just to read pixels back)
-        if name == "play4-scribbles.png" || name == "play4-focus.png" {
+        if name == "play4-scribbles.png" || name == "play4-focus.png" || name.starts_with("r5-") {
             let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
             let _ = std::fs::create_dir_all(out.parent().unwrap());
             let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();

@@ -310,6 +310,7 @@ impl Painter {
         dc.SetTransform(&Matrix3x2::identity());
         let kp = k * p.scale;
         match *g {
+            Gear::Marker { tip, color } if p.species == Species::Cricket => self.cricket_marker(p, tip, color, k), // held in its own front leg
             Gear::Marker { tip, color } => {
                 // the marker sits in the animal's front limb (a paw, or the flipper): the limb comes from its shoulder, bends at an elbow and
                 // grips the marker near its tip; the hand shakes a little with the pen (the tip itself is where the stroke is)
