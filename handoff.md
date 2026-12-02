@@ -146,7 +146,8 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    `src/pet/brain.rs`, tray strings.
 4. RAM: pet layer +25 MB working set (frog) against the +10 MB budget; release host idle measured at
    70 MB WS / 63 MB private in a 20 s dev run. Decide whether to trim the sprite sheets.
-5. Website (GitHub Pages like NJ-Sort): Nader picks a concept (A/B/C, see current state) and decides the font on the
+5. Website (GitHub Pages like NJ-Sort): **Nader chose concept C, "written by the pets" (2026-12-02: "C is perfect")**,
+   file `Desktop\NJ-Wallpaper site concepts\c-scribbles.html` + `assets\pet.js`. Still open: the font on the
    public site (Thmanyah web-serving is licence-restricted; only NJ-Kit has an exception). Then build it in the repo,
    turn Pages on, set the repo homepage. No GIF hero until he says. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
