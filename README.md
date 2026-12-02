@@ -1,8 +1,8 @@
 # NJ-Wallpaper
 
-<p align="center"><img src="assets/logo-256.png" width="128" alt="NJ-Wallpaper logo"></p>
+<p align="center"><img src="assets/hero.gif" width="960" alt="A frog on a live wallpaper leaps away from the cursor, gets picked up, dangles, is dropped and turns its back; then Next wallpaper in the tray switches the night pond to a sunny field."></p>
 
-<p align="center"><b>A light live wallpaper for Windows, with a small pet that lives on it and only pretends.</b><br>
+<p align="center"><img src="assets/logo-256.png" width="72" alt="NJ-Wallpaper logo"><br><b>A light live wallpaper for Windows, with a small pet that lives on it and only pretends.</b><br>
 Free and open source (MIT) · by Nader Alzghoul (NJ-Burrito) · <a href="https://nj-burrito.github.io/NJ-Wallpaper/">website</a></p>
 
 ## ⚡ Install in one line

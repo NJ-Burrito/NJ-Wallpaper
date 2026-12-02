@@ -11,3 +11,8 @@ measurements/pets3/
 # the website self-hosts exactly 3 Thmanyah cuts (owner decision 2026-12-02); every other fonts/ folder stays ignored
 !docs/site/fonts/
 !docs/site/fonts/*.woff2
+
+# hero GIF: the render and HyperFrames' own work files stay local; the GIF is assets/hero.gif
+tools/hero/hero.mp4
+tools/hero/film/.hyperframes/
+tools/hero/film/renders/

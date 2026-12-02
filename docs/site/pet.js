@@ -135,10 +135,10 @@ class Pet {
       const ox = ([71, 129][i] - 100) * u, oy = 58 * u;
       c.style.transformOrigin = `${h + ox * Math.cos(rad) - oy * Math.sin(rad)}px ${h + ox * Math.sin(rad) + oy * Math.cos(rad)}px`;
     });
-    const t0 = performance.now(), f = now => {
+    const ch = this.cheeks, t0 = performance.now(), f = now => { // the frog may turn into another animal mid-jiggle
       const t = (now - t0) / 1000, j = 0.22 * Math.exp(-6 * t) * Math.cos(18 * t + 0.3 * 0);
-      this.cheeks.forEach((c, i) => c.style.transform = `rotate(${ang}deg) scale(${1 - j * 0.5},${1 + j * (i ? 0.9 : 1.1)}) rotate(${-ang}deg)`);
-      if (t < 0.9 && this.el.isConnected) requestAnimationFrame(f); else this.cheeks.forEach(c => c.style.transform = '');
+      ch.forEach((c, i) => c.style.transform = `rotate(${ang}deg) scale(${1 - j * 0.5},${1 + j * (i ? 0.9 : 1.1)}) rotate(${-ang}deg)`);
+      if (t < 0.9 && this.el.isConnected && this.cheeks === ch) requestAnimationFrame(f); else ch.forEach(c => c.style.transform = '');
     };
     requestAnimationFrame(f);
   }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wallpapers preview</title>
+<link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body{margin:0;background:#111;color:#ddd;font:14px system-ui,sans-serif}
+  .row{display:flex;gap:8px;padding:8px}
+  canvas{width:calc(50vw - 12px);height:auto;aspect-ratio:16/9;background:#000}
+  #check{padding:8px 12px;font-size:16px}
+  .pass{color:#6fdc8c}.fail{color:#ff6b6b}
+</style></head><body>
+<div class="row"><canvas id="a" width="1920" height="1080"></canvas><canvas id="b" width="1920" height="1080"></canvas></div>
+<div id="check">checking...</div><div id="ms" style="padding:0 12px"></div>
+<script src="wallpapers.js"></script>
+<script>
+(function(){
+  var W=1920,H=1080,LOOP=9.6;
+  var ca=document.getElementById('a'),cb=document.getElementById('b');
+  var xa=ca.getContext('2d',{willReadFrequently:true}),xb=cb.getContext('2d',{willReadFrequently:true});
+  function grab(ctx,which,t){drawWallpaper(ctx,which,t,W,H);return ctx.getImageData(0,0,W,H).data;}
+  var out=[],ok=true;
+  ['A','B'].forEach(function(wh){
+    var ctx=wh==='A'?xa:xb,d1=grab(ctx,wh,1.3),c=new Uint8ClampedArray(d1),d2=grab(ctx,wh,1.3+LOOP),diff=0;
+    for(var i=0;i<c.length;i++)if(c[i]!==d2[i])diff++;
+    if(diff)ok=false;
+    out.push(wh+': '+(diff?'FAIL ('+diff+' bytes differ)':'PASS (0 bytes differ)'));
+  });
+  var el=document.getElementById('check');
+  el.className=ok?'pass':'fail';el.textContent=(ok?'PASS':'FAIL')+'  loop check t=1.3 vs 1.3+9.6  |  '+out.join('  |  ');
+  var res={};['A','B'].forEach(function(wh){
+    var ctx=wh==='A'?xa:xb,s=[];
+    for(var n=0;n<40;n++){var t0=performance.now();drawWallpaper(ctx,wh,0.17*n,W,H);ctx.getImageData(0,0,1,1);s.push(performance.now()-t0);}
+    s.sort(function(p,q){return p-q;});res[wh]=s[20].toFixed(2)+' ms median, '+s[39].toFixed(2)+' ms max';
+  });
+  document.getElementById('ms').textContent='draw + raster flush (1920x1080): A '+res.A+'  |  B '+res.B;
+  window.__result={ok:ok,out:out,ms:res};
+  function frame(ms){var t=ms/1000;drawWallpaper(xa,'A',t,W,H);drawWallpaper(xb,'B',t,W,H);requestAnimationFrame(frame);}
+  requestAnimationFrame(frame);
+})();
+</script></body></html>
