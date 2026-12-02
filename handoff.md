@@ -149,6 +149,10 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 5. Website: **live** at https://nj-burrito.github.io/NJ-Wallpaper/ (Pages from `main` `/docs`, like NJ-Sort). Concept C
    "written by the pets" (Nader 2026-12-02: "C is perfect"); source `docs/index.html` + `docs/site/` (pet.js, sprites at
    96 px cells, 3 Thmanyah woff2: Nader chose 2026-12-02 to self-host them like NJ-Kit, licence risk raised).
-   Open: GIF hero (not yet, his call); Arabic strings unproofread; the site is not seen on a phone. For the next release: bump
+   2026-12-02 enrichment (`7b31739`): season pet writes first, 3 new lines (online sources, colony scene, homes/hours),
+   "type a file name" playground on `docs/site/verbs.js` (re-run `tools/site-verbs.py` after editing verbs.rs), click and
+   feed the pets, sound toggle (off by default, `docs/site/sfx`), live version footer. Checked at 1440 and 390, EN and AR,
+   reduced motion, 0 console errors; heard by nobody.
+   Open: GIF hero (not yet, his call); Arabic strings unproofread; not seen on a real phone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).
