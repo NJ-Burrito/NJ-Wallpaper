@@ -153,6 +153,11 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    "type a file name" playground on `docs/site/verbs.js` (re-run `tools/site-verbs.py` after editing verbs.rs), click and
    feed the pets, sound toggle (off by default, `docs/site/sfx`), live version footer. Checked at 1440 and 390, EN and AR,
    reduced motion, 0 console errors; heard by nobody.
-   Open: GIF hero (not yet, his call); Arabic strings unproofread; not seen on a real phone. For the next release: bump
+   2026-12-02 round 2 (`28f5bf1`): `docs/site/pet.js` now mirrors draw.rs/brain.rs (live eyes, frog cheeks, sizes, penguin on its
+   feet, shadows; gaits: frog long high leaps, cricket small hops, lizard runs+freezes, penguin waddle; each fits the line's time).
+   Reveal = diagonal wipe past the text; sound = BigSoundBank "Pencil #1" (CC0, outside the app; trimmed 11.9–14.4 s), no marker.
+   Colony line: the lizard draws itself + the penguin, crosses it out, signs. Background: hour-tinted sky + stars, faint icons,
+   hut/igloo (cricket goes home), signatures. Download desk with the four pets; tools + portfolio section. Sheets: `tools/site-sprites.py`.
+   Open: GIF hero (not yet, his call); Arabic strings unproofread; not seen on a real phone; no sound heard by anyone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).
