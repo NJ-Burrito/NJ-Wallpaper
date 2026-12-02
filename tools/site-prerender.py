@@ -26,6 +26,8 @@ def inner(html, tag, ident):
 
 
 main, foot = inner(dom, 'main', 'page'), inner(dom, 'footer', 'foot')
+# <nj-signature> draws itself when its script runs; the raw HTML keeps only the empty element (no 20 KB of paths, no double button on upgrade)
+foot = re.sub(r'<nj-signature>.*?</nj-signature>', '<nj-signature></nj-signature>', foot, flags=re.S)
 assert '<h1 class="ink"' in main and 'NJ-Kit' in main and 'NJ-Wallpaper.exe' in main, 'the rendered page is missing its headline, tools or download'
 out = re.sub(r'(<main id="page">).*?(</main>)', lambda m: m.group(1) + '<!--prerender:main-->' + main + m.group(2), src, count=1, flags=re.S)
 out = re.sub(r'(<footer id="foot">).*?(</footer>)', lambda m: m.group(1) + '<!--prerender:foot-->' + foot + m.group(2), out, count=1, flags=re.S)

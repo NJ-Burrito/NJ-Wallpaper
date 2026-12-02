@@ -103,6 +103,12 @@ Each animal has its own gait, food and words:
 ## 👤 Made by
 
 **Nader Alzghoul** ([NJ-Burrito](https://github.com/NJ-Burrito)), owner and author. QA Automation Engineer in Amman.
+
+<a href="https://nj-burrito.github.io/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nj-signature-dark.gif">
+  <img src="assets/nj-signature-light.gif" alt="Nader Alzghoul's signature" width="360">
+</picture></a>
+
 [Portfolio](https://nj-burrito.github.io/) · other free tools:
 [NJ-Kit](https://github.com/NJ-Burrito/NJ-Kit) ·
 [NJ-Sort](https://github.com/NJ-Burrito/NJ-Sort) ·
