@@ -13,6 +13,10 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **2026-12-02 website concepts + GitHub tidy:** three local site concepts (not published, not in the repo) at
+  `Desktop\NJ-Wallpaper site concepts\index.html`: A the page is a live desktop (recommended), B the clock picks the pet,
+  C written by the pets. All animate the app's real sprite sheets; no GIF hero (Nader: not yet). README gained a section
+  for colony, toys, scribbles and homes; repo description and topics set. Arabic strings in the concepts are not proofread.
 - **v0.2.8 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.8. Desktop exe and the installed copy are
   0.2.8, installed copy running. 286 tests pass, 12 ignored. Anti-sabotage `v0.2.7..HEAD --per-commit`: PASS, 6 accepted (lizard easing constant
   and hunt-test length; social shared-nest check dropped because each colony pet now has its own home; nest sheet 2->3 rows and wider render spacing).
@@ -142,6 +146,8 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    `src/pet/brain.rs`, tray strings.
 4. RAM: pet layer +25 MB working set (frog) against the +10 MB budget; release host idle measured at
    70 MB WS / 63 MB private in a 20 s dev run. Decide whether to trim the sprite sheets.
-5. Website (GitHub Pages like NJ-Sort): later, when Nader says go. For the next release: bump
+5. Website (GitHub Pages like NJ-Sort): Nader picks a concept (A/B/C, see current state) and decides the font on the
+   public site (Thmanyah web-serving is licence-restricted; only NJ-Kit has an exception). Then build it in the repo,
+   turn Pages on, set the repo homepage. No GIF hero until he says. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).

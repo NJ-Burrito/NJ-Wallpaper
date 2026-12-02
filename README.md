@@ -58,6 +58,21 @@ The frog only reacts while the desktop itself is in front (click an empty spot o
 
 When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
 
+### More than one pet, toys, scribbles and homes
+
+- **Two or three pets** (Settings, Desktop pet, how many): they form a small colony. Each has its own
+  name, signature and temper: one kinder (brighter tint), one grumpier (darker tint). They greet,
+  follow and shoo each other, share meals and pass moods along. Settings shows who is who. One pet
+  alone behaves as before.
+- **Toys:** summon a ball, a leaf or a snowball from the tray or from Settings. Drag and throw it;
+  right-click deletes it, and so does throwing it off the screen. **Back to normal** clears them all.
+  Toys can't be grabbed while click-through is on.
+- **Scribbles:** a pet takes out a pen and writes on the wallpaper: your file names, its own name,
+  the pets it likes or dislikes, its signature. The ink wipes away on its own; Arabic is written right
+  to left. Nothing is written to disk.
+- **Homes:** each pet has its own home, sized to it and tinted to match (the penguin has an igloo,
+  the cricket a hut with a quilt). At night it goes home to sleep.
+
 Each animal eats its own way and has its own words: the frog flicks its tongue at flies, the lizard lunges and bites beetles, the cricket nibbles leaves, the penguin dips its beak for fish and tosses its head to swallow. Gaits: frog crouch-leap-land, lizard diagonal-limb run with a bending body, cricket six-legged tripod walk and hind-leg jump, penguin waddle (and sometimes a belly slide).
 
 The frog's two rump cheeks jiggle after hops, landings and drops. Every pet shows its mood and hunger live on the Desktop pet tab. Settings (Desktop pet tab): which animal, moods and reactions on or off, size, energy, how many pets (1-3), how often it eats and talks, sleep at night, stay on the taskbar line, ignore the mouse, sound effects and volume.
