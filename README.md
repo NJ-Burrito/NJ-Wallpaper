@@ -100,6 +100,19 @@ Each animal has its own gait, food and words:
 | 🦎 Lizard | Quick runs with freezes | Beetles, in one lunge |
 | 🐧 Penguin | Waddle, sometimes a belly slide | Fish, tossed and swallowed |
 
+## 👤 Made by
+
+**Nader Alzghoul** ([NJ-Burrito](https://github.com/NJ-Burrito)), owner and author. QA Automation Engineer in Amman.
+[Portfolio](https://nj-burrito.github.io/) · other free tools:
+[NJ-Kit](https://github.com/NJ-Burrito/NJ-Kit) ·
+[NJ-Sort](https://github.com/NJ-Burrito/NJ-Sort) ·
+[QA-Wrap](https://github.com/NJ-Burrito/QA-Wrap) ·
+[Business-Wrap](https://github.com/NJ-Burrito/Business-Wrap) ·
+[NJ-Flush](https://github.com/NJ-Burrito/NJ-Flush) ·
+[Profile-Wrap](https://github.com/NJ-Burrito/Profile-Wrap) ·
+[Story-Wrap](https://github.com/NJ-Burrito/Story-Wrap) ·
+[NJ-Whip](https://github.com/NJ-Burrito/NJ-Whip)
+
 <details>
 <summary><b>🔧 Build and test</b></summary>
 
