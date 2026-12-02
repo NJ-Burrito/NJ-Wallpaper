@@ -161,6 +161,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    Round 3 (`96b40f4`): body-trace signatures (no names), lizard writes with the marker in its foot (row 6 + live arm/pen/paw),
    ring + cross round the penguin and its reaction, master volume 0.6, lines for per-screen, drag (pick up), ball toy, Rust + CPU
    (measurements/2026-11-29-phase1.md, frog rows), Arabic line-heights. `?hour=23` checks the night by day.
-   Open: GIF hero (not yet, his call); Arabic strings unproofread; not seen on a real phone; no sound heard by anyone. For the next release: bump
+   Hero GIF done (`688034d`): assets/hero.gif from tools/hero (HyperFrames film + designed wallpapers; SPEC.md has the commands).
+   README rewritten ADHD-friendly (`f4f7b59`). Open: Arabic strings unproofread; not seen on a real phone; no sound heard by anyone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).
