@@ -68,8 +68,9 @@ When the wallpaper pauses, the frog goes to sleep and the app uses no CPU.
   right-click deletes it, and so does throwing it off the screen. **Back to normal** clears them all.
   Toys can't be grabbed while click-through is on.
 - **Scribbles:** a pet takes out a pen and writes on the wallpaper: your file names, its own name,
-  the pets it likes or dislikes, its signature. The ink wipes away on its own; Arabic is written right
-  to left. Nothing is written to disk.
+  the pets it likes or dislikes, its signature. Arabic is written right to left. Scribbles stay until
+  newer ones push the oldest out, or until **Back to normal** wipes them. They are drawn on the
+  wallpaper only; no file is touched.
 - **Homes:** each pet has its own home, sized to it and tinted to match (the penguin has an igloo,
   the cricket a hut with a quilt). At night it goes home to sleep.
 
