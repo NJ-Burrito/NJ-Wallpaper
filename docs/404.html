@@ -48,7 +48,7 @@ const NEST={frog:'0 0',cricket:'-196px 0',lizard:'0 -157px',penguin:'-196px -157
 const T={en:{name:{frog:'the frog',cricket:'the cricket',lizard:'the lizard',penguin:'the penguin'},
   ink:p=>`This page went home\nwith ${p}.`,path:'It only pretends, so nothing was deleted. There is just no page at ',home:'Back to NJ-Wallpaper',dl:'Download',sw:'العربية'},
  ar:{name:{frog:'الضفدع',cricket:'صرصار الليل',lizard:'السحلية',penguin:'البطريق'},
-  ink:p=>`أخذ ${p}\nهذه الصفحة إلى بيته.`,path:'إنه يتظاهر فقط، فلم يُحذف شيء. ليست هناك صفحة على العنوان ',home:'العودة إلى NJ-Wallpaper',dl:'تنزيل',sw:'English'}};
+  ink:p=>sp==='lizard'?`أخذت ${p}\nهذه الصفحة إلى بيتها.`:`أخذ ${p}\nهذه الصفحة إلى بيته.`,path:(sp==='lizard'?'إنها تتظاهر':'إنه يتظاهر')+' فقط، فلم يُحذف شيء. ليست هناك صفحة على العنوان ',home:'العودة إلى NJ-Wallpaper',dl:'تنزيل',sw:'English'}};
 let lang=new URLSearchParams(location.search).get('lang')==='ar'||/^ar\b/.test(navigator.language||'')?'ar':'en';
 function show(){const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
   document.title=lang==='ar'?'أُخذت إلى البيت · NJ-Wallpaper':'Taken home · NJ-Wallpaper';
