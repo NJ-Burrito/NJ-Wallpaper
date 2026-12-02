@@ -146,9 +146,9 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    `src/pet/brain.rs`, tray strings.
 4. RAM: pet layer +25 MB working set (frog) against the +10 MB budget; release host idle measured at
    70 MB WS / 63 MB private in a 20 s dev run. Decide whether to trim the sprite sheets.
-5. Website (GitHub Pages like NJ-Sort): **Nader chose concept C, "written by the pets" (2026-12-02: "C is perfect")**,
-   file `Desktop\NJ-Wallpaper site concepts\c-scribbles.html` + `assets\pet.js`. Still open: the font on the
-   public site (Thmanyah web-serving is licence-restricted; only NJ-Kit has an exception). Then build it in the repo,
-   turn Pages on, set the repo homepage. No GIF hero until he says. For the next release: bump
+5. Website: **live** at https://nj-burrito.github.io/NJ-Wallpaper/ (Pages from `main` `/docs`, like NJ-Sort). Concept C
+   "written by the pets" (Nader 2026-12-02: "C is perfect"); source `docs/index.html` + `docs/site/` (pet.js, sprites at
+   96 px cells, 3 Thmanyah woff2: Nader chose 2026-12-02 to self-host them like NJ-Kit, licence risk raised).
+   Open: GIF hero (not yet, his call); Arabic strings unproofread; the site is not seen on a phone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).

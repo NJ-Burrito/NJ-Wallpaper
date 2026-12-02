@@ -14,6 +14,7 @@ irm https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallp
 ```
 
 Or download `NJ-Wallpaper.exe` from the [latest release](https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest).
+Website: <https://nj-burrito.github.io/NJ-Wallpaper/> (the site's fonts are Thmanyah by شركة ثمانية, served for this site only).
 
 ## Run it
 

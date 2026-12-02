@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NJ-Wallpaper · a live wallpaper for Windows, with pets that only pretend</title>
+<meta name="description" content="Free, open-source light live wallpaper for Windows: your video with its sound, playback rules, online sources, and seasonal desktop pets that never touch a file.">
+<link rel="icon" href="site/logo-256.png">
+<style>
+@font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
+@font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Thmanyah Serif Display";src:url(site/fonts/thmanyahserifdisplay-Black.woff2) format("woff2");font-weight:900;font-display:swap}
+:root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;font-family:'Thmanyah Sans','Segoe UI Variable','Segoe UI',sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);overflow-x:hidden}
+/* the wallpaper is the page; the pets write on it with the app's own marker */
+.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:14px clamp(18px,4vw,56px);font-size:18px;
+  background:linear-gradient(var(--bg) 70%,transparent)}
+.top b{display:flex;gap:10px;align-items:center}.top img{width:32px;height:32px;border-radius:8px}
+.top nav{display:flex;gap:10px;align-items:center}
+.top a,.top button{all:unset;cursor:pointer;padding:8px 14px;border-radius:9px;font-weight:700}
+.top .dl{background:var(--acc);color:var(--on-acc)}
+.top button{background:#143340}
+.line{position:relative;min-height:68vh;display:flex;align-items:center;padding:0 clamp(18px,6vw,110px)}
+.line:first-of-type{min-height:86vh}
+.ink{position:relative;font-family:'Thmanyah Serif Display',serif;font-weight:900;line-height:1.02;white-space:pre-line;
+  font-size:var(--fs,clamp(44px,7vw,118px));color:var(--c);transform:rotate(var(--r,0deg));clip-path:inset(0 100% 0 0);max-width:15ch}
+[dir=rtl] .ink{clip-path:inset(0 0 0 100%)}
+.ink.done{clip-path:none!important}
+.note{position:absolute;font-size:18px;color:var(--mute);max-width:36ch;line-height:1.5;inset-inline-end:clamp(18px,6vw,110px);bottom:9vh;opacity:0;transition:opacity .6s .2s}
+.line.shown .note{opacity:1}
+.sig{display:block;margin-top:16px;font-family:'Thmanyah Sans',sans-serif;font-weight:700;font-size:20px;color:var(--mute);transform:rotate(-2deg)}
+.pet{z-index:3}
+.endcap{min-height:70vh;display:grid;place-items:center;text-align:center;padding:40px 20px}
+.endcap .cta{display:inline-flex;flex-direction:column;gap:6px;align-items:center;background:var(--acc);color:var(--on-acc);font-weight:900;font-size:28px;padding:22px 34px;border-radius:16px;text-decoration:none;transform:rotate(-1.5deg)}
+.endcap .cta small{font-size:17px;font-weight:500}
+.endcap p{margin-top:22px;font-size:18px;color:var(--mute)}
+.endcap code{display:block;margin-top:12px;font-size:16px;background:#0F2630;padding:12px 14px;border-radius:10px;color:#CFE2E4;direction:ltr;max-width:90vw;overflow:auto;white-space:nowrap}
+#tag{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);font-size:16px;color:var(--mute);background:rgba(8,22,28,.8);padding:6px 10px;border-radius:8px;z-index:9}
+@media (prefers-reduced-motion:reduce){.ink{clip-path:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><b><img src="site/logo-256.png" alt="">NJ-Wallpaper</b>
+  <nav><button id="lang"></button><a class="dl" id="dlTop" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe"></a></nav></header>
+<main id="page"></main>
+<script src="site/pet.js"></script>
+<script>
+// each line: who writes it, ink colour, tilt, and a small plain note under it
+const L={
+ en:{lang:'ع',dl:'Download',lines:[
+  ['frog','#FF7A5C','-2deg','I live behind\nyour icons.','A light live wallpaper for Windows: your video, with its sound, or a picture, behind the desktop icons.'],
+  ['cricket','#F2B84B','1.5deg','I rename your files.\nIn a bubble.','It reads the names on your desktop and makes up new ones out loud. The real names stay as they are.'],
+  ['lizard','#5ED6B8','-1deg','I never move,\nchange or\ndelete one.','Pretend-only, by design. Checked by tests on every release.'],
+  ['penguin','#E8F2F3','2deg','Music plays,\nI mute. You\nmaximise, I pause.','Playback rules for sound, full-screen, battery, battery saver and a locked screen: keep running, mute, pause or stop.'],
+  ['frog','#B4E36B','-1.5deg','When I sleep,\nyour CPU rests.','A paused wallpaper puts the pet to sleep and the app does no work at all.']],
+  sig:'signed, the frog (spring), the cricket (summer), the lizard (autumn), the penguin (winter)',
+  cta:'Download NJ-Wallpaper.exe',ctas:'one file · installs itself · free and MIT',or:'or in PowerShell:'},
+ ar:{lang:'EN',dl:'تنزيل',lines:[
+  ['frog','#FF7A5C','2deg','أسكن خلف\nأيقوناتك.','خلفية حيّة خفيفة لويندوز: مقطعك بصوته، أو صورة، خلف أيقونات سطح المكتب.'],
+  ['cricket','#F2B84B','-1.5deg','أعيد تسمية ملفاتك.\nفي فقاعة.','يقرأ أسماء ملفاتك ويخترع لها أسماء جديدة بصوت عالٍ. الأسماء الحقيقية تبقى كما هي.'],
+  ['lizard','#5ED6B8','1deg','لا أنقل ملفاً،\nولا أغيّره،\nولا أحذفه.','يتظاهر فقط، عن قصد. وتتحقق من ذلك اختبارات في كل إصدار.'],
+  ['penguin','#E8F2F3','-2deg','الموسيقى تعمل؟\nأصمت. كبّرت نافذة؟\nأتوقف.','قواعد تشغيل للصوت وملء الشاشة والبطارية وتوفير الطاقة والشاشة المقفلة: استمرار أو كتم أو إيقاف مؤقت أو إيقاف.'],
+  ['frog','#B4E36B','1.5deg','حين أنام،\nيرتاح معالجك.','الخلفية المتوقفة تُنيم الحيوان، فلا يعمل البرنامج شيئاً.']],
+  sig:'التوقيع: الضفدع (الربيع)، صرصار الليل (الصيف)، السحلية (الخريف)، البطريق (الشتاء)',
+  cta:'نزّل NJ-Wallpaper.exe',ctas:'ملف واحد · يثبّت نفسه · مجاني ورخصة MIT',or:'أو في PowerShell:'}};
+let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en';
+const page=document.getElementById("page");
+function build(){
+  const t=L[lang],rtl=lang==='ar';document.documentElement.lang=lang;document.documentElement.dir=rtl?'rtl':'ltr';
+  document.getElementById('lang').textContent=t.lang;document.getElementById('dlTop').textContent=t.dl;
+  page.innerHTML=t.lines.map(([s,c,r,txt,note],i)=>`<section class="line" data-s="${s}"><div class="ink" style="--c:${c};--r:${r}${i===0?'':';--fs:clamp(38px,5.6vw,96px)'}">${txt}${i===t.lines.length-1?`<span class="sig">${t.sig}</span>`:''}</div><p class="note">${note}</p></section>`).join('')+
+   `<section class="endcap"><div><a class="cta" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe">${t.cta}<small>${t.ctas}</small></a>
+    <p>${t.or}</p><code>irm https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe -OutFile NJ-Wallpaper.exe; Start-Process .\\NJ-Wallpaper.exe</code></div></section>`;
+  check();
+}
+// start a line once its middle is on screen (plain scroll check: IntersectionObserver missed the first line on load)
+function check(){const rtl=lang==='ar';page.querySelectorAll('.line:not([data-go])').forEach(l=>{const r=l.getBoundingClientRect();
+  if(r.top<innerHeight*0.6&&r.bottom>innerHeight*0.3){l.dataset.go=1;write(l,rtl);}});}
+addEventListener('scroll',check,{passive:true});addEventListener('resize',check);
+// the pet walks the line with its pen; the ink is wiped in right behind it
+async function write(sec,rtl){
+  const ink=sec.querySelector('.ink');sec.classList.add('shown');
+  if(REDUCED){ink.classList.add('done');return;}
+  const box=ink.getBoundingClientRect(),sb=sec.getBoundingClientRect();
+  const x0=rtl?box.right-sb.left:box.left-sb.left, x1=rtl?box.left-sb.left:box.right-sb.left, y=box.bottom-sb.top+10;
+  const pet=new Pet(sec,sec.dataset.s,x0,y,96,"site/pets/");pet.face(rtl?-1:1,0);
+  const ms=Math.max(1400,Math.abs(x1-x0)*3.2);
+  await pet.anim(ms,t=>{
+    pet.x=x0+(x1-x0)*t;pet.y=y+Math.sin(t*40)*3;
+    pet.cell(pet.a.r.write!==undefined?'write':pet.a.hop?(Math.floor(t*30)%2?'crouch':'idle'):'walk',Math.floor(t*40));pet.place();
+    const p=(t*100).toFixed(1);ink.style.clipPath=rtl?`inset(0 0 0 ${100-p}%)`:`inset(0 ${100-p}% 0 0)`;
+  });
+  ink.classList.add('done');pet.cell('idle');pet.face(0,1);
+  // then it sits under its own line and looks at the reader
+  await pet.go(x1+(rtl?-40:40),y);pet.face(0,1);
+}
+document.getElementById('lang').onclick=()=>{lang=lang==='ar'?'en':'ar';build();scrollTo(0,0);};
+build();
+</script>
+</body>
+</html>
