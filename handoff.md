@@ -158,6 +158,9 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    Reveal = diagonal wipe past the text; sound = BigSoundBank "Pencil #1" (CC0, outside the app; trimmed 11.9–14.4 s), no marker.
    Colony line: the lizard draws itself + the penguin, crosses it out, signs. Background: hour-tinted sky + stars, faint icons,
    hut/igloo (cricket goes home), signatures. Download desk with the four pets; tools + portfolio section. Sheets: `tools/site-sprites.py`.
+   Round 3 (`96b40f4`): body-trace signatures (no names), lizard writes with the marker in its foot (row 6 + live arm/pen/paw),
+   ring + cross round the penguin and its reaction, master volume 0.6, lines for per-screen, drag (pick up), ball toy, Rust + CPU
+   (measurements/2026-11-29-phase1.md, frog rows), Arabic line-heights. `?hour=23` checks the night by day.
    Open: GIF hero (not yet, his call); Arabic strings unproofread; not seen on a real phone; no sound heard by anyone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).
