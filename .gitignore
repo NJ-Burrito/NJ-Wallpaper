@@ -8,3 +8,6 @@ fonts/
 
 # live capture scratch (window-only shots of dev runs)
 measurements/pets3/
+# the website self-hosts exactly 3 Thmanyah cuts (owner decision 2026-12-02); every other fonts/ folder stays ignored
+!docs/site/fonts/
+!docs/site/fonts/*.woff2
