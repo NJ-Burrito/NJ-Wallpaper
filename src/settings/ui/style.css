@@ -361,6 +361,8 @@ button.item:active{transform:scale(.98)}
 .about{display:flex;align-items:center;gap:var(--s-5)}
 .about svg.logo{width:88px;height:88px;flex:none}
 .about h2{font-size:var(--fs-2xl);line-height:1.15}
+/* Nader's signature: ink = text, glow = the accent; writes on hover, flourishes on click; Windows "Show animations" off = reduced motion = no drawing */
+nj-signature.sig{color:var(--text);--nj-sig-glow:var(--acc);inline-size:min(100%,14rem);margin:var(--s-3) var(--s-4) 0}
 .upd{display:flex;align-items:center;gap:var(--s-2)}
 .upd i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--faint)}
 .upd.ok i{background:var(--live)}

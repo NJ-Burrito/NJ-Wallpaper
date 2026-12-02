@@ -22,6 +22,7 @@ nav{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
 nav a{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:12px;font-weight:700;text-decoration:none;background:#143340}
 nav a.main{background:var(--acc);color:var(--on-acc)}
 #stage{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+main nj-signature{color:var(--text);--nj-sig-glow:var(--acc);inline-size:min(100%,12rem);align-self:flex-start;position:relative;z-index:5}
 .pet{z-index:3}.pet-shadow{z-index:2}
 .home{position:absolute;width:196px;height:157px;background:url(https://nj-burrito.github.io/NJ-Wallpaper/site/pets/nests.webp) no-repeat;background-size:392px 471px;z-index:1}
 .bubble{position:absolute;z-index:4;transform:translate(-50%,-100%);background:var(--text);color:var(--bg);font-weight:700;font-size:16px;padding:6px 11px;border-radius:12px;white-space:nowrap}
@@ -34,7 +35,9 @@ nav a.main{background:var(--acc);color:var(--on-acc)}
   <p class="ink" id="ink"></p>
   <p class="path" id="path"></p>
   <nav><a class="main" id="home" href="https://nj-burrito.github.io/NJ-Wallpaper/"></a><a id="dl" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest"></a><a id="sw" href="#"></a></nav>
+  <nj-signature></nj-signature>
 </main>
+<script src="https://nj-burrito.github.io/NJ-Wallpaper/site/nj-signature.js" defer></script>
 <script src="https://nj-burrito.github.io/NJ-Wallpaper/site/pet.js"></script>
 <script>
 // A pet took this page home. The season picks the pet (config.rs PetKind::resolve); it only pretends, so nothing was deleted.
