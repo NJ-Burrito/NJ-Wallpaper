@@ -12,6 +12,7 @@
 :root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;--card:#0F2630;font-family:'Thmanyah Sans','Segoe UI Variable','Segoe UI',sans-serif}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--text);overflow-x:hidden;touch-action:manipulation}
+main section{overflow-x:clip} /* a pet at the edge never widens the page (clip keeps the bubbles above free) */
 a{color:inherit}
 :focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 /* the page is a live wallpaper: soft light drifting like a looping video, its colours from your clock (the app's hours) */
@@ -70,7 +71,7 @@ a{color:inherit}
 .cta:hover{transform:rotate(-1.5deg) translateY(-2px);box-shadow:0 12px 0 #B9472D}
 .cta:active{transform:rotate(-1.5deg) translateY(8px);box-shadow:0 2px 0 #B9472D}
 .cta small{font-size:16px;font-weight:500}
-.endcap p{margin-top:20px;font-size:18px;color:var(--mute)}
+.endcap p{margin-top:20px;font-size:18px;color:var(--mute);overflow-wrap:anywhere;max-width:92vw}
 .endcap .warn{color:#FFD166}
 .ps{display:flex;align-items:stretch;gap:0;margin-top:10px;max-width:92vw;direction:ltr}
 .ps code{font-size:15px;background:rgba(15,38,48,.95);padding:12px 14px;border-radius:10px 0 0 10px;color:#CFE2E4;overflow:auto;white-space:nowrap;text-align:left;scrollbar-width:none}
@@ -90,11 +91,17 @@ footer{padding:28px clamp(18px,6vw,110px) 80px;font-size:16px;color:var(--mute);
 footer p+p{margin-top:6px}
 #hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);font-size:16px;color:var(--mute);background:rgba(8,22,28,.88);padding:6px 12px;border-radius:8px;z-index:9;transition:opacity .5s;white-space:nowrap}
 #hint.gone{opacity:0;pointer-events:none}
+/* Arabic: the dots above and below the letters need room, or one line's dots touch the next line's letters */
+[lang=ar] .ink{line-height:1.5}[lang=ar] .tools h2{line-height:1.45}[lang=ar] .note,[lang=ar] .season,[lang=ar] .tools .sub{line-height:1.8}
+[lang=ar] .sheet label,[lang=ar] .sheet .hint,[lang=ar] .tool span{line-height:1.7}
+.ball{position:absolute;left:0;top:0;width:26px;height:26px;z-index:4;cursor:grab;touch-action:none}.ball:active{cursor:grabbing}
+.arm,.pen{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.arm{z-index:2}.pen{z-index:4}
 @media (max-width:700px){
   .line,.line:first-of-type{flex-direction:column;align-items:flex-start;justify-content:center;gap:28px;min-height:auto;padding-top:22vh;padding-bottom:12vh}
   .line:first-of-type{padding-top:26vh}
   .note,.season{position:static}
   .note{margin-top:110px}
+  .line[data-x=homes] .note{margin-top:250px} /* the hut and the igloo sit between the line and its note */
   .season{order:-1;margin-bottom:-6px}
   .ico{display:none}
   .home{transform:scale(.7);transform-origin:bottom}
@@ -118,7 +125,7 @@ footer p+p{margin-top:6px}
 const DL='https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe';
 // config.rs PetKind::resolve: Dec–Feb penguin, Mar–May frog, Jun–Aug cricket, Sep–Nov lizard
 const SEASON=['penguin','penguin','frog','frog','frog','cricket','cricket','cricket','lizard','lizard','lizard','penguin'];
-const NOW=new Date(),TODAY=SEASON[NOW.getMonth()],HR=NOW.getHours(),NIGHT=HR>=23||HR<6; // brain.rs: 06–10 sleepy, 10–18 lively, 18–23 nightcap, 23–06 asleep
+const NOW=new Date(),TODAY=SEASON[NOW.getMonth()],HR=+(new URLSearchParams(location.search).get('hour')??NOW.getHours()),NIGHT=HR>=23||HR<6; // brain.rs: 06–10 sleepy, 10–18 lively, 18–23 nightcap, 23–06 asleep
 const TOUCH=matchMedia('(pointer:coarse)').matches,WIN=/Windows/.test(navigator.userAgent);
 const CALL={frog:'frog_croak',cricket:'cricket_chirp',lizard:'lizard_hiss',penguin:'penguin_noot'};
 const EAT={frog:'eat_gulp',lizard:'eat_crunch',cricket:'eat_nibble',penguin:'eat_gulp'};
@@ -131,7 +138,7 @@ const FOOD={frog:'<svg width="26" height="20" viewBox="0 0 26 20"><ellipse cx="8
  penguin:'<svg width="32" height="16" viewBox="0 0 32 16"><path d="M2 8c6-7 16-7 22 0-6 7-16 7-22 0z" fill="#9FC6D9"/><path d="M24 8l7-6v12z" fill="#7FA9BE"/><circle cx="7" cy="7" r="1.5" fill="#08161C"/></svg>'};
 // faint desktop icons per line: [kind, label, x %, y %] (x from the inline end)
 const ICONS=[[['folder','Holiday',4,14],['video','Holiday.mp4',11,44]],[['doc','Report.pdf',5,18],['zip','Old stuff.zip',3,50]],[['image','Sunset.jpg',6,12],['bin','Recycle Bin',3,46]],
- [['image','NASA APOD.jpg',4,16],['folder','Wallpapers',12,42]],[['video','Rain.mp4',5,14],['doc','Notes.txt',3,44]],[['folder','Colony',3,12]],[],[['exe','NJ-Wallpaper.exe',5,14],['bin','Recycle Bin',3,44]]];
+ [['image','NASA APOD.jpg',4,16],['folder','Wallpapers',12,42]],[['video','Rain.mp4',5,14],['image','Screen 2.png',3,46]],[['doc','Notes.txt',5,14],['video','Concert.mp4',3,44]],[],[],[['folder','Colony',3,12]],[],[['exe','NJ-Wallpaper.exe',5,14]],[['bin','Recycle Bin',3,44]]];
 function icon(k){
   if(k==='exe')return '<img src="site/logo-256.png" alt="">';
   const page=(inner,c='#E8F2F3')=>`<svg viewBox="0 0 46 46"><path d="M9 3h20l9 9v31H9z" fill="${c}"/><path d="M29 3v9h9" fill="#B9CBD0"/>${inner}</svg>`;
@@ -158,16 +165,20 @@ const L={
   ['cricket','#F2B84B','1.5deg','I rename your files.\nIn a bubble.','It reads the names on your desktop and makes up new ones out loud. The real names stay as they are.','try'],
   ['lizard','#5ED6B8','-1deg','I never move,\nchange or\ndelete one.','Pretend-only, by design. Checked by tests on every release.'],
   ['frog','#7FB8FF','1deg','I bring real\npictures. Signed.','Online sources: Wallhaven (safe for work), NASA’s picture of the day, Wikimedia Commons, the NASA Image Library, the Cleveland Museum of Art, and your own Wallpaper Engine video subscriptions. Every picture shows its credit and licence. Nothing is generated.'],
+  ['lizard','#8FD3FF','-1deg','One picture\nper screen.','Every screen has its own picture or video, fitted as Fill, Fit, Stretch, Center, Tile or Span, with zoom, a colour or a blurred background behind it, and its own sound.'],
   ['penguin','#E8F2F3','2deg','Music plays,\nI mute. You\nmaximise, I pause.','Playback rules for sound, full-screen, battery, battery saver and a locked screen: keep running, mute, pause or stop.'],
+  ['cricket','#FFB4A2','1deg','Pick me up.\nI kick.','Press any pet on this page and drag it: it dangles and kicks its legs; let go and it falls and lands with a squash. On your desktop only the pet’s own pixels pick it up.'],
+  ['frog','#FF8FB1','-1.5deg','Throw me\na ball.','Toys: a ball, a leaf or a snowball, from the tray or from Settings. Drag this ball and throw it. Back to normal clears them all.','toy'],
   ['lizard','#C9A2FF','-1.5deg','I can’t stand\nthe penguin.','Two or three pets make a colony, each with its own name, temper and opinions. Watch the lizard: it draws itself and the penguin on the wallpaper, then crosses the penguin out. Scribbles stay until newer ones push them out.','colony'],
   ['cricket','#FFD166','1deg','At night\nI go home.','Each pet has its own home: the penguin an igloo, the cricket a hut with a quilt. 06–10 sleepy, 10–18 lively, 18–23 in a nightcap, 23–06 asleep.','homes'],
+  ['penguin','#9FE7D0','1.5deg','Written in Rust.\nI barely touch\nyour CPU.','One Rust program on Win32, Direct3D 11 and Media Foundation’s hardware video decoding, with WARP when there is no GPU. Measured on an i5-1334U laptop on 29 Nov 2026, with the frog on: 1.22 % CPU playing a video, 0.26 % on a picture, 0.00 % paused.'],
   ['frog','#B4E36B','-1.5deg','When I sleep,\nyour CPU rests.','A paused wallpaper puts the pet to sleep and the app does no work at all.']],
   sig:'signed, the frog (spring), the cricket (summer), the lizard (autumn), the penguin (winter)',
   tryL:'Type a file name. A pet reads it the way it does on your desktop.',tryH:'Try .mp4, .pdf, .zip, .exe or a folder name. These are the app’s own lines.',
   exe:'Click the file to download it',cta:'Download',ctas:'one file · installs itself · free and MIT',or:'or in PowerShell:',copy:['Copy','Copied'],
   notWin:'It runs on Windows. Open this page on your PC to download it.',
   off:'To remove it: NJ-Wallpaper.exe /uninstall stops it and removes autostart.',
-  hint:TOUCH?'Tap a pet. Double-tap to drop it some food.':'Click a pet. Double-click to drop it some food.',
+  hint:TOUCH?'Tap a pet, drag it, or double-tap to drop it some food.':'Click a pet, drag it, or double-click to drop it some food.',
   toolsH:'The pets also write about my other tools.',toolsS:'All free. Made by Nader Alzghoul (NJ-Burrito), QA Automation Engineer in Amman.',
   me:['Portfolio','Who made all this: the projects and the work, in English and Arabic.'],open:'Open',
   foot:['Made by Nader Alzghoul (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">Source on GitHub</a> · MIT licence · <a href="https://nj-burrito.github.io/">Portfolio</a>.',
@@ -181,16 +192,20 @@ const L={
   ['cricket','#F2B84B','-1.5deg','أعيد تسمية ملفاتك.\nفي فقاعة.','يقرأ أسماء ملفاتك ويخترع لها أسماء جديدة بصوت عالٍ. الأسماء الحقيقية تبقى كما هي.','try'],
   ['lizard','#5ED6B8','1deg','لا أنقل ملفاً،\nولا أغيّره،\nولا أحذفه.','يتظاهر فقط، عن قصد. وتتحقق من ذلك اختبارات في كل إصدار.'],
   ['frog','#7FB8FF','-1deg','أجلب صوراً\nحقيقية. موقّعة.','مصادر على الإنترنت: Wallhaven (الآمنة للعمل)، وصورة اليوم من ناسا، وويكيميديا كومنز، ومكتبة صور ناسا، ومتحف كليفلاند للفنون، واشتراكاتك في Wallpaper Engine. كل صورة تُظهر صاحبها ورخصتها. لا شيء مُولَّد.'],
+  ['lizard','#8FD3FF','1deg','لكل شاشة\nصورتها.','لكل شاشة صورتها أو مقطعها، بملء أو احتواء أو تمديد أو توسيط أو تكرار أو امتداد، مع تكبير، وخلفها لون أو نسخة ضبابية منها، ولها صوتها الخاص.'],
   ['penguin','#E8F2F3','-2deg','الموسيقى تعمل؟\nأصمت. كبّرت نافذة؟\nأتوقف.','قواعد تشغيل للصوت وملء الشاشة والبطارية وتوفير الطاقة والشاشة المقفلة: استمرار أو كتم أو إيقاف مؤقت أو إيقاف.'],
+  ['cricket','#FFB4A2','-1deg','ارفعني،\nوسأرفس.','اضغط على أي حيوان في هذه الصفحة واسحبه: يتدلّى ويرفس بأرجله، وحين تفلته يسقط ويهبط منضغطاً. على سطح مكتبك لا يرفعه إلا الضغط على الحيوان نفسه.'],
+  ['frog','#FF8FB1','1.5deg','ارمِ لي\nكرة.','الألعاب: كرة أو ورقة شجر أو كرة ثلج، من أيقونة الشريط أو من الإعدادات. اسحب هذه الكرة وارمها. «العودة إلى الوضع الطبيعي» يزيلها كلها.','toy'],
   ['lizard','#C9A2FF','1.5deg','لا أطيق\nالبطريق.','حيوانان أو ثلاثة يصنعون مستعمرة، لكلٍّ اسمه ومزاجه وآراؤه. راقب السحلية: ترسم نفسها والبطريق على الخلفية، ثم تشطب البطريق. تبقى الخربشات حتى تدفعها خربشات أحدث.','colony'],
   ['cricket','#FFD166','-1deg','في الليل\nأعود إلى بيتي.','لكل حيوان بيته: للبطريق كوخ ثلجي، ولصرصار الليل كوخ فيه لحاف. من 06 إلى 10 نعسان، ومن 10 إلى 18 نشيط، ومن 18 إلى 23 بقبعة النوم، ومن 23 إلى 06 نائم.','homes'],
+  ['penguin','#9FE7D0','-1.5deg','مكتوب بلغة Rust،\nوبالكاد ألمس\nمعالجك.','برنامج واحد بلغة Rust على Win32 وDirect3D 11 وفكّ ترميز الفيديو بالعتاد عبر Media Foundation، ومع WARP حين لا توجد بطاقة رسوميات. قِيس على حاسوب محمول بمعالج i5-1334U في 29 تشرين الثاني 2026 والضفدع ظاهر: ‎1.22%‎ من المعالج أثناء تشغيل فيديو، و‎0.26%‎ على صورة، و‎0.00%‎ عند الإيقاف.'],
   ['frog','#B4E36B','1.5deg','حين أنام،\nيرتاح معالجك.','الخلفية المتوقفة تُنيم الحيوان، فلا يعمل البرنامج شيئاً.']],
   sig:'التوقيع: الضفدع (الربيع)، صرصار الليل (الصيف)، السحلية (الخريف)، البطريق (الشتاء)',
   tryL:'اكتب اسم ملف، ويقرؤه حيوان كما يفعل على سطح مكتبك.',tryH:'جرّب ‎.mp4 أو ‎.pdf أو ‎.zip أو ‎.exe أو اسم مجلد. هذه جمل البرنامج نفسها.',
   exe:'انقر الملف لتنزّله',cta:'تنزيل',ctas:'ملف واحد · يثبّت نفسه · مجاني ورخصة MIT',or:'أو في PowerShell:',copy:['نسخ','نُسخ'],
   notWin:'يعمل على ويندوز. افتح هذه الصفحة على حاسوبك لتنزّله.',
   off:'لإزالته: الأمر NJ-Wallpaper.exe /uninstall يوقفه ويلغي تشغيله التلقائي.',
-  hint:TOUCH?'المس حيواناً. المس مرتين لتُسقط له طعاماً.':'انقر على حيوان. انقر مرتين لتُسقط له طعاماً.',
+  hint:TOUCH?'المس حيواناً أو اسحبه، أو المس مرتين لتُسقط له طعاماً.':'انقر على حيوان أو اسحبه، أو انقر مرتين لتُسقط له طعاماً.',
   toolsH:'والحيوانات تكتب عن أدواتي الأخرى أيضاً.',toolsS:'كلها مجانية. صنعها نادر الزغول (NJ-Burrito)، مهندس أتمتة اختبار الجودة في عمّان.',
   me:['المعرض','من صنع كل هذا: المشاريع والأعمال، بالعربية والإنجليزية.'],open:'افتح',
   foot:['صنعه نادر الزغول (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">الشيفرة على GitHub</a> · رخصة MIT · <a href="https://nj-burrito.github.io/">المعرض</a>.',
@@ -202,9 +217,9 @@ let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en',gen=0
 const page=document.getElementById('page'),AR=()=>lang==='ar';
 
 // ---- sound: off until asked (the app is muted on first run too). The reveal has a pencil on paper, a sound from outside the app.
-let pen=null;
-function play(n,vol=.6){if(!sound||!n)return;const a=new Audio(`site/sfx/${n}.wav`);a.volume=vol;a.play().catch(()=>{});}
-function penOn(on){if(on&&!sound)return;if(on){pen=pen||new Audio('site/sfx/pencil_write.wav');pen.loop=true;pen.volume=.5;pen.currentTime=0;pen.play().catch(()=>{});}else if(pen)pen.pause();}
+let pen=null;const VOL=.6; // master volume (owner 2026-12-02: at least 30 % quieter)
+function play(n,vol=.6){if(!sound||!n)return;const a=new Audio(`site/sfx/${n}.wav`);a.volume=vol*VOL;a.play().catch(()=>{});}
+function penOn(on){if(on&&!sound)return;if(on){pen=pen||new Audio('site/sfx/pencil_write.wav');pen.loop=true;pen.volume=.5*VOL;pen.currentTime=0;pen.play().catch(()=>{});}else if(pen)pen.pause();}
 window.petSfx=n=>play(n,.45);
 
 // ---- the sky: three soft lights in the colours of your hour, stars after dark
@@ -224,7 +239,7 @@ function build(){
   const month=new Intl.DateTimeFormat(rtl?'ar-JO':'en',{month:'long'}).format(NOW);
   page.innerHTML=t.lines.map(([s,c,r,txt,note,extra],i)=>{
     const sp=s==='today'?TODAY:s;
-    const icons=ICONS[i].map(([k,n,x,y])=>`<div class="ico" style="inset-inline-end:${x}%;top:${y}%">${icon(k)}<span>${n}</span></div>`).join('');
+    const icons=(ICONS[i]||[]).map(([k,n,x,y])=>`<div class="ico" style="inset-inline-end:${x}%;top:${y}%">${icon(k)}<span>${n}</span></div>`).join('');
     const homes=extra==='homes'?'<div class="home" data-h="cricket" style="background-position:-196px 0"></div><div class="home" data-h="penguin" style="background-position:-196px -157px"></div><div class="home quilt" style="background-position:0 -314px"></div>':'';
     return `<section class="line" data-s="${sp}" data-c="${c}"${extra?` data-x="${extra}"`:''}>${icons}${homes}<svg class="scrawl"></svg>${i===0?`<p class="season">${t.season(month,t.pets[TODAY])}</p>`:''}<div class="ink" style="--c:${c};--r:${r}${i===0?'':';--fs:clamp(38px,5.6vw,96px)'}">${txt}${i===t.lines.length-1?`<span class="sig">${t.sig}</span>`:''}</div><p class="note">${note}</p></section>`+
      (extra==='try'?`<section class="try"><div class="sheet"><label for="fname">${t.tryL}</label><input id="fname" value="Holiday.mp4" maxlength="40" autocomplete="off" spellcheck="false" dir="auto"><div class="who" role="group">${Object.keys(NAMES).map(k=>`<button type="button" data-p="${k}" aria-pressed="${k==='cricket'}">${NAMES[k][+rtl]}</button>`).join('')}</div><p class="hint">${t.tryH}</p></div></section>`:'');
@@ -248,7 +263,14 @@ function check(){page.querySelectorAll('.line:not([data-go])').forEach(l=>{const
 addEventListener('scroll',check,{passive:true});addEventListener('resize',check);
 
 function say(sec,p,text,ms=2600){if(p.b)p.b.remove();p.b=bubble(sec,p.x,p.y-p.feet-p.px*.5,text,ms);}
-function meet(sec,p){p.el.addEventListener('pointerdown',e=>{e.stopPropagation();poke(sec,p);});
+function meet(sec,p){
+  p.el.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();if(p.busy)return;
+    const x0=e.clientX,y0=e.clientY;let drag=false;p.el.setPointerCapture(e.pointerId);
+    const mv=ev=>{if(!drag&&Math.hypot(ev.clientX-x0,ev.clientY-y0)>6&&!p.busy){drag=true;p.grab();if(p.b)p.b.remove();document.getElementById('hint').classList.add('gone');}
+      if(drag){const r=sec.getBoundingClientRect();p.holdAt(ev.clientX-r.left,ev.clientY-r.top);}};
+    const up=()=>{p.el.removeEventListener('pointermove',mv);p.el.removeEventListener('pointerup',up);p.el.removeEventListener('pointercancel',up);
+      if(drag)p.drop().then(()=>nap(sec,p));else poke(sec,p);};
+    p.el.addEventListener('pointermove',mv);p.el.addEventListener('pointerup',up);p.el.addEventListener('pointercancel',up);});
   p.el.setAttribute('role','button');p.el.tabIndex=0;p.el.setAttribute('aria-label',NAMES[p.species][+AR()]);
   p.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();poke(sec,p);}});}
 function nap(sec,p){if(!NIGHT)return;p.sleep(true);say(sec,p,'z z',4000);}
@@ -264,24 +286,48 @@ async function write(sec,rtl){
   const xAt=F=>{const x=rtl?box.right-sb.left-box.width*F/100:box.left-sb.left+box.width*F/100;return Math.min(Math.max(50,x),W-50);};
   const y=box.bottom-sb.top+38,x0=xAt(-10),x1=xAt(110);
   const pet=new Pet(sec,sec.dataset.s,x0,y);sec._pet=pet;
-  if(REDUCED){ink.classList.add('done');pet.x=x1;pet.place();pet.face(0,1);meet(sec,pet);sign(sec,pet,g);return after(sec,pet,g);}
+  if(REDUCED){ink.classList.add('done');pet.x=x1;pet.place();pet.face(0,1);meet(sec,pet);return after(sec,pet,g);}
   pet.busy=true;const T=Math.min(5200,Math.max(2600,Math.abs(x1-x0)*6));penOn(true);
   await pet.travel(x1,y,T,u=>{if(g===gen)wipe(ink,rtl,u);});
   if(g!==gen)return;penOn(false);ink.classList.add('done');pet.face(0,1);pet.busy=false;meet(sec,pet);
-  await sign(sec,pet,g);after(sec,pet,g);
+  await trace(sec,pet,g);after(sec,pet,g);
 }
-// a pet leaves its signature on the wallpaper after its line: its mark and its name (scrawl.rs mark_paths, signature)
-async function sign(sec,p,g){
-  const svg=sec.querySelector('.scrawl'),W=sec.clientWidth,H=sec.clientHeight,rtl=AR();
-  if(sec.dataset.x==='colony'||W<700)return;
-  const x=rtl?W*.4:W*.6,y=H*.17,c=sec.dataset.c;
-  await scribble(svg,INK.mark[p.species](),x,y,30,c,900);if(g!==gen)return;
-  const tx=mk('text',{x:x+(rtl?-26:26),y:y+7,fill:c,'font-size':22,'text-anchor':'start','fill-opacity':.9,transform:`rotate(${rtl?3:-3} ${x} ${y})`},svg);tx.textContent=SIGN[p.species][+rtl];
-  if(!REDUCED)tx.animate([{opacity:0},{opacity:.9}],{duration:600});
+// a pet signs its line with what its own body leaves behind, never a typed name (nj-antialgorithm, 2026-12-02):
+// the frog's wet webbed prints from two landings, drying; the lizard's tail dragged in an S with its claws either side;
+// the cricket's three chirps as three bursts of scratch ticks while its wings shiver; the penguin's belly slide, then two small feet
+const jit=a=>(Math.random()-.5)*a;
+function line(svg,pts,c,w,op){return mk('path',{d:'M'+pts.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'),fill:'none',stroke:c,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round','stroke-opacity':op},svg);}
+function frogPrint(svg,x,y,c,dir){const g=mk('g',{transform:`translate(${x} ${y}) rotate(${(dir>0?0:180)+jit(14)}) scale(1.35)`,opacity:.7},svg);
+  mk('ellipse',{cx:0,cy:0,rx:5.5+jit(1.2),ry:4.2+jit(1),fill:c},g);
+  [-38,-12,12,38].forEach(a=>{const r=(a+jit(8))*Math.PI/180,l=9+jit(3),ex=Math.cos(r)*l,ey=Math.sin(r)*l;
+    line(g,[[1,0],[ex*.5+jit(1),ey*.5+jit(1)],[ex,ey]],c,2.2,1);mk('circle',{cx:ex,cy:ey,r:2.3+jit(.6),fill:c},g);});
+  if(!REDUCED)g.animate([{opacity:.75},{opacity:.35}],{duration:9000,fill:'forwards'});return g;}
+async function trace(sec,p,g){
+  if(sec.dataset.x==='colony')return;
+  const svg=sec.querySelector('.scrawl'),c=sec.dataset.c,W=sec.clientWidth;
+  let dir=AR()?1:-1;if(p.x+dir*170>W-30||p.x+dir*170<30)dir=-dir; // back under its own line, where the page is empty
+  p.busy=true;
+  if(p.species==='frog'){for(let k=0;k<2&&g===gen;k++){await p.go(p.x+dir*80,p.y);
+    [-1,1].forEach(sd=>frogPrint(svg,p.x-dir*22+jit(3),p.y+10+sd*13+jit(3),c,dir));}}
+  else if(p.species==='lizard'){const x0=p.x,tail=[];let next=0,nc=0;const path=line(svg,[[p.x,p.y]],c,3,.65);
+    await p.travel(p.x+dir*170,p.y,null,()=>{const b=p.x-dir*p.px*.5;tail.push([b,p.y+6+Math.sin(b/13)*6+jit(1.5)]);
+      path.setAttribute('d','M'+tail.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'));
+      if(Math.abs(p.x-x0)>next){next+=15;const sd=nc++%2?1:-1,cx=p.x-dir*p.px*.18+jit(3),cy=p.y+sd*15+jit(2);
+        [-30,0,30].forEach(a=>{const r=(a*sd+90*sd+jit(10))*Math.PI/180;line(svg,[[cx,cy],[cx+Math.cos(r)*6+dir*2,cy+Math.sin(r)*6]],c,2,.75);});}});}
+  else if(p.species==='cricket'){for(let k=0;k<3&&g===gen;k++){play(CALL.cricket,.5);const n=5+Math.floor(Math.random()*3),bx=p.x+dir*(46+k*44),by=p.y+30+jit(6);
+      for(let i=0;i<n&&g===gen;i++){p.cell('chirp',i);const x=bx+dir*i*5.5+jit(1.2),l=12+jit(6);line(svg,[[x,by-l/2+jit(2)],[x+jit(3),by+l/2]],c,2.4,.85);await wait(55);}
+      p.cell('idle');await wait(260);}}
+  else{p.face(dir,0);p.cell('slide');const x0=p.x,y0=p.y+4,streak=[0,1,2].map(i=>line(svg,[[x0,y0]],c,[16,9,3][i],[.12,.18,.3][i]));
+    await p.anim(REDUCED?1:950,t=>{const e=1-(1-t)**3;p.x=x0+dir*170*e;p.cell('slide');p.place();
+      const pts=Array.from({length:12},(_,i)=>{const q=i/11*e;return [x0+dir*170*q,y0+Math.sin(q*9)*1.5];});streak.forEach(s=>s.setAttribute('d','M'+pts.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L')));});
+    p.settle();p.face(0,1);
+    [-1,1].forEach(sd=>{const fx=p.x+dir*6+sd*9,fy=p.y+10+jit(2);[-28,0,28].forEach(a=>{const r=(a+(dir>0?0:180)+jit(8))*Math.PI/180;line(svg,[[fx,fy],[fx+Math.cos(r)*6,fy+Math.sin(r)*6]],c,1.8,.5);});});}
+  p.settle();p.face(0,1);p.busy=false;
 }
 // what a line does once written: the colony scene with a real scribble, the walk home, then the night nap
 async function after(sec,p,g){
   if(sec.dataset.x==='colony')await colony(sec,p,g);
+  if(sec.dataset.x==='toy')toy(sec,p,g);
   if(sec.dataset.x==='homes'){const h=sec.querySelector('.home[data-h=cricket]'),r=h.getBoundingClientRect(),s=sec.getBoundingClientRect();
     p.busy=true;await p.go(r.left-s.left+r.width/2,r.top-s.top+r.height*.72);if(g!==gen)return;p.face(0,1);p.busy=false;
     if(NIGHT){p.sleep(true);sec.querySelector('.quilt').classList.add('on');say(sec,p,'z z',5000);return;}}
@@ -289,28 +335,73 @@ async function after(sec,p,g){
 }
 // homes: the cricket's hut and the penguin's igloo, placed once the line's layout is known
 function placeHomes(sec){const W=sec.clientWidth,H=sec.clientHeight,rtl=AR(),ink=sec.querySelector('.ink').getBoundingClientRect(),s=sec.getBoundingClientRect();
-  const small=W<700,base=small?ink.bottom-s.top+150:H*.26;
+  const small=W<700,base=small?ink.bottom-s.top+70:H*.26;
   [['cricket',small?.08:.5],['penguin',small?.52:.72],['quilt',small?.08:.5]].forEach(([k,f])=>{const e=sec.querySelector(k==='quilt'?'.quilt':`.home[data-h=${k}]`);
     e.style[rtl?'right':'left']=(W*f)+'px';e.style.top=base+'px';});}
 // the colony: a penguin walks in, the lizard hisses, then draws on the wallpaper what it thinks (scrawl.rs group_as, Topic::Opinion):
-// itself, the penguin, a red cross over the penguin and the angry mark, then its signature
+// itself and the penguin, a ring round the penguin and a cross through it (the site rings it where the app puts a small angry mark), then its sun.
+// The pen is in the lizard's right foot, as the app draws it (lizard_r5.rs: SHOULDER, PEN_GRIP, PEN_BUTT, ARM_MAX, the paw).
+function lizPen(sec,p,tx,ty,c,t){
+  const arm=sec.querySelector('.arm')||sec.appendChild(mk('svg',{class:'arm'})),pen=sec.querySelector('.pen')||sec.appendChild(mk('svg',{class:'pen'}));
+  if(tx===null){arm.replaceChildren();pen.replaceChildren();return;}
+  const u=p.u,ang=(p.col*45+p.rest)*Math.PI/180,cs=Math.cos(ang),sn=Math.sin(ang),w=(ax,ay)=>[p.x+(ax*cs-ay*sn)*u,p.y+(ax*sn+ay*cs)*u];
+  const sh=w(14,-11.4),s=tx>=p.x?1:-1,a=.55+.16*Math.sin(t*17),bk=[-s*Math.cos(a),-Math.sin(a)];
+  let hand=[tx+bk[0]*12*K,ty+bk[1]*12*K];const dx=hand[0]-sh[0],dy=hand[1]-sh[1],l=Math.hypot(dx,dy),mx=44*K;if(l>mx)hand=[sh[0]+dx/l*mx,sh[1]+dy/l*mx];
+  const ax=[-bk[0],-bk[1]],tip=[hand[0]+ax[0]*12*K,hand[1]+ax[1]*12*K],back=[-sn,cs],mid=[(sh[0]+hand[0])/2+back[0]*22*u,(sh[1]+hand[1])/2+back[1]*22*u];
+  const P=q=>q[0].toFixed(1)+' '+q[1].toFixed(1),L=(a,b,col,wd,op=1)=>`<path d="M${P(a)}L${P(b)}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-opacity="${op}"/>`;
+  arm.innerHTML=[[18*u,'#4A1C0A',1,0],[12*u,'#E5752F',1,0],[4*u,'#FFD9A0',.35,-2*u]].map(([wd,col,op,o])=>`<path d="M${P([sh[0]+o,sh[1]+o])}Q${P([mid[0]+o,mid[1]+o])} ${P([hand[0]+o,hand[1]+o])}" fill="none" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-opacity="${op}"/>`).join('');
+  const butt=[hand[0]-ax[0]*13*K,hand[1]-ax[1]*13*K],cap=[butt[0]+ax[0]*7*K,butt[1]+ax[1]*7*K],nib=[tip[0]-ax[0]*4*K,tip[1]-ax[1]*4*K];
+  let n=[-ax[1],ax[0]];if(n[0]*(sh[0]-hand[0])+n[1]*(sh[1]-hand[1])<0)n=[-n[0],-n[1]];
+  const palm=[hand[0]+n[0]*3.4*K-ax[0]*1.2*K,hand[1]+n[1]*3.4*K-ax[1]*1.2*K];
+  let h=L(butt,tip,'#30343C',5.4*K)+L(butt,cap,c,5.8*K)+L(nib,tip,c,4*K)+`<circle cx="${tip[0]}" cy="${tip[1]}" r="${2.5*K}" fill="${c}"/>`+
+    `<circle cx="${palm[0]}" cy="${palm[1]}" r="${6.6*K}" fill="#4A1C0A"/><circle cx="${palm[0]}" cy="${palm[1]}" r="${5.2*K}" fill="#D7672A"/>`;
+  for(let i=-1;i<=1;i++){const q=[hand[0]+ax[0]*i*4*K,hand[1]+ax[1]*i*4*K],st=[q[0]+n[0]*3*K,q[1]+n[1]*3*K],e=[q[0]-n[0]*3.2*K+ax[0]*.8*K,q[1]-n[1]*3.2*K+ax[1]*.8*K];
+    h+=L(st,e,'#4A1C0A',6.6*K)+L(st,e,'#D7672A',4.4*K)+`<circle cx="${e[0]-n[0]*.6*K}" cy="${e[1]-n[1]*.6*K}" r="${K}" fill="#4A1C0A"/>`;}
+  pen.innerHTML=h;
+}
 async function colony(sec,p,g){
-  const W=sec.clientWidth,H=sec.clientHeight,rtl=AR(),ink=sec.querySelector('.ink').getBoundingClientRect(),s=sec.getBoundingClientRect();
+  const W=sec.clientWidth,rtl=AR(),ink=sec.querySelector('.ink').getBoundingClientRect(),s=sec.getBoundingClientRect();
   const sx=rtl?Math.max(40,p.x-420):Math.min(W-40,p.x+420),pg=new Pet(sec,'penguin',sx,p.y);await wait(300);if(g!==gen)return;
   pg.busy=true;await pg.go(p.x+(sx>p.x?140:-140),p.y);pg.busy=false;if(g!==gen)return;pg.face(p.x-pg.x,0);meet(sec,pg);
   p.face(pg.x-p.x,0);play(CALL.lizard);say(sec,p,'#!');await wait(900);if(g!==gen)return;
-  // where to draw: beside the line when there is room, else above it
-  // me and you side by side (me first in reading order), the mark and the signature after them, or under them on a narrow screen
+  // me and you side by side (me first in reading order), the sun after them, or under them on a narrow screen
   const room=rtl?(ink.left-s.left)>330:W-(ink.right-s.left)>330,z=room?86:Math.min(70,W*.17),dir=rtl?-1:1;
   const cx=room?(rtl?ink.left-s.left-150:ink.right-s.left+150):W/2,oy=room?ink.top-s.top+20:Math.max(30,ink.top-s.top-210);
-  const me=[cx-dir*z*.95,oy+z*.8],you=[cx+dir*z*.95,oy+z*.8],sg=room?[you[0]+dir*z*1.4,you[1]+z*.2]:[cx-dir*z*.4,oy+z*1.95];
-  const svg=sec.querySelector('.scrawl'),c=sec.dataset.c;
-  const home=[p.x,p.y];p.busy=true;await p.go(me[0]+20*dir,me[1]+z*.9);if(g!==gen)return;
-  const tip=(x,y)=>{p.face(x-p.x,y-p.y);p.x+=(x+(rtl?-46:46)-p.x)*.25;p.y+=(y+z*.75-p.y)*.25;p.cyc+=.3;p.cell('walk',Math.floor(p.cyc));p.place();};
-  for(const [paths,at,size,col,ms] of [[INK.portrait.lizard(),me,z,c,2000],[INK.portrait.penguin(),you,z,c,2000],[INK.cross(),you,z*1.15,'#D93636',800],[INK.anger(),[you[0]+.5*z,you[1]-.55*z],z*.5,'#D93636',600],[INK.mark.lizard(),sg,24,c,700]]){
-    await scribble(svg,paths,at[0],at[1],size,col,ms,tip);if(g!==gen)return;}
-  const tx=mk('text',{x:sg[0]+dir*20,y:sg[1]+8,fill:c,'font-size':22,'text-anchor':'start'},svg);tx.textContent=SIGN.lizard[+rtl];
-  p.settle();await p.go(home[0],home[1]);p.face(0,1);p.busy=false;pg.face(p.x-pg.x,0);
+  const me=[cx-dir*z*.95,oy+z*.8],you=[cx+dir*z*.95,oy+z*.8],sg=room?[you[0]+dir*z*1.3,you[1]+z*.5]:[cx,oy+z*1.95];
+  const svg=sec.querySelector('.scrawl'),c=sec.dataset.c,home=[p.x,p.y];
+  p.busy=true;await p.go(me[0],me[1]+z*.9);if(g!==gen)return;
+  p.face(-1,-.35);p.cell('hold');const t0=performance.now();
+  // it stands beside the drawing, turned to it, and follows the pen slowly; the arm and the pen do the rest
+  const tip=(x,y)=>{p.x+=(x+30-p.x)*.1;p.y+=(y+22-p.y)*.1;p.cell('hold');p.place();lizPen(sec,p,x,y,c,(performance.now()-t0)/1000);};
+  const react=async()=>{pg.busy=true;play(CALL.penguin);say(sec,pg,'?!',1800);pg.cell('flap');await pg.hop();if(g!==gen)return;await wait(250);
+    await pg.go(pg.x+(pg.x>p.x?70:-70),pg.y);pg.face(0,-1);pg.busy=false;}; // it turns its back on the lizard
+  for(const [paths,at,size,col,ms,then] of [[INK.portrait.lizard(),me,z,c,2000],[INK.portrait.penguin(),you,z,c,2000],[[ring(0,.04,.68,.68,40)],you,z,'#D93636',900],
+      [INK.cross(),you,z*1.15,'#D93636',800,react],[INK.mark.lizard(),sg,26,c,700]]){
+    await scribble(svg,paths,at[0],at[1],size,col,ms,tip);if(g!==gen)return;if(then)then();}
+  lizPen(sec,p,null);p.settle();await p.go(home[0],home[1]);p.face(0,1);p.busy=false;
+}
+// the toy: the app's rubber ball (props.rs: warm yellow, two seams); drag it and throw it, it bounces on the line, and the frog leaps after it and kicks it back
+const BALL='<svg viewBox="-13 -13 26 26" width="26" height="26"><circle r="11" fill="#F2B632"/><ellipse cx="2" cy="3" rx="8" ry="7" fill="#D9892A" opacity=".55"/><ellipse rx="5" ry="11" fill="none" stroke="#8A4A10" stroke-width="1.4" opacity=".85"/><ellipse rx="11" ry="4" fill="none" stroke="#8A4A10" stroke-width="1.4" opacity=".85"/><circle r="11" fill="none" stroke="#7A4A10"/><ellipse cx="-4" cy="-4" rx="2.6" ry="2" fill="#fff" opacity=".75"/></svg>';
+function toy(sec,p,g){
+  const b=document.createElement('div');b.className='ball';b.innerHTML=BALL;b.setAttribute('aria-label','ball');sec.appendChild(b);
+  const R=13,FY=p.y+6;let x=p.x+(AR()?-110:110),y=FY-140,vx=0,vy=0,held=false,spin=0,chased=true,kicks=0,last=performance.now(),hist=[];
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();held=true;b.setPointerCapture(e.pointerId);hist=[];chased=false;kicks=0;});
+  b.addEventListener('pointermove',e=>{if(!held)return;const r=sec.getBoundingClientRect();x=e.clientX-r.left;y=Math.min(FY,e.clientY-r.top);hist.push([performance.now(),x,y]);if(hist.length>6)hist.shift();});
+  const up=()=>{if(!held)return;held=false;if(hist.length>1){const a=hist[0],z=hist[hist.length-1],dt=Math.max(16,z[0]-a[0])/1000;vx=(z[1]-a[1])/dt;vy=(z[2]-a[2])/dt;}chased=false;};
+  b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
+  const f=now=>{if(g!==gen||!b.isConnected)return;const dt=Math.min(.033,(now-last)/1000);last=now;const W=sec.clientWidth;
+    if(!held){vy+=G*dt;x+=vx*dt;y+=vy*dt;
+      if(y>FY){y=FY;if(Math.abs(vy)>140){vy=-vy*.55;play('drop',.25);}else vy=0;vx*=.86;}
+      if(x<R||x>W-R){x=Math.min(W-R,Math.max(R,x));vx=-vx*.6;}
+      if(y>=FY)vx*=.985;spin+=vx*dt/R;}
+    b.style.transform=`translate(${x-R}px,${y-R}px) rotate(${spin}rad)`;
+    if(!p.busy&&!p.asleep)p.lookAt(x-p.x,y-(p.y-20));
+    const rest=!held&&y>=FY&&Math.abs(vx)<10&&vy===0;
+    if(rest&&!chased&&kicks<2&&!p.busy&&!p.asleep){chased=true;kicks++;const sd=x>p.x?1:-1;p.busy=true;
+      p.go(x-sd*48,p.y).then(async()=>{if(g!==gen)return;p.face(sd,0);await p.hop();vx=sd*(260+Math.random()*160);vy=-(420+Math.random()*180);chased=false;
+        play(CALL.frog);p.busy=false;p.face(0,1);});}
+    requestAnimationFrame(f);};
+  if(REDUCED){y=FY;b.style.transform=`translate(${x-R}px,${y-R}px)`;}else requestAnimationFrame(f);
 }
 
 // README: one click happy, three in a few seconds annoyed, five angry (turns its back and keeps away); at night it grumbles and sleeps on

@@ -4,13 +4,13 @@
 const UNITS = 280, K = 0.8, G = 900 * K; // art units per cell; page px per app logical unit; gravity in px/s²
 const ART = {
   frog:    { cols: 8, rows: 6,  size: 150, eyes: [[71, 57], [129, 57]], es: 1, lid: '#F59A2C', shadow: [36, 34, 3.75], snout: 66,
-             r: { idle: 0, crouch: 1, launch: 2, air: 3, land: 4, eat: 5 }, gait: 'leap', max: 210, apex: 3 },   // long, high leaps
+             r: { idle: 0, crouch: 1, launch: 2, air: 3, land: 4, eat: 5, held: [3, 2] }, gait: 'leap', max: 210, apex: 3 },   // long, high leaps
   cricket: { cols: 8, rows: 12, size: 120, eyes: [[85, 42], [115, 42]], es: 1.15, lid: '#A2CC4A', shadow: [33, 17, 0], snout: 75,
-             r: { idle: 0, walk: [1, 0, 2, 0], crouch: 3, launch: 4, air: 4, land: 3, eat: [5, 7], sleep: 10 }, gait: 'leap', max: 56, apex: 4 }, // small hops
+             r: { idle: 0, walk: [1, 0, 2, 0], crouch: 3, launch: 4, air: 4, land: 3, eat: [5, 7], sleep: 10, held: [1, 2], chirp: [8, 6, 9, 6] }, gait: 'leap', max: 56, apex: 4 }, // small hops
   lizard:  { cols: 8, rows: 7,  size: 130, eyes: [[80, 34.6], [120, 34.6]], es: 0.85, lid: '#E5752F', shadow: [50, 21, 6], snout: 87.4,
-             r: { idle: 0, walk: [1, 2, 3, 4], eat: 5 }, gait: 'scurry', speed: 240, stride: 44.6 },
+             r: { idle: 0, walk: [1, 2, 3, 4], eat: 5, held: [1, 3], hold: 6 }, gait: 'scurry', speed: 240, stride: 44.6 },
   penguin: { cols: 3, rows: 10, size: 120, stand: true, eyes: [[80, 90], [120, 90]], side: [128, 90], es: 0.95, lid: '#5B74A8', feet: 83, body: 28,
-             r: { idle: 0, flap: 3, eat: [4, 5], sleep: 9 }, gait: 'waddle', speed: 45, stride: 22 },
+             r: { idle: 0, flap: 3, eat: [4, 5], slide: 6, held: [7, 3], sleep: 9 }, gait: 'waddle', speed: 45, stride: 22 },
 };
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -23,7 +23,7 @@ const mk = (tag, attrs, parent) => { const e = document.createElementNS(SVG, tag
 class Pet {
   constructor(layer, species, x, y, base = 'site/pets/') {
     this.layer = layer; this.base = base; this.x = x; this.y = y; this.head = Math.PI / 2;
-    this.lift = 0; this.sq = 0; this.cyc = 0; this.walking = false; this.busy = false; this.asleep = false; this.look = [0, 0.4];
+    this.lift = 0; this.sq = 0; this.cyc = 0; this.wig = 0; this.walking = false; this.busy = false; this.asleep = false; this.look = [0, 0.4];
     this.sh = document.createElement('div'); this.sh.className = 'pet-shadow';
     this.el = document.createElement('div'); this.el.className = 'pet';
     this.spr = document.createElement('div');
@@ -104,7 +104,7 @@ class Pet {
   place() {
     const a = this.a, h = this.px / 2, L = this.lift, along = 1 + this.sq * 0.5, across = 1 - this.sq * 0.25;
     if (a.stand) {
-      const roll = this.walking ? 0.14 * Math.sin(this.cyc) : 0, sway = this.walking ? 3 * K * Math.sin(this.cyc) : 0;
+      const roll = this.walking ? 0.14 * Math.sin(this.cyc) : this.wig, sway = this.walking ? 3 * K * Math.sin(this.cyc) : 0;
       this.el.style.transformOrigin = `${h}px ${h + this.feet}px`;
       this.el.style.transform = `translate(${this.x + sway - h}px,${this.y - L - this.feet - h}px) rotate(${roll}rad) scale(${(this.flip ? -1 : 1) * across},${along})`;
       const sh = Math.max(0.6, 1 - L / K / 160), rx = a.body * 0.9 * K * sh, ry = a.body * 0.24 * K;
@@ -112,7 +112,7 @@ class Pet {
     } else {
       const grow = 1 + L / K / 260, hd = this.col * 45 - 90 + this.rest;
       this.el.style.transformOrigin = '50% 50%';
-      this.el.style.transform = `translate(${this.x - L * 0.25 - h}px,${this.y - L * 0.6 - h}px) rotate(${hd}deg) scale(${along * grow},${across * grow}) rotate(${-hd}deg) rotate(${this.rest}deg)`;
+      this.el.style.transform = `translate(${this.x - L * 0.25 - h}px,${this.y - L * 0.6 - h}px) rotate(${hd}deg) scale(${along * grow},${across * grow}) rotate(${-hd}deg) rotate(${this.rest + this.wig * 57.3}deg)`;
       const [hl, hw, shift] = a.shadow, up = L / K, shr = Math.max(0.55, 1 - up / 160), rad = hd * Math.PI / 180;
       const cx = this.x + (3 + up * 0.35) * K - Math.cos(rad) * shift * K, cy = this.y + (5 + up * 0.45) * K - Math.sin(rad) * shift * K;
       const rx = hl * K * shr, ry = hw * K * shr;
@@ -227,6 +227,23 @@ class Pet {
     }
     this.settle(); this.face(0, 1);
   }
+  // README: pick it up and it dangles under the cursor and kicks its legs; let go and it falls and lands with a squash
+  grab() { this.held = true; this.busy = true; this.asleep = false; this.closed = null; this.ground = this.y; this.t0 = performance.now(); this.face(0, 1); sfx('pickup'); }
+  holdAt(px, py) {
+    const y = py + (this.a.stand ? this.px * 0.1 : this.px * 0.32);
+    if (y > this.ground) this.ground = y;
+    const t = (performance.now() - this.t0) / 1000;
+    this.x = px; this.y = this.ground; this.lift = this.ground - y; this.sq = 0.08;
+    this.wig = (this.a.stand ? 0.15 : 0.12) * Math.sin(t * 17); this.cell('held', Math.floor(t * 8)); this.place();
+  }
+  async drop() {
+    const h0 = this.lift, ms = Math.sqrt(2 * Math.max(h0, 1) / G) * 1000;
+    this.wig = 0;
+    await this.anim(ms, t => { this.lift = h0 * (1 - t * t); this.sq = 0.15; this.cell(this.a.r.air !== undefined ? 'air' : 'held', 0); this.place(); });
+    sfx('drop'); this.jiggle();
+    await this.anim(260, t => { this.lift = 0; this.sq = -0.3 * Math.exp(-6 * t) * Math.cos(12 * t); this.cell(this.a.r.land !== undefined ? 'land' : 'idle'); this.place(); });
+    this.held = false; this.busy = false; this.settle(); this.face(0, 1);
+  }
   sleep(on) { this.asleep = on; if (on) { this.face(0, 1); if (this.a.r.sleep !== undefined) this.cell('sleep'); else this.paint(); } else this.settle(); }
 }
 
@@ -242,6 +259,7 @@ addEventListener('pointermove', e => {
 function bubble(layer, x, y, text, ms = 2600) {
   const b = document.createElement('div'); b.className = 'bubble'; b.textContent = text;
   b.style.left = x + 'px'; b.style.top = y + 'px'; layer.appendChild(b);
+  const w = b.offsetWidth / 2 + 6; b.style.left = Math.min(Math.max(x, w), layer.clientWidth - w) + 'px'; // never past the screen's edge
   setTimeout(() => b.remove(), ms); return b;
 }
 
