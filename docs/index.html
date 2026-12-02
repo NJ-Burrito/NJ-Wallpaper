@@ -213,13 +213,14 @@ const L={
   ver:(v,d)=>`آخر إصدار: ${v}، ${d}.`}};
 const NAMES={frog:['Frog','الضفدع'],cricket:['Cricket','صرصار الليل'],lizard:['Lizard','السحلية'],penguin:['Penguin','البطريق']};
 
-let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en',gen=0,sound=false,rel=null;
+let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en',gen=0,sound=true,rel=null; // sound on by default (owner 2026-12-02)
 const page=document.getElementById('page'),AR=()=>lang==='ar';
 
 // ---- sound: off until asked (the app is muted on first run too). The reveal has a pencil on paper, a sound from outside the app.
-let pen=null;const VOL=.6; // master volume (owner 2026-12-02: at least 30 % quieter)
-function play(n,vol=.6){if(!sound||!n)return;const a=new Audio(`site/sfx/${n}.wav`);a.volume=vol*VOL;a.play().catch(()=>{});}
-function penOn(on){if(on&&!sound)return;if(on){pen=pen||new Audio('site/sfx/pencil_write.wav');pen.loop=true;pen.volume=.5*VOL;pen.currentTime=0;pen.play().catch(()=>{});}else if(pen)pen.pause();}
+let pen=null,penWant=false;const VOL=.6,PETS_VOL=.7; // master volume (owner 2026-12-02: at least 30 % quieter); the animals' own sounds 30 % under that
+function play(n,vol=.6){if(!sound||!n)return;const a=new Audio(`site/sfx/${n}.wav`);a.volume=vol*VOL*PETS_VOL;a.play().catch(()=>{});}
+function penOn(on){penWant=on;if(on&&!sound)return;if(on){pen=pen||new Audio('site/sfx/pencil_write.wav');pen.loop=true;pen.volume=.5*VOL;pen.currentTime=0;pen.play().catch(()=>{});}else if(pen)pen.pause();}
+['pointerdown','keydown','touchstart'].forEach(t=>addEventListener(t,()=>{if(sound&&penWant&&pen&&pen.paused)pen.play().catch(()=>{});},{once:true,passive:true}));
 window.petSfx=n=>play(n,.45);
 
 // ---- the sky: three soft lights in the colours of your hour, stars after dark
