@@ -9,92 +9,258 @@
 @font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
 @font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Thmanyah Serif Display";src:url(site/fonts/thmanyahserifdisplay-Black.woff2) format("woff2");font-weight:900;font-display:swap}
-:root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;font-family:'Thmanyah Sans','Segoe UI Variable','Segoe UI',sans-serif}
+:root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;--card:#0F2630;font-family:'Thmanyah Sans','Segoe UI Variable','Segoe UI',sans-serif}
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--text);overflow-x:hidden}
+body{background:var(--bg);color:var(--text);overflow-x:hidden;touch-action:manipulation}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 /* the wallpaper is the page; the pets write on it with the app's own marker */
-.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:14px clamp(18px,4vw,56px);font-size:18px;
+.top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px clamp(14px,4vw,56px);font-size:18px;
   background:linear-gradient(var(--bg) 70%,transparent)}
 .top b{display:flex;gap:10px;align-items:center}.top img{width:32px;height:32px;border-radius:8px}
-.top nav{display:flex;gap:10px;align-items:center}
+.top nav{display:flex;gap:8px;align-items:center}
 .top a,.top button{all:unset;cursor:pointer;padding:8px 14px;border-radius:9px;font-weight:700}
+.top a:focus-visible,.top button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .top .dl{background:var(--acc);color:var(--on-acc)}
 .top button{background:#143340}
+.top button[aria-pressed=true]{background:#1F4A5C;color:#FFD7CC}
 .line{position:relative;min-height:68vh;display:flex;align-items:center;padding:0 clamp(18px,6vw,110px)}
 .line:first-of-type{min-height:86vh}
+.season{position:absolute;top:12vh;inset-inline-start:clamp(18px,6vw,110px);font-size:18px;color:var(--mute);max-width:44ch;line-height:1.5}
 .ink{position:relative;font-family:'Thmanyah Serif Display',serif;font-weight:900;line-height:1.02;white-space:pre-line;
   font-size:var(--fs,clamp(44px,7vw,118px));color:var(--c);transform:rotate(var(--r,0deg));clip-path:inset(0 100% 0 0);max-width:15ch}
 [dir=rtl] .ink{clip-path:inset(0 0 0 100%)}
 .ink.done{clip-path:none!important}
-.note{position:absolute;font-size:18px;color:var(--mute);max-width:36ch;line-height:1.5;inset-inline-end:clamp(18px,6vw,110px);bottom:9vh;opacity:0;transition:opacity .6s .2s}
+.note{position:absolute;font-size:18px;color:var(--mute);max-width:38ch;line-height:1.5;inset-inline-end:clamp(18px,6vw,110px);bottom:9vh;opacity:0;transition:opacity .6s .2s}
 .line.shown .note{opacity:1}
 .sig{display:block;margin-top:16px;font-family:'Thmanyah Sans',sans-serif;font-weight:700;font-size:20px;color:var(--mute);transform:rotate(-2deg)}
-.pet{z-index:3}
+.pet{z-index:3;cursor:pointer}
+.food{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-50%)}
+.bubble{position:absolute;z-index:4;transform:translate(-50%,-100%);background:var(--text);color:var(--bg);font-weight:700;font-size:18px;line-height:1.3;
+  padding:8px 13px;border-radius:14px;white-space:nowrap;max-width:86vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+/* the playground: type a file name, a pet reads it with the app's own line */
+.try{position:relative;min-height:70vh;display:grid;place-items:center;padding:150px clamp(18px,6vw,110px) 60px}
+.sheet{width:min(560px,100%);background:var(--card);border:1px solid rgba(190,225,230,.16);border-radius:16px;padding:22px;transform:rotate(-1deg)}
+.sheet label{display:block;font-size:18px;line-height:1.5;margin-bottom:12px}
+.sheet input{width:100%;font:inherit;font-size:22px;padding:12px 14px;border-radius:10px;border:1px solid rgba(190,225,230,.3);background:var(--bg);color:var(--text)}
+.who{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.who button{font:inherit;font-size:16px;font-weight:700;padding:7px 13px;border-radius:999px;border:1px solid rgba(190,225,230,.3);background:transparent;color:var(--text);cursor:pointer}
+.who button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.sheet .hint{margin-top:12px;font-size:16px;color:var(--mute);line-height:1.5}
 .endcap{min-height:70vh;display:grid;place-items:center;text-align:center;padding:40px 20px}
 .endcap .cta{display:inline-flex;flex-direction:column;gap:6px;align-items:center;background:var(--acc);color:var(--on-acc);font-weight:900;font-size:28px;padding:22px 34px;border-radius:16px;text-decoration:none;transform:rotate(-1.5deg)}
 .endcap .cta small{font-size:17px;font-weight:500}
 .endcap p{margin-top:22px;font-size:18px;color:var(--mute)}
-.endcap code{display:block;margin-top:12px;font-size:16px;background:#0F2630;padding:12px 14px;border-radius:10px;color:#CFE2E4;direction:ltr;max-width:90vw;overflow:auto;white-space:nowrap}
-#tag{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);font-size:16px;color:var(--mute);background:rgba(8,22,28,.8);padding:6px 10px;border-radius:8px;z-index:9}
-@media (prefers-reduced-motion:reduce){.ink{clip-path:none!important}}
+.endcap .warn{color:#FFD166}
+.endcap code{display:block;margin:12px auto 0;font-size:16px;background:var(--card);padding:12px 14px;border-radius:10px;color:#CFE2E4;direction:ltr;max-width:90vw;overflow:auto;white-space:nowrap}
+footer{padding:28px clamp(18px,6vw,110px) 80px;font-size:16px;color:var(--mute);line-height:1.7;border-top:1px solid rgba(190,225,230,.12)}
+footer p+p{margin-top:6px}
+#hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);font-size:16px;color:var(--mute);background:rgba(8,22,28,.88);padding:6px 12px;border-radius:8px;z-index:9;transition:opacity .5s;white-space:nowrap}
+#hint.gone{opacity:0;pointer-events:none}
+@media (max-width:700px){
+  .line,.line:first-of-type{flex-direction:column;align-items:flex-start;justify-content:center;gap:28px;min-height:auto;padding-top:22vh;padding-bottom:12vh}
+  .line:first-of-type{padding-top:26vh}
+  .note,.season{position:static}
+  .note{margin-top:100px} /* room for the pet that sits under its line */
+  .season{order:-1;margin-bottom:-6px}
+  .top b span{display:none}
+  .top a,.top button{padding:8px 11px}
+}
+@media (prefers-reduced-motion:reduce){.ink{clip-path:none!important}.note{transition:none}}
 </style>
 </head>
 <body>
-<header class="top"><b><img src="site/logo-256.png" alt="">NJ-Wallpaper</b>
-  <nav><button id="lang"></button><a class="dl" id="dlTop" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe"></a></nav></header>
+<header class="top"><b><img src="site/logo-256.png" alt=""><span>NJ-Wallpaper</span></b>
+  <nav><button id="snd" aria-pressed="false"></button><button id="lang"></button><a class="dl" id="dlTop" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe"></a></nav></header>
 <main id="page"></main>
+<footer id="foot"></footer>
+<div id="hint"></div>
 <script src="site/pet.js"></script>
+<script src="site/verbs.js"></script>
 <script>
-// each line: who writes it, ink colour, tilt, and a small plain note under it
+const DL='https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe';
+// config.rs PetKind::resolve: Dec–Feb penguin, Mar–May frog, Jun–Aug cricket, Sep–Nov lizard
+const SEASON=['penguin','penguin','frog','frog','frog','cricket','cricket','cricket','lizard','lizard','lizard','penguin'];
+const NOW=new Date(),TODAY=SEASON[NOW.getMonth()],HR=NOW.getHours(),NIGHT=HR>=23||HR<6; // brain.rs: 23–06 asleep
+const TOUCH=matchMedia('(pointer:coarse)').matches,WIN=/Windows/.test(navigator.userAgent);
+const CALL={frog:'frog_croak',cricket:'cricket_chirp',lizard:'lizard_hiss',penguin:'penguin_noot'};
+const EAT={frog:'eat_gulp',lizard:'eat_crunch',cricket:'eat_nibble',penguin:'eat_gulp'};
+// what each one eats (README): flies, beetles, leaves, fish
+const FOOD={frog:'<svg width="26" height="20" viewBox="0 0 26 20"><ellipse cx="8" cy="6" rx="7" ry="4" fill="#CFE2E4" opacity=".7"/><ellipse cx="18" cy="6" rx="7" ry="4" fill="#CFE2E4" opacity=".7"/><ellipse cx="13" cy="12" rx="4" ry="6" fill="#222"/></svg>',
+ lizard:'<svg width="22" height="24" viewBox="0 0 22 24"><ellipse cx="11" cy="14" rx="7" ry="9" fill="#3A2A1A"/><path d="M11 5v18" stroke="#000" stroke-width="1.2"/><circle cx="11" cy="4" r="3" fill="#1A120B"/><path d="M4 10l-4-2M4 15l-4 1M4 20l-3 3M18 10l4-2M18 15l4 1M18 20l3 3" stroke="#1A120B" stroke-width="1.5"/></svg>',
+ cricket:'<svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 23C3 10 12 3 23 3c0 11-7 20-20 20z" fill="#8BC34A"/><path d="M3 23L19 7" stroke="#5B8A2E" stroke-width="1.5"/></svg>',
+ penguin:'<svg width="32" height="16" viewBox="0 0 32 16"><path d="M2 8c6-7 16-7 22 0-6 7-16 7-22 0z" fill="#9FC6D9"/><path d="M24 8l7-6v12z" fill="#7FA9BE"/><circle cx="7" cy="7" r="1.5" fill="#08161C"/></svg>'};
 const L={
- en:{lang:'ع',dl:'Download',lines:[
-  ['frog','#FF7A5C','-2deg','I live behind\nyour icons.','A light live wallpaper for Windows: your video, with its sound, or a picture, behind the desktop icons.'],
-  ['cricket','#F2B84B','1.5deg','I rename your files.\nIn a bubble.','It reads the names on your desktop and makes up new ones out loud. The real names stay as they are.'],
+ en:{lang:'ع',dl:'Download',snd:['Sound off','Sound on'],
+  pets:{frog:'the frog',cricket:'the cricket',lizard:'the lizard',penguin:'the penguin'},
+  season:(m,p)=>`${m}, so ${p} writes first. Each season has its animal, or you pick one.`,
+  lines:[
+  ['today','#FF7A5C','-2deg','I live behind\nyour icons.','A light live wallpaper for Windows: your video, with its sound, or a picture, behind the desktop icons.'],
+  ['cricket','#F2B84B','1.5deg','I rename your files.\nIn a bubble.','It reads the names on your desktop and makes up new ones out loud. The real names stay as they are.','try'],
   ['lizard','#5ED6B8','-1deg','I never move,\nchange or\ndelete one.','Pretend-only, by design. Checked by tests on every release.'],
+  ['frog','#7FB8FF','1deg','I bring real\npictures. Signed.','Online sources: Wallhaven (safe for work), NASA’s picture of the day, Wikimedia Commons, the NASA Image Library, the Cleveland Museum of Art, and your own Wallpaper Engine video subscriptions. Every picture shows its credit and licence. Nothing is generated.'],
   ['penguin','#E8F2F3','2deg','Music plays,\nI mute. You\nmaximise, I pause.','Playback rules for sound, full-screen, battery, battery saver and a locked screen: keep running, mute, pause or stop.'],
+  ['lizard','#C9A2FF','-1.5deg','I can’t stand\nthe penguin.','Two or three pets make a colony. Each has its own name, temper and opinions; they greet, follow and shoo each other. The lizard loves the sun, so the cold the penguin brings is too much.','colony'],
+  ['cricket','#FFD166','1deg','At night\nI go home.','Each pet has its own home: the penguin an igloo, the cricket a hut with a quilt. 06–10 sleepy, 10–18 lively, 18–23 in a nightcap, 23–06 asleep.'],
   ['frog','#B4E36B','-1.5deg','When I sleep,\nyour CPU rests.','A paused wallpaper puts the pet to sleep and the app does no work at all.']],
   sig:'signed, the frog (spring), the cricket (summer), the lizard (autumn), the penguin (winter)',
-  cta:'Download NJ-Wallpaper.exe',ctas:'one file · installs itself · free and MIT',or:'or in PowerShell:'},
- ar:{lang:'EN',dl:'تنزيل',lines:[
-  ['frog','#FF7A5C','2deg','أسكن خلف\nأيقوناتك.','خلفية حيّة خفيفة لويندوز: مقطعك بصوته، أو صورة، خلف أيقونات سطح المكتب.'],
-  ['cricket','#F2B84B','-1.5deg','أعيد تسمية ملفاتك.\nفي فقاعة.','يقرأ أسماء ملفاتك ويخترع لها أسماء جديدة بصوت عالٍ. الأسماء الحقيقية تبقى كما هي.'],
+  tryL:'Type a file name. A pet reads it the way it does on your desktop.',tryH:'Try .mp4, .pdf, .zip, .exe or a folder name. These are the app’s own lines.',
+  cta:'Download NJ-Wallpaper.exe',ctas:'one file · installs itself · free and MIT',or:'or in PowerShell:',
+  notWin:'It runs on Windows. Open this page on your PC to download it.',
+  off:'To remove it: NJ-Wallpaper.exe /uninstall stops it and removes autostart.',
+  hint:TOUCH?'Tap a pet. Double-tap to drop it some food.':'Click a pet. Double-click to drop it some food.',
+  foot:['Made by Nader Alzghoul (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">Source on GitHub</a> · MIT licence.',
+   'Sounds: real CC0 recordings from BigSoundBank and Freesound; the penguin’s noot is Nader’s own. Fonts: Thmanyah by شركة ثمانية, served for this site only.'],
+  ver:(v,d)=>`Latest release: ${v}, ${d}.`},
+ ar:{lang:'EN',dl:'تنزيل',snd:['الصوت مطفأ','الصوت يعمل'],
+  pets:{frog:['الضفدع','يكتب'],cricket:['صرصار الليل','يكتب'],lizard:['السحلية','تكتب'],penguin:['البطريق','يكتب']},
+  season:(m,p)=>`${m}، لذلك ${p[1]} ${p[0]} أولاً. لكل فصل حيوانه، أو تختار أنت.`,
+  lines:[
+  ['today','#FF7A5C','2deg','أسكن خلف\nأيقوناتك.','خلفية حيّة خفيفة لويندوز: مقطعك بصوته، أو صورة، خلف أيقونات سطح المكتب.'],
+  ['cricket','#F2B84B','-1.5deg','أعيد تسمية ملفاتك.\nفي فقاعة.','يقرأ أسماء ملفاتك ويخترع لها أسماء جديدة بصوت عالٍ. الأسماء الحقيقية تبقى كما هي.','try'],
   ['lizard','#5ED6B8','1deg','لا أنقل ملفاً،\nولا أغيّره،\nولا أحذفه.','يتظاهر فقط، عن قصد. وتتحقق من ذلك اختبارات في كل إصدار.'],
+  ['frog','#7FB8FF','-1deg','أجلب صوراً\nحقيقية. موقّعة.','مصادر على الإنترنت: Wallhaven (الآمنة للعمل)، وصورة اليوم من ناسا، وويكيميديا كومنز، ومكتبة صور ناسا، ومتحف كليفلاند للفنون، واشتراكاتك في Wallpaper Engine. كل صورة تُظهر صاحبها ورخصتها. لا شيء مُولَّد.'],
   ['penguin','#E8F2F3','-2deg','الموسيقى تعمل؟\nأصمت. كبّرت نافذة؟\nأتوقف.','قواعد تشغيل للصوت وملء الشاشة والبطارية وتوفير الطاقة والشاشة المقفلة: استمرار أو كتم أو إيقاف مؤقت أو إيقاف.'],
+  ['lizard','#C9A2FF','1.5deg','لا أطيق\nالبطريق.','حيوانان أو ثلاثة يصنعون مستعمرة. لكلٍّ اسمه ومزاجه وآراؤه، يتبادلون التحية ويتبع بعضهم بعضاً ويطرد بعضهم بعضاً. السحلية تحب الشمس، فلا تحتمل البرد الذي يجلبه البطريق.','colony'],
+  ['cricket','#FFD166','-1deg','في الليل\nأعود إلى بيتي.','لكل حيوان بيته: للبطريق كوخ ثلجي، ولصرصار الليل كوخ فيه لحاف. من 06 إلى 10 نعسان، ومن 10 إلى 18 نشيط، ومن 18 إلى 23 بقبعة النوم، ومن 23 إلى 06 نائم.'],
   ['frog','#B4E36B','1.5deg','حين أنام،\nيرتاح معالجك.','الخلفية المتوقفة تُنيم الحيوان، فلا يعمل البرنامج شيئاً.']],
   sig:'التوقيع: الضفدع (الربيع)، صرصار الليل (الصيف)، السحلية (الخريف)، البطريق (الشتاء)',
-  cta:'نزّل NJ-Wallpaper.exe',ctas:'ملف واحد · يثبّت نفسه · مجاني ورخصة MIT',or:'أو في PowerShell:'}};
-let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en';
-const page=document.getElementById("page");
+  tryL:'اكتب اسم ملف، ويقرؤه حيوان كما يفعل على سطح مكتبك.',tryH:'جرّب ‎.mp4 أو ‎.pdf أو ‎.zip أو ‎.exe أو اسم مجلد. هذه جمل البرنامج نفسها.',
+  cta:'نزّل NJ-Wallpaper.exe',ctas:'ملف واحد · يثبّت نفسه · مجاني ورخصة MIT',or:'أو في PowerShell:',
+  notWin:'يعمل على ويندوز. افتح هذه الصفحة على حاسوبك لتنزّله.',
+  off:'لإزالته: الأمر NJ-Wallpaper.exe /uninstall يوقفه ويلغي تشغيله التلقائي.',
+  hint:TOUCH?'المس حيواناً. المس مرتين لتُسقط له طعاماً.':'انقر على حيوان. انقر مرتين لتُسقط له طعاماً.',
+  foot:['صنعه نادر الزغول (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">الشيفرة على GitHub</a> · رخصة MIT.',
+   'الأصوات: تسجيلات حقيقية برخصة CC0 من BigSoundBank وFreesound، و«نوت» البطريق بصوت نادر نفسه. الخطوط: ثمانية من شركة ثمانية، لهذا الموقع فقط.'],
+  ver:(v,d)=>`آخر إصدار: ${v}، ${d}.`}};
+const NAMES={frog:['Frog','الضفدع'],cricket:['Cricket','صرصار الليل'],lizard:['Lizard','السحلية'],penguin:['Penguin','البطريق']};
+
+let lang=new URLSearchParams(location.search).get('lang')==='ar'?'ar':'en',gen=0,sound=false,rel=null;
+const page=document.getElementById('page');
+
+// sound stays off until asked (the app is muted on first run too); Audio is made only after the click
+let pen=null;
+function play(n,vol=.6){if(!sound)return;const a=new Audio(`site/sfx/${n}.wav`);a.volume=vol;a.play().catch(()=>{});}
+function penOn(on){if(!sound&&on)return;if(on){pen=pen||new Audio('site/sfx/marker_scribble.wav');pen.loop=true;pen.volume=.35;pen.play().catch(()=>{});}else if(pen)pen.pause();}
+
 function build(){
+  gen++;penOn(false);
   const t=L[lang],rtl=lang==='ar';document.documentElement.lang=lang;document.documentElement.dir=rtl?'rtl':'ltr';
   document.getElementById('lang').textContent=t.lang;document.getElementById('dlTop').textContent=t.dl;
-  page.innerHTML=t.lines.map(([s,c,r,txt,note],i)=>`<section class="line" data-s="${s}"><div class="ink" style="--c:${c};--r:${r}${i===0?'':';--fs:clamp(38px,5.6vw,96px)'}">${txt}${i===t.lines.length-1?`<span class="sig">${t.sig}</span>`:''}</div><p class="note">${note}</p></section>`).join('')+
-   `<section class="endcap"><div><a class="cta" href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe">${t.cta}<small>${t.ctas}</small></a>
-    <p>${t.or}</p><code>irm https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe -OutFile NJ-Wallpaper.exe; Start-Process .\\NJ-Wallpaper.exe</code></div></section>`;
-  check();
+  document.getElementById('snd').textContent=t.snd[+sound];document.getElementById('snd').setAttribute('aria-pressed',sound);
+  const month=new Intl.DateTimeFormat(rtl?'ar-JO':'en',{month:'long'}).format(NOW);
+  page.innerHTML=t.lines.map(([s,c,r,txt,note,extra],i)=>{
+    const sp=s==='today'?TODAY:s;
+    return `<section class="line" data-s="${sp}"${extra?` data-x="${extra}"`:''}>${i===0?`<p class="season">${t.season(month,t.pets[TODAY])}</p>`:''}<div class="ink" style="--c:${c};--r:${r}${i===0?'':';--fs:clamp(38px,5.6vw,96px)'}">${txt}${i===t.lines.length-1?`<span class="sig">${t.sig}</span>`:''}</div><p class="note">${note}</p></section>`+
+     (extra==='try'?`<section class="try"><div class="sheet"><label for="fname">${t.tryL}</label><input id="fname" value="Holiday.mp4" maxlength="40" autocomplete="off" spellcheck="false" dir="auto"><div class="who" role="group">${Object.keys(NAMES).map(k=>`<button type="button" data-p="${k}" aria-pressed="${k==='cricket'}">${NAMES[k][+rtl]}</button>`).join('')}</div><p class="hint">${t.tryH}</p></div></section>`:'');
+  }).join('')+
+   `<section class="endcap"><div><a class="cta" href="${DL}">${t.cta}<small>${t.ctas}</small></a>${WIN?'':`<p class="warn">${t.notWin}</p>`}
+    <p>${t.or}</p><code>irm ${DL} -OutFile NJ-Wallpaper.exe; Start-Process .\\NJ-Wallpaper.exe</code><p>${t.off}</p></div></section>`;
+  const f=document.getElementById('foot');f.innerHTML=t.foot.map(x=>`<p>${x}</p>`).join('')+'<p id="ver"></p>';showVer();
+  const h=document.getElementById('hint');h.textContent=t.hint;
+  setupTry();
+  document.fonts.ready.then(check); // measure the ink only once the display face is in
 }
 // start a line once its middle is on screen (plain scroll check: IntersectionObserver missed the first line on load)
 function check(){const rtl=lang==='ar';page.querySelectorAll('.line:not([data-go])').forEach(l=>{const r=l.getBoundingClientRect();
   if(r.top<innerHeight*0.6&&r.bottom>innerHeight*0.3){l.dataset.go=1;write(l,rtl);}});}
 addEventListener('scroll',check,{passive:true});addEventListener('resize',check);
+
+function say(sec,p,text,ms=2600){if(p.b)p.b.remove();p.b=bubble(sec,p.x,p.y-p.size*.5,text,ms);}
+function meet(sec,p){p.el.addEventListener('pointerdown',e=>{e.stopPropagation();poke(sec,p);});
+  p.el.setAttribute('role','button');p.el.tabIndex=0;p.el.setAttribute('aria-label',NAMES[p.species][+(lang==='ar')]);
+  p.el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();poke(sec,p);}});}
+function nap(sec,p){if(!NIGHT||!p.a.r.sleep)return;p.asleep=true;p.face(0,1);p.cell('sleep');say(sec,p,'z z',4000);}
+
 // the pet walks the line with its pen; the ink is wiped in right behind it
 async function write(sec,rtl){
-  const ink=sec.querySelector('.ink');sec.classList.add('shown');
-  if(REDUCED){ink.classList.add('done');return;}
+  const g=gen,ink=sec.querySelector('.ink');sec.classList.add('shown');
   const box=ink.getBoundingClientRect(),sb=sec.getBoundingClientRect();
-  const x0=rtl?box.right-sb.left:box.left-sb.left, x1=rtl?box.left-sb.left:box.right-sb.left, y=box.bottom-sb.top+10;
-  const pet=new Pet(sec,sec.dataset.s,x0,y,96,"site/pets/");pet.face(rtl?-1:1,0);
-  const ms=Math.max(1400,Math.abs(x1-x0)*3.2);
-  await pet.anim(ms,t=>{
+  const x0=rtl?box.right-sb.left:box.left-sb.left, x1=rtl?box.left-sb.left:box.right-sb.left, y=box.bottom-sb.top+38;
+  const end=Math.min(Math.max(48,x1+(rtl?-40:40)),sb.width-48);
+  if(REDUCED){ink.classList.add('done');const p=new Pet(sec,sec.dataset.s,end,y,96,'site/pets/');p.face(0,1);sec._pet=p;meet(sec,p);return after(sec,p,g);}
+  const pet=new Pet(sec,sec.dataset.s,x0,y,96,'site/pets/');pet.face(rtl?-1:1,0);sec._pet=pet;pet.busy=true;
+  const ms=Math.max(1400,Math.abs(x1-x0)*3.2);penOn(true);
+  await pet.anim(ms,t=>{if(g!==gen)return;
     pet.x=x0+(x1-x0)*t;pet.y=y+Math.sin(t*40)*3;
     pet.cell(pet.a.r.write!==undefined?'write':pet.a.hop?(Math.floor(t*30)%2?'crouch':'idle'):'walk',Math.floor(t*40));pet.place();
     const p=(t*100).toFixed(1);ink.style.clipPath=rtl?`inset(0 0 0 ${100-p}%)`:`inset(0 ${100-p}% 0 0)`;
   });
+  if(g!==gen)return;penOn(false);
   ink.classList.add('done');pet.cell('idle');pet.face(0,1);
-  // then it sits under its own line and looks at the reader
-  await pet.go(x1+(rtl?-40:40),y);pet.face(0,1);
+  await pet.go(end,y);pet.face(0,1);pet.busy=false;meet(sec,pet);
+  after(sec,pet,g);
 }
-document.getElementById('lang').onclick=()=>{lang=lang==='ar'?'en':'ar';build();scrollTo(0,0);};
+// what a line does once written: the colony scene, or the night nap
+async function after(sec,p,g){
+  if(sec.dataset.x==='colony'){
+    const w=sec.getBoundingClientRect().width,rtl=lang==='ar',sx=rtl?40:w-40;
+    const pg=new Pet(sec,'penguin',sx,p.y,96,'site/pets/');await wait(300);if(g!==gen)return;
+    await pg.walk(p.x+(sx>p.x?130:-130),p.y);if(g!==gen)return;pg.face(p.x-pg.x,0);meet(sec,pg);
+    p.face(p.x-pg.x,0);p.cell('idle');play(CALL.lizard);say(sec,p,'#!');await wait(900);if(g!==gen)return;
+    p.busy=true;await p.go(p.x+(p.x>pg.x?90:-90),p.y);p.face(0,1);p.busy=false;
+  }
+  nap(sec,p);
+}
+
+// README: one click happy, three in a few seconds annoyed, five angry (turns its back and keeps away); at night it grumbles and sleeps on
+async function poke(sec,p){
+  if(p.busy)return;const t=performance.now();p.hits=(p.hits||[]).filter(x=>t-x<4000);p.hits.push(t);const n=p.hits.length;
+  play(CALL[p.species]);
+  if(p.asleep){say(sec,p,lang==='ar'?'همم… z z':'hmph… z z');return;}
+  p.busy=true;
+  if(n>=5){say(sec,p,'#@!');p.face(0,-1);p.cell('idle');await wait(700);
+    const away=p.x<sec.getBoundingClientRect().width/2?110:-110;await p.go(p.x+away,p.y);p.face(0,-1);p.hits=[];}
+  else if(n>=3){say(sec,p,'…');p.face(0,-1);await wait(900);p.face(0,1);}
+  else{say(sec,p,'♪',1400);await p.hop(p.x,p.y);p.face(0,1);}
+  p.busy=false;
+}
+// double-click (double-tap) an empty spot: food falls, the line's pet goes and eats it
+page.addEventListener('dblclick',async e=>{
+  const sec=e.target.closest('.line');if(!sec||!sec._pet||e.target.closest('.pet'))return;
+  const p=sec._pet;if(p.busy)return;
+  document.getElementById('hint').classList.add('gone');
+  const r=sec.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  const f=document.createElement('div');f.className='food';f.innerHTML=FOOD[p.species];sec.appendChild(f);
+  f.style.left=x+'px';f.style.top=y+'px';
+  if(!REDUCED)await f.animate([{transform:'translate(-50%,-140%) rotate(-20deg)',opacity:0},{transform:'translate(-50%,-50%) rotate(0)',opacity:1}],{duration:380,easing:'cubic-bezier(.3,0,.7,1)'}).finished;
+  play('drop',.4);
+  p.busy=true;p.asleep=false;const side=p.x<x?-38:38;await p.go(x+side,y);
+  p.face(x-p.x,0);p.cell('eat');play(EAT[p.species]);await wait(450);f.remove();p.cell('idle');p.face(0,1);p.hits=[];
+  say(sec,p,'♪',1200);p.busy=false;nap(sec,p);
+});
+
+// the playground pet: the app's own line for this kind of file (verbs.rs: class_of + stem + line)
+function setupTry(){
+  const sec=page.querySelector('.try');if(!sec)return;
+  const inp=sec.querySelector('#fname'),sheet=sec.querySelector('.sheet');let sp='cricket',p=null,tm=0;
+  const spot=()=>{const r=sheet.getBoundingClientRect(),s=sec.getBoundingClientRect(),rtl=lang==='ar';return [rtl?r.right-s.left-60:r.left-s.left+60,r.top-s.top-44];};
+  const read=async()=>{
+    const g=gen;await document.fonts.ready;if(g!==gen)return;
+    if(!p){const [x,y]=spot();p=new Pet(sec,sp,x,y,96,'site/pets/');p.face(0,1);meet(sec,p);sec._pet=p;}
+    if(p.species!==sp){p.setSpecies(sp);p.face(0,1);p.el.setAttribute('aria-label',NAMES[sp][+(lang==='ar')]);}
+    const name=inp.value.trim();if(!name){p.b&&p.b.remove();return;}
+    const dot=name.lastIndexOf('.'),e=dot>0?name.slice(dot+1).toLowerCase():'';
+    const cls=e?(EXT[e]||'other'):'folder',stem=e&&cls!=='other'?name.slice(0,dot):name;
+    const line=cls==='other'?(lang==='ar'?'«{n}»':'{n}'):SAYS[sp][cls][+(lang==='ar')];
+    play(CALL[sp]);say(sec,p,line.replace('{n}',stem),6000);
+    if(!p.busy){p.busy=true;await p.hop(p.x,p.y);p.face(0,1);p.busy=false;}
+  };
+  inp.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(read,380);});
+  sec.querySelectorAll('.who button').forEach(b=>b.onclick=()=>{sp=b.dataset.p;sec.querySelectorAll('.who button').forEach(o=>o.setAttribute('aria-pressed',o===b));read();});
+  // first line once the sheet is on screen
+  const look=()=>{const r=sec.getBoundingClientRect();if(r.top<innerHeight*.7&&r.bottom>0){removeEventListener('scroll',look);read();}};
+  addEventListener('scroll',look,{passive:true});look();
+}
+
+// latest version from GitHub; hidden when the API does not answer
+function showVer(){const el=document.getElementById('ver');if(!el)return;
+  if(rel){el.textContent=L[lang].ver(rel.tag,new Intl.DateTimeFormat(lang==='ar'?'ar-JO':'en-GB',{dateStyle:'long'}).format(rel.d));return;}
+  if(rel===false)return;rel=false;
+  fetch('https://api.github.com/repos/NJ-Burrito/NJ-Wallpaper/releases/latest').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.tag_name){rel={tag:j.tag_name,d:new Date(j.published_at)};showVer();}}).catch(()=>{});}
+
+document.getElementById('lang').onclick=()=>{lang=lang==='ar'?'en':'ar';scrollTo(0,0);build();};
+document.getElementById('snd').onclick=()=>{sound=!sound;const b=document.getElementById('snd');b.textContent=L[lang].snd[+sound];b.setAttribute('aria-pressed',sound);if(sound)play(CALL[TODAY]);else penOn(false);};
 build();
 </script>
 </body>
