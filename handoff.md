@@ -138,8 +138,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
-- **Search, needs Nader's accounts:** Search Console (submit `https://nj-burrito.github.io/sitemap.xml`), Bing Webmaster Tools,
-  listings (AlternativeTo, winget, awesome lists). Optional on-page: `/ar/` page, facts list, question headings,
+- **Search (2026-12-03):** sitemap submitted in Search Console, site imported into Bing Webmaster Tools, IndexNow pinged, AlternativeTo listing in its review queue (free queue, slow). winget needs a silent install and an uninstall entry in the app first; awesome lists need 50+ stars. Optional on-page: `/ar/` page, facts list, question headings,
   `softwareVersion`/`datePublished`, IndexNow key. First AI-visibility wave (`ai_visibility.py`, ~110-160k tokens) only when he asks.
 
 0. **Nader tries v0.2.8 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
