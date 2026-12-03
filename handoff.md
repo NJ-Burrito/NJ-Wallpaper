@@ -19,7 +19,7 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
   (kept out of git: `docs/` is served publicly; written before the fixes in `9b3ba1b`).
   The site was checked in a desktop browser only; no sound heard by anyone.
 - **2026-12-02 website concepts + GitHub tidy:** three local site concepts (not published, not in the repo) at
-  `Desktop\NJ-Wallpaper site concepts\index.html`: A the page is a live desktop (recommended), B the clock picks the pet,
+  `Desktop\NJ-Wallpaper site concepts\index.html` (recycled 2026-12-03, the site is live): A the page is a live desktop (recommended), B the clock picks the pet,
   C written by the pets. All animate the app's real sprite sheets; no GIF hero (Nader: not yet). README gained a section
   for colony, toys, scribbles and homes; repo description and topics set. Arabic strings in the concepts are not proofread.
 - **v0.2.8 released** 2026-12-01 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.2.8. Desktop exe and the installed copy are
