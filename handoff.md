@@ -7,12 +7,17 @@ NJ-Wallpaper: a very light Rust live wallpaper for Windows, built for Nader's la
 - Wallpapers are **never generated**: online sources or Nader's own files.
 - Pets by season: frog = spring, cricket = summer, lizard = autumn, penguin = winter.
 - Public on GitHub for updates only (Nader 2026-11-30): repo `NJ-Burrito/NJ-Wallpaper`, releases carry
-  `NJ-Wallpaper.exe`; the app checks `releases/latest`. **Website: later**, not started.
+  `NJ-Wallpaper.exe`; the app checks `releases/latest`. Website live: https://nj-burrito.github.io/NJ-Wallpaper/.
 
 Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Horizon), `docs/research/2026-11-29-wallpaper-sources.md`.
 
 ## current state
 
+- **2026-12-03 website and search:** own 404 page (`docs/404.html`), English text prerendered into the raw HTML
+  (`tools/site-prerender.py`, re-run after editing the page's lines), sitemap, llms.txt, og.png, JSON-LD, 14 repo topics.
+  Website Arabic proofread. SEO/AEO audit: hard gates pass; local-only report `docs/superpowers/aeo-geo-audit-2026-12-03.md`
+  (kept out of git: `docs/` is served publicly; written before the fixes in `9b3ba1b`).
+  The site was checked in a desktop browser only; no sound heard by anyone.
 - **2026-12-02 website concepts + GitHub tidy:** three local site concepts (not published, not in the repo) at
   `Desktop\NJ-Wallpaper site concepts\index.html`: A the page is a live desktop (recommended), B the clock picks the pet,
   C written by the pets. All animate the app's real sprite sheets; no GIF hero (Nader: not yet). README gained a section
@@ -133,6 +138,10 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
+- **Search, needs Nader's accounts:** Search Console (submit `https://nj-burrito.github.io/sitemap.xml`), Bing Webmaster Tools,
+  listings (AlternativeTo, winget, awesome lists). Optional on-page: `/ar/` page, facts list, question headings,
+  `softwareVersion`/`datePublished`, IndexNow key. First AI-visibility wave (`ai_visibility.py`, ~110-160k tokens) only when he asks.
+
 0. **Nader tries v0.2.8 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 
 1. **Nader installs v0.2.0 and looks at it live:** double-click `Desktop\NJ-Wallpaper.exe`. Then check by
@@ -162,6 +171,6 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    ring + cross round the penguin and its reaction, master volume 0.6, lines for per-screen, drag (pick up), ball toy, Rust + CPU
    (measurements/2026-11-29-phase1.md, frog rows), Arabic line-heights. `?hour=23` checks the night by day.
    Hero GIF done (`688034d`): assets/hero.gif from tools/hero (HyperFrames film + designed wallpapers; SPEC.md has the commands).
-   README rewritten ADHD-friendly (`f4f7b59`). Open: Arabic strings unproofread; not seen on a real phone; no sound heard by anyone. For the next release: bump
+   README rewritten ADHD-friendly (`f4f7b59`). Open: not seen on a real phone; no sound heard by anyone. For the next release: bump
    `Cargo.toml` version, `cargo build --release`, `gh release create vX.Y.Z target\release\NJ-Wallpaper.exe`
    (the tag must equal the exe's version or every check re-offers it).
