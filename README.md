@@ -2,6 +2,11 @@
 
 <p align="center"><img src="assets/hero.gif" width="960" alt="A frog on a live wallpaper leaps away from the cursor, gets picked up, dangles, is dropped and turns its back; then Next wallpaper in the tray switches the night pond to a sunny field."></p>
 
+<p align="center"><a href="https://nj-burrito.github.io/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nj-signature-dark.gif">
+  <img src="assets/nj-signature-light.gif" alt="Nader Alzghoul's signature" width="360">
+</picture></a></p>
+
 <p align="center"><img src="assets/logo-256.png" width="72" alt="NJ-Wallpaper logo"><br><b>A light live wallpaper for Windows, with a small pet that lives on it and only pretends.</b><br>
 Free and open source (MIT) · by Nader Alzghoul (NJ-Burrito) · <a href="https://nj-burrito.github.io/NJ-Wallpaper/">website</a></p>
 
@@ -103,11 +108,6 @@ Each animal has its own gait, food and words:
 ## 👤 Made by
 
 **Nader Alzghoul** ([NJ-Burrito](https://github.com/NJ-Burrito)), owner and author. QA Automation Engineer in Amman.
-
-<a href="https://nj-burrito.github.io/"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/nj-signature-dark.gif">
-  <img src="assets/nj-signature-light.gif" alt="Nader Alzghoul's signature" width="360">
-</picture></a>
 
 [Portfolio](https://nj-burrito.github.io/) · other free tools:
 [NJ-Kit](https://github.com/NJ-Burrito/NJ-Kit) ·
