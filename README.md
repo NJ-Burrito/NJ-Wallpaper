@@ -10,6 +10,24 @@
 <p align="center"><img src="assets/logo-256.png" width="72" alt="NJ-Wallpaper logo"><br><b>A light live wallpaper for Windows, with a small pet that lives on it and only pretends.</b><br>
 Free and open source (MIT) · by Nader Alzghoul (NJ-Burrito) · <a href="https://nj-burrito.github.io/NJ-Wallpaper/">website</a></p>
 
+<p align="center">
+  <a href="https://nj-burrito.github.io/NJ-Wallpaper/"><img src="https://img.shields.io/badge/website-nj--burrito.github.io%2FNJ--Wallpaper-FF7A5C?labelColor=08161C" alt="website: nj-burrito.github.io/NJ-Wallpaper"></a>
+  <a href="https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest"><img src="https://img.shields.io/github/v/release/NJ-Burrito/NJ-Wallpaper?label=release&color=FF7A5C&labelColor=08161C" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FF7A5C?labelColor=08161C" alt="license: MIT"></a>
+  <img src="https://img.shields.io/badge/pets-4-FF7A5C?labelColor=08161C" alt="pets: 4">
+</p>
+
+<details>
+<summary>🏷️ More badges</summary>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-FF7A5C?labelColor=08161C" alt="Windows: 10 | 11">
+  <img src="https://img.shields.io/badge/Rust-Direct3D%2011-FF7A5C?labelColor=08161C" alt="Rust: Direct3D 11">
+  <a href="https://github.com/NJ-Burrito/NJ-Wallpaper/stargazers"><img src="https://img.shields.io/github/stars/NJ-Burrito/NJ-Wallpaper?style=social" alt="Stars"></a>
+</p>
+
+</details>
+
 ## ⚡ Install in one line
 
 ```powershell
