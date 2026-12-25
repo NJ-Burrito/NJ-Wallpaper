@@ -1,6 +1,6 @@
 /* NJ-Wallpaper settings window: design tokens ("Dusk Horizon").
    Drop-in for src/settings/ui/style.css :root. Dark is the default; light follows the system or [data-theme].
-   Fonts are NEVER bundled: Thmanyah Sans is read from the user's installed fonts, Segoe UI is the fallback.
+   The face is NJ Sans (SIL OFL), shipped inside the app; Segoe UI is the fallback.
    Contrast (WCAG, measured): --text on --surface 13.7:1 dark / 16.9:1 light, --mute 7.2 / 6.5, --faint 5.7 / 5.3, --on-acc on --acc 7.4:1. */
 
 :root,
@@ -78,9 +78,9 @@
 }
 
 :root {
-  /* type: Thmanyah Sans for the UI (installed per user, never bundled); Segoe UI is the Windows fallback.
-     Arabic needs no second face: Thmanyah Sans carries both scripts. */
-  --font: "Thmanyah Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* type: NJ Sans for the UI (shipped with the app); Segoe UI is the Windows fallback.
+     Arabic needs no second face: NJ Sans carries both scripts. */
+  --font: "NJ Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;   /* paths, sizes, version only */
 
   /* type scale (px), 1.2 ratio, -2 rule already applied to the old 15/14/12 steps */

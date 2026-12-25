@@ -12,7 +12,7 @@ Source: `film/` (render: `node <hyperframes skill>/scripts/plugin-cli.mjs render
 | GIF | 960×540, 15 fps, 256-colour palette from the whole clip, target ≤ 8 MB, `assets/hero.gif` |
 | Pets | the app's own sprites, eyes, cheeks, shadows and gaits (`docs/site/pet.js`, made time-pure for the render) |
 | Wallpaper | two designed animated wallpapers, `assets/wallpapers.js` (Nader 2026-12-02: a designed mock, not footage): A a night pond, B a noon field; pure functions of time, 9.6 s loop |
-| Type | Thmanyah Sans (labels), Thmanyah Serif Display (end label) |
+| Type | NJ Sans (labels), NJ Serif Display (end label); copy the two variable woff2 from `docs/site/fonts/` into `film/assets/fonts/` |
 
 ## Shots (seconds)
 

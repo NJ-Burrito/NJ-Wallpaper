@@ -49,7 +49,7 @@ fn pet_module_has_no_writes() {
 /// registry is banned by the names of its calls instead, and everything else on the list stays banned.
 #[test]
 fn overlay_files_have_no_writes() {
-    let sources = [("overlay.rs", include_str!("overlay.rs")), ("layer.rs", include_str!("layer.rs"))];
+    let sources = [("overlay.rs", include_str!("overlay.rs")), ("layer.rs", include_str!("layer.rs")), ("house_font.rs", include_str!("house_font.rs"))];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "RegSetValue", "RegCreateKey", "RegDeleteKey", "RegDeleteValue", "RegOpenKey", "RegSetKeyValue", "RegCloseKey", "RegSaveKey", "RegLoadKey",
         "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",

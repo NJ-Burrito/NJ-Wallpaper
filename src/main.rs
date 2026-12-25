@@ -3,6 +3,7 @@ mod app;
 mod config;
 mod desktop;
 mod gfx;
+mod house_font;
 mod install;
 mod layer;
 mod media;

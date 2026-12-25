@@ -136,7 +136,7 @@ Each animal has its own gait, food and words:
 [Profile-Wrap](https://github.com/NJ-Burrito/Profile-Wrap) ·
 [Story-Wrap](https://github.com/NJ-Burrito/Story-Wrap) ·
 [NJ-Whip](https://github.com/NJ-Burrito/NJ-Whip) ·
-[Open Camera](https://github.com/NJ-Burrito/Open-Camera) ·
+[NJ-Camera](https://github.com/NJ-Burrito/NJ-Camera) ·
 [NJ-Font](https://github.com/NJ-Burrito/NJ-Font)
 
 <details>
@@ -164,7 +164,7 @@ The website lives in `docs/` (GitHub Pages). After changing the sprites or the p
 - **Video:** hardware decoding through Media Foundation's Media Engine; the Source Reader without a GPU.
 - **Stills:** decoded by WIC.
 - **Pet:** painted sprites from one source, `assets/pets/pets.html`, drawn with Direct2D; eyes, cheeks and shadows are drawn live.
-- **Speech bubbles:** DirectWrite in Thmanyah Sans, Arabic or English.
+- **Speech bubbles:** DirectWrite in NJ Sans (built into the program), Arabic or English.
 - **Icon map:** the desktop's own shell view (`IFolderView`), read-only, refreshed every 5 s.
 - **Settings:** a WebView2 page in its own short-lived process (`NJ-Wallpaper.exe /settings`).
 - **Updates:** the app reads `releases/latest`; when the tag is newer it downloads the release's `NJ-Wallpaper.exe` and runs it.
@@ -178,6 +178,6 @@ Specs and measurements: `docs/superpowers/` and `measurements/`.
 
 - **Sounds:** short real recordings, CC0, from BigSoundBank and Freesound. The penguin's voice, `penguin_noot.wav`, was recorded by Nader Alzghoul and is released with the project. Sources and licences per file: `assets/pets/sfx/CREDITS.md`.
 - **The website's pencil:** BigSoundBank "Pencil #1" (CC0).
-- **Fonts:** Thmanyah by شركة ثمانية; the website serves its three cuts for that site only.
+- **Fonts:** [NJ-Font](https://nj-burrito.github.io/NJ-Font/) (NJ Sans, NJ Serif Display), SIL Open Font License: `assets/fonts/OFL-NJ-Font.txt`.
 
 </details>

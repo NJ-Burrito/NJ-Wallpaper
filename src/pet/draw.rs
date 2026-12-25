@@ -154,7 +154,7 @@ pub use props::{dynamic_boxes, home_scale, merge_boxes, nests_of, union, NestDra
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
 
-pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1SolidColorBrush,
+pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, fonts: Option<IDWriteFontCollection>, ink: ID2D1SolidColorBrush,
     /// Round 3 shapes (leaf, star, crown ...), made on first use.
     factory: ID2D1Factory1, geo: RefCell<Option<Rc<props::Geo>>>,
     /// The homes' sheet (`nests.png`), decoded on first use.
@@ -174,7 +174,7 @@ pub struct Painter { dc: ID2D1DeviceContext, dw: IDWriteFactory, ink: ID2D1Solid
     /// Round 6: a home tinted for the pet of slot 1 or 2 (its back cell, and under it the front cell when the home has one), 250 KB each.
     nest_tint: RefCell<Vec<(Species, u8, ID2D1Bitmap1)>> }
 
-const FONT: PCWSTR = w!("Thmanyah Sans");
+use crate::house_font::{house_type, FAMILY as FONT};
 const NAVY: u32 = 0x15173A;
 const WHITE: u32 = 0xFFFFFF;
 const PUPIL: u32 = 0x1C150F;
@@ -305,7 +305,7 @@ impl Painter {
             let dev = factory.CreateDevice(&gfx.device.cast::<IDXGIDevice>()?)?;
             let dc = dev.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             dc.SetUnitMode(D2D1_UNIT_MODE_PIXELS);
-            let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let (dw, fonts) = house_type()?;
             let ink = dc.CreateSolidColorBrush(&rgba(0, 1.0), None)?;
             let tail = factory.CreatePathGeometry()?;
             let s = tail.Open()?;
@@ -346,18 +346,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            let p = Painter { dc, dw, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()), nest_tint: RefCell::new(Vec::new()) };
-            if !p.font_found() { crate::app::log("Thmanyah Sans not installed: bubbles fall back to a system font"); }
-            Ok(p)
-        }
-    }
-
-    fn font_found(&self) -> bool {
-        unsafe {
-            let mut fc = None;
-            if self.dw.GetSystemFontCollection(&mut fc, false).is_err() { return false; }
-            let (mut i, mut ok) = (0u32, BOOL(0));
-            fc.is_some_and(|c| c.FindFamilyName(FONT, &mut i, &mut ok).is_ok() && ok.as_bool())
+            Ok(Painter { dc, dw, fonts, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()), nest_tint: RefCell::new(Vec::new()) })
         }
     }
 
@@ -816,7 +805,7 @@ impl Painter {
 
     fn format(&self, px: f32, weight: DWRITE_FONT_WEIGHT, ar: bool) -> Result<IDWriteTextFormat> {
         unsafe {
-            let f = self.dw.CreateTextFormat(FONT, None, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            let f = self.dw.CreateTextFormat(FONT, self.fonts.as_ref(), weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
                 px, if ar { w!("ar-jo") } else { w!("en-us") })?;
             if ar { f.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?; }
             Ok(f)

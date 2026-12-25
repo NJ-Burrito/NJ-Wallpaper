@@ -6,9 +6,10 @@
 <title>NJ-Wallpaper settings: design mock (static)</title>
 <!-- Static mock of the redesigned settings window. Not shipped code: it fixes the look, the tokens and the layout.
      URL switches: ?lang=en|ar  &theme=dark|light  &tab=library|online|playback|pet|about|states  &bare=1 (no mock chrome)
-     Fonts: Thmanyah Sans if installed on the PC, else Segoe UI. No font file is bundled or linked. -->
+     Fonts: NJ Sans from assets/fonts, else Segoe UI. -->
 <link rel="stylesheet" href="tokens.css">
 <style>
+@font-face{font-family:"NJ Sans";src:url("../../assets/fonts/NJSans[wght].woff2") format("woff2");font-weight:200 900}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--text);font:var(--fs-md)/var(--lh) var(--font);-webkit-font-smoothing:antialiased}

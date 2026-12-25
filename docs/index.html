@@ -19,10 +19,9 @@
 <meta name="twitter:image:alt" content="A frog on a sunny live wallpaper on a Windows desktop, with the label NJ-Wallpaper.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://nj-burrito.github.io/NJ-Wallpaper/#app","name":"NJ-Wallpaper","url":"https://nj-burrito.github.io/NJ-Wallpaper/","description":"NJ-Wallpaper is a free, open-source (MIT) live wallpaper for Windows: your video or picture behind the desktop icons, with a seasonal desktop pet that only pretends and never changes, moves or deletes a file.","applicationCategory":"DesktopEnhancementApplication","operatingSystem":"Windows","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest","codeRepository":"https://github.com/NJ-Burrito/NJ-Wallpaper","sameAs":["https://github.com/NJ-Burrito/NJ-Wallpaper"],"dateModified":"2026-12-03","isAccessibleForFree":true,"programmingLanguage":"Rust","image":"https://nj-burrito.github.io/NJ-Wallpaper/site/og.png","screenshot":"https://raw.githubusercontent.com/NJ-Burrito/NJ-Wallpaper/main/assets/hero.gif","inLanguage":["en","ar"],"author":{"@type":"Person","@id":"https://nj-burrito.github.io/#person","name":"Nader Alzghoul","url":"https://nj-burrito.github.io/","sameAs":["https://nj-burrito.github.io/","https://github.com/NJ-Burrito","https://nj-burrito.github.io/NJ-Kit/","https://nj-burrito.github.io/QA-Wrap/","https://nj-burrito.github.io/Business-Wrap/","https://nj-burrito.github.io/NJ-Sort/","https://nj-burrito.github.io/NJ-Flush/","https://nj-burrito.github.io/NJ-Whip/","https://nj-burrito.github.io/Profile-Wrap/","https://nj-burrito.github.io/story-wrap/","https://nj-burrito.github.io/Open-Camera/","https://nj-burrito.github.io/NJ-Font/"]}}</script>
 <style>
-@font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Regular.woff2) format("woff2");font-weight:400 500;font-display:swap}
-@font-face{font-family:"Thmanyah Sans";src:url(site/fonts/thmanyahsans-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:"Thmanyah Serif Display";src:url(site/fonts/thmanyahserifdisplay-Black.woff2) format("woff2");font-weight:900;font-display:swap}
-:root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;--card:#0F2630;font-family:'Thmanyah Sans','Segoe UI Variable','Segoe UI',sans-serif}
+@font-face{font-family:"NJ Sans";src:url("site/fonts/NJSans[wght].woff2") format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:"NJ Serif Display";src:url("site/fonts/NJSerifDisplay[wght].woff2") format("woff2");font-weight:400 700;font-display:swap}
+:root{--bg:#08161C;--text:#E8F2F3;--mute:#9CB4B8;--acc:#FF7A5C;--on-acc:#1D0C08;--card:#0F2630;font-family:'NJ Sans','Segoe UI Variable','Segoe UI',sans-serif}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--text);overflow-x:hidden;touch-action:manipulation}
 main section{overflow-x:clip} /* a pet at the edge never widens the page (clip keeps the bubbles above free) */
@@ -47,18 +46,18 @@ a{color:inherit}
 .line{position:relative;min-height:68vh;display:flex;align-items:center;padding:0 clamp(18px,6vw,110px)}
 .line:first-of-type{min-height:86vh}
 .season{position:absolute;top:12vh;inset-inline-start:clamp(18px,6vw,110px);font-size:18px;color:var(--mute);max-width:44ch;line-height:1.5}
-.ink{position:relative;z-index:1;font-family:'Thmanyah Serif Display',serif;font-weight:900;line-height:1.02;white-space:pre-line;
+.ink{position:relative;z-index:1;font-family:'NJ Serif Display',serif;font-weight:700;line-height:1.02;white-space:pre-line;
   font-size:var(--fs,clamp(44px,7vw,118px));color:var(--c);transform:rotate(var(--r,0deg));clip-path:polygon(0 0,0 0,0 0);max-width:15ch}
 .ink.done{clip-path:none!important}
 .note{position:absolute;z-index:1;font-size:18px;color:var(--mute);max-width:38ch;line-height:1.5;inset-inline-end:clamp(18px,6vw,110px);bottom:9vh;opacity:0;transition:opacity .6s .2s}
 .line.shown .note{opacity:1}
-.sig{display:block;margin-top:16px;font-family:'Thmanyah Sans',sans-serif;font-weight:700;font-size:20px;color:var(--mute);transform:rotate(-2deg)}
+.sig{display:block;margin-top:16px;font-family:'NJ Sans',sans-serif;font-weight:700;font-size:20px;color:var(--mute);transform:rotate(-2deg)}
 .pet-shadow{z-index:2}.pet{z-index:3;cursor:pointer}
 /* faint desktop icons: the pets live behind them */
 .ico{position:absolute;z-index:4;width:92px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.26;pointer-events:none;font-size:14px;color:#fff;text-align:center;text-shadow:0 1px 2px #000}
 .ico svg,.ico img{width:46px;height:46px}
 .scrawl{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
-.scrawl text{font-family:'Thmanyah Sans',sans-serif;font-weight:700}
+.scrawl text{font-family:'NJ Sans',sans-serif;font-weight:700}
 .home{position:absolute;z-index:2;width:196px;height:157px;background:url(site/pets/nests.webp) no-repeat;background-size:392px 471px;pointer-events:none}
 .home.quilt{z-index:4;opacity:0;transition:opacity .8s}.home.quilt.on{opacity:1}
 .food{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-50%)}
@@ -91,7 +90,7 @@ a{color:inherit}
 .ps button{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:0 10px 10px 0;padding:0 16px;background:#1F4A5C;color:var(--text);cursor:pointer;min-width:84px}
 /* the other tools */
 .tools{position:relative;padding:60px clamp(18px,6vw,110px) 70px}
-.tools h2{font-family:'Thmanyah Serif Display',serif;font-weight:900;font-size:clamp(32px,4.4vw,64px);line-height:1.05;color:#FFD166;transform:rotate(-1deg);max-width:18ch}
+.tools h2{font-family:'NJ Serif Display',serif;font-weight:700;font-size:clamp(32px,4.4vw,64px);line-height:1.05;color:#FFD166;transform:rotate(-1deg);max-width:18ch}
 .tools .sub{margin-top:14px;font-size:18px;color:var(--mute);max-width:60ch;line-height:1.5}
 .grid{margin-top:34px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 .tool{position:relative;display:flex;flex-direction:column;gap:6px;padding:18px 18px 16px;border-radius:14px;background:rgba(15,38,48,.88);border:1px solid rgba(190,225,230,.14);border-top:4px solid var(--c);text-decoration:none;transition:transform .15s,border-color .15s}
@@ -99,7 +98,7 @@ a{color:inherit}
 .tool b{font-size:20px}.tool span{font-size:16px;color:var(--mute);line-height:1.45}
 .tool i{font-style:normal;font-weight:700;font-size:16px;color:var(--c);transform:rotate(-2deg);margin-top:4px}
 .tool.me{grid-column:1/-1;flex-direction:row;align-items:center;gap:18px;border-top-color:var(--acc)}
-.tool.me .badge{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:12px;background:var(--acc);color:var(--on-acc);font-family:"Thmanyah Serif Display",serif;font-weight:900;font-size:24px}.tool.me div{display:flex;flex-direction:column;gap:4px}
+.tool.me .badge{flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:12px;background:var(--acc);color:var(--on-acc);font-family:"NJ Serif Display",serif;font-weight:700;font-size:24px}.tool.me div{display:flex;flex-direction:column;gap:4px}
 footer{padding:28px clamp(18px,6vw,110px) 80px;font-size:16px;color:var(--mute);line-height:1.7;border-top:1px solid rgba(190,225,230,.12)}
 footer p+p{margin-top:6px}
 footer nj-signature{color:var(--text);--nj-sig-glow:var(--acc);inline-size:min(100%,14rem);margin-top:14px}
@@ -151,8 +150,8 @@ your CPU rests.<span class="sig">signed, the frog (spring), the cricket (summer)
     <p>or in PowerShell:</p><div class="ps"><code>irm https://github.com/NJ-Burrito/NJ-Wallpaper/releases/latest/download/NJ-Wallpaper.exe -OutFile NJ-Wallpaper.exe; Start-Process .\NJ-Wallpaper.exe</code><button type="button" id="copy">Copy</button></div><p>To remove it: NJ-Wallpaper.exe /uninstall stops it and removes autostart.</p></div></section>
    <section class="tools"><h2>The pets also write about my other tools.</h2><p class="sub">All free. Made by Nader Alzghoul (NJ-Burrito), QA Automation Engineer in Amman.</p><div class="grid">
     <a class="tool me" href="https://nj-burrito.github.io/" style="--c:var(--acc)"><span class="badge" aria-hidden="true">NJ</span><div><b>Portfolio · nj-burrito.github.io</b><span>Who made all this: the projects and the work, in English and Arabic.</span></div></a>
-    <a class="tool" href="https://nj-burrito.github.io/NJ-Kit/" style="--c:#F2B84B"><b>NJ-Kit</b><span>A free Claude Code plugin: skills that each end in a PASS or FAIL check.</span><i>«NJ-Kit has the tools» · Chirpy</i></a><a class="tool" href="https://nj-burrito.github.io/NJ-Sort/" style="--c:#E8F2F3"><b>NJ-Sort</b><span>Keeps your desktop icons where you put them, with sort history and undo.</span><i>«NJ-Sort tidies files» · Noot</i></a><a class="tool" href="https://nj-burrito.github.io/QA-Wrap/" style="--c:#5ED6B8"><b>QA-Wrap</b><span>A browser extension for testers: records a manual test and writes the Jira-ready bug report.</span><i>«QA-Wrap hunts bugs» · Zizo</i></a><a class="tool" href="https://nj-burrito.github.io/Business-Wrap/" style="--c:#FF7A5C"><b>Business-Wrap</b><span>Arabic and English requirements documents (SRS), from a process model or a live e-service to PDF and DOCX.</span><i>«Business-Wrap writes the specs» · Froggo</i></a><a class="tool" href="https://nj-burrito.github.io/NJ-Flush/" style="--c:#7FB8FF"><b>NJ-Flush</b><span>A free RAM cleaner for Windows: one double-click, and a toilet flushes it.</span></a><a class="tool" href="https://nj-burrito.github.io/Profile-Wrap/" style="--c:#C9A2FF"><b>Profile-Wrap</b><span>A LinkedIn post manager that writes in your voice and posts only after you tap Allow.</span></a><a class="tool" href="https://nj-burrito.github.io/story-wrap/" style="--c:#B4E36B"><b>Story-Wrap</b><span>A Claude Code toolkit for Arabic animated story reels: script, voice, sound, publish.</span></a><a class="tool" href="https://nj-burrito.github.io/NJ-Whip/" style="--c:#FFD166"><b>NJ-Whip</b><span>An on-screen whip for Claude Code on Windows: crack it to steer how Claude works.</span></a><a class="tool" href="https://nj-burrito.github.io/Open-Camera/" style="--c:#FF9EC4"><b>Open Camera</b><span>Webcam effects for Windows: 253 hats, glasses, rooms and looks, several at once, for calls, streams and recordings.</span></a><a class="tool" href="https://nj-burrito.github.io/NJ-Font/" style="--c:#9FE0E8"><b>NJ-Font</b><span>Four free font families for Arabic and Latin, built from open fonts.</span></a></div></section></main>
-<footer id="foot"><!--prerender:foot--><p>Made by Nader Alzghoul (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">Source on GitHub</a> · MIT licence · <a href="https://nj-burrito.github.io/">Portfolio</a>.</p><p>Sounds: real CC0 recordings from BigSoundBank and Freesound (the pencil on this page: BigSoundBank “Pencil #1”); the penguin’s noot is Nader’s own. Fonts: Thmanyah by شركة ثمانية, served for this site only.</p><p id="ver"></p><nj-signature></nj-signature></footer>
+    <a class="tool" href="https://nj-burrito.github.io/NJ-Kit/" style="--c:#F2B84B"><b>NJ-Kit</b><span>A working method in 63 skills.</span><i>«NJ-Kit has the tools» · Chirpy</i></a><a class="tool" href="https://nj-burrito.github.io/NJ-Sort/" style="--c:#E8F2F3"><b>NJ-Sort</b><span>Keeps your desktop icons where you put them, with sort history and undo.</span><i>«NJ-Sort tidies files» · Noot</i></a><a class="tool" href="https://nj-burrito.github.io/QA-Wrap/" style="--c:#5ED6B8"><b>QA-Wrap</b><span>A browser extension for testers: records a manual test and writes the Jira-ready bug report.</span><i>«QA-Wrap hunts bugs» · Zizo</i></a><a class="tool" href="https://nj-burrito.github.io/Business-Wrap/" style="--c:#FF7A5C"><b>Business-Wrap</b><span>Arabic and English requirements documents (SRS), from a process model or a live e-service to PDF and DOCX.</span><i>«Business-Wrap writes the specs» · Froggo</i></a><a class="tool" href="https://nj-burrito.github.io/NJ-Flush/" style="--c:#7FB8FF"><b>NJ-Flush</b><span>A free RAM cleaner for Windows: one double-click, and a toilet flushes it.</span></a><a class="tool" href="https://nj-burrito.github.io/Profile-Wrap/" style="--c:#C9A2FF"><b>Profile-Wrap</b><span>A LinkedIn post manager that writes in your voice and posts only after you tap Allow.</span></a><a class="tool" href="https://nj-burrito.github.io/story-wrap/" style="--c:#B4E36B"><b>Story-Wrap</b><span>Arabic animated story reels.</span></a><a class="tool" href="https://nj-burrito.github.io/NJ-Whip/" style="--c:#FFD166"><b>NJ-Whip</b><span>An on-screen whip for Windows.</span></a><a class="tool" href="https://nj-burrito.github.io/NJ-Camera/" style="--c:#FF9EC4"><b>NJ-Camera</b><span>Webcam effects for Windows: 253 hats, glasses, rooms and looks, several at once, for calls, streams and recordings.</span></a><a class="tool" href="https://nj-burrito.github.io/NJ-Font/" style="--c:#9FE0E8"><b>NJ-Font</b><span>Four free font families for Arabic and Latin, built from open fonts.</span></a></div></section></main>
+<footer id="foot"><!--prerender:foot--><p>Made by Nader Alzghoul (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">Source on GitHub</a> · MIT licence · <a href="https://nj-burrito.github.io/">Portfolio</a>.</p><p>Sounds: real CC0 recordings from BigSoundBank and Freesound (the pencil on this page: BigSoundBank “Pencil #1”); the penguin’s noot is Nader’s own. Fonts: <a href="https://nj-burrito.github.io/NJ-Font/">NJ-Font</a>, SIL Open Font License.</p><p id="ver"></p><nj-signature></nj-signature></footer>
 <div id="hint"></div>
 <script src="site/nj-signature.js" defer></script>
 <script src="site/pet.js"></script>
@@ -184,15 +183,15 @@ function icon(k){
    zip:page('<path d="M22 5v28" stroke="#5F7A82" stroke-width="3" stroke-dasharray="3 3"/><rect x="18" y="30" width="8" height="8" rx="2" fill="#5F7A82"/>'),
    bin:'<svg viewBox="0 0 46 46"><path d="M10 12h26l-3 30H13z" fill="#CFE2E4"/><path d="M8 9h30M18 9V5h10v4" stroke="#CFE2E4" stroke-width="3"/><path d="M18 18v18M23 18v18M28 18v18" stroke="#7F9AA1" stroke-width="2"/></svg>'}[k];
 }
-const TOOLS=[['NJ-Kit','https://nj-burrito.github.io/NJ-Kit/','#F2B84B','A free Claude Code plugin: skills that each end in a PASS or FAIL check.','إضافة مجانية لـ Claude Code: مهارات تنتهي كل منها بفحص نجاح أو فشل.',['cricket','NJ-Kit has the tools','NJ-Kit فيه الأدوات']],
+const TOOLS=[['NJ-Kit','https://nj-burrito.github.io/NJ-Kit/','#F2B84B','A working method in 63 skills.','منهج عمل في 63 مهارة.',['cricket','NJ-Kit has the tools','NJ-Kit فيه الأدوات']],
  ['NJ-Sort','https://nj-burrito.github.io/NJ-Sort/','#E8F2F3','Keeps your desktop icons where you put them, with sort history and undo.','يُبقي أيقونات سطح المكتب حيث وضعتها، مع سجل للترتيب وتراجع.',['penguin','NJ-Sort tidies files','NJ-Sort يرتّب الملفات']],
  ['QA-Wrap','https://nj-burrito.github.io/QA-Wrap/','#5ED6B8','A browser extension for testers: records a manual test and writes the Jira-ready bug report.','إضافة متصفح لمختبري الجودة: تسجّل الاختبار اليدوي وتكتب تقرير الخطأ جاهزاً لـ Jira.',['lizard','QA-Wrap hunts bugs','QA-Wrap يصطاد الأخطاء']],
  ['Business-Wrap','https://nj-burrito.github.io/Business-Wrap/','#FF7A5C','Arabic and English requirements documents (SRS), from a process model or a live e-service to PDF and DOCX.','وثائق متطلبات بالعربية والإنجليزية، من نموذج العملية أو الخدمة الحية إلى PDF وDOCX.',['frog','Business-Wrap writes the specs','Business-Wrap يكتب المتطلبات']],
  ['NJ-Flush','https://nj-burrito.github.io/NJ-Flush/','#7FB8FF','A free RAM cleaner for Windows: one double-click, and a toilet flushes it.','منظّف ذاكرة مجاني لويندوز: نقرة مزدوجة، ويشدّ السيفون.'],
  ['Profile-Wrap','https://nj-burrito.github.io/Profile-Wrap/','#C9A2FF','A LinkedIn post manager that writes in your voice and posts only after you tap Allow.','مدير منشورات لينكدإن يكتب بصوتك ولا ينشر إلا بعد موافقتك.'],
- ['Story-Wrap','https://nj-burrito.github.io/story-wrap/','#B4E36B','A Claude Code toolkit for Arabic animated story reels: script, voice, sound, publish.','أدوات Claude Code لقصص عربية متحركة: النص والصوت والمؤثرات والنشر.'],
- ['NJ-Whip','https://nj-burrito.github.io/NJ-Whip/','#FFD166','An on-screen whip for Claude Code on Windows: crack it to steer how Claude works.','سوط على الشاشة لـ Claude Code على ويندوز: فرقِع به لتوجّه طريقة عمله.'],
- ['Open Camera','https://nj-burrito.github.io/Open-Camera/','#FF9EC4','Webcam effects for Windows: 253 hats, glasses, rooms and looks, several at once, for calls, streams and recordings.','مؤثرات كاميرا الويب على ويندوز: 253 قبعة ونظارة وغرفة ومظهرًا، عدة منها معًا، للمكالمات والبث والتسجيل.'],
+ ['Story-Wrap','https://nj-burrito.github.io/story-wrap/','#B4E36B','Arabic animated story reels.','مقاطع قصص عربية متحركة.'],
+ ['NJ-Whip','https://nj-burrito.github.io/NJ-Whip/','#FFD166','An on-screen whip for Windows.','سوط على الشاشة لويندوز.'],
+ ['NJ-Camera','https://nj-burrito.github.io/NJ-Camera/','#FF9EC4','Webcam effects for Windows: 253 hats, glasses, rooms and looks, several at once, for calls, streams and recordings.','مؤثرات كاميرا الويب على ويندوز: 253 قبعة ونظارة وغرفة ومظهرًا، عدة منها معًا، للمكالمات والبث والتسجيل.'],
  ['NJ-Font','https://nj-burrito.github.io/NJ-Font/','#9FE0E8','Four free font families for Arabic and Latin, built from open fonts.','أربع عائلات خطوط مجانية للعربية واللاتينية، مبنية من خطوط مفتوحة.']];
 const L={
  en:{lang:'ع',dl:'Download',snd:['Sound off','Sound on'],
@@ -220,7 +219,7 @@ const L={
   toolsH:'The pets also write about my other tools.',toolsS:'All free. Made by Nader Alzghoul (NJ-Burrito), QA Automation Engineer in Amman.',
   me:['Portfolio','Who made all this: the projects and the work, in English and Arabic.'],open:'Open',
   foot:['Made by Nader Alzghoul (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">Source on GitHub</a> · MIT licence · <a href="https://nj-burrito.github.io/">Portfolio</a>.',
-   'Sounds: real CC0 recordings from BigSoundBank and Freesound (the pencil on this page: BigSoundBank “Pencil #1”); the penguin’s noot is Nader’s own. Fonts: Thmanyah by شركة ثمانية, served for this site only.'],
+   'Sounds: real CC0 recordings from BigSoundBank and Freesound (the pencil on this page: BigSoundBank “Pencil #1”); the penguin’s noot is Nader’s own. Fonts: <a href="https://nj-burrito.github.io/NJ-Font/">NJ-Font</a>, SIL Open Font License.'],
   ver:(v,d)=>`Latest release: ${v}, ${d}.`},
  ar:{lang:'EN',dl:'تنزيل',snd:['الصوت مطفأ','الصوت يعمل'],
   pets:{frog:['الضفدع','يكتب'],cricket:['صرصار الليل','يكتب'],lizard:['السحلية','تكتب'],penguin:['البطريق','يكتب']},
@@ -247,7 +246,7 @@ const L={
   toolsH:'والحيوانات تكتب عن أدواتي الأخرى أيضاً.',toolsS:'كلها مجانية. صنعها نادر الزغول (NJ-Burrito)، مهندس أتمتة اختبار الجودة في عمّان.',
   me:['المعرض','من صنع كل هذا: المشاريع والأعمال، بالعربية والإنجليزية.'],open:'افتح',
   foot:['صنعه نادر الزغول (NJ-Burrito). <a href="https://github.com/NJ-Burrito/NJ-Wallpaper">الشيفرة على GitHub</a> · رخصة MIT · <a href="https://nj-burrito.github.io/">المعرض</a>.',
-   'الأصوات: تسجيلات حقيقية برخصة CC0 من BigSoundBank وFreesound (صوت القلم في هذه الصفحة: BigSoundBank «Pencil #1»)، و«نوت» البطريق بصوت نادر نفسه. الخطوط: ثمانية من شركة ثمانية، لهذا الموقع فقط.'],
+   'الأصوات: تسجيلات حقيقية برخصة CC0 من BigSoundBank وFreesound (صوت القلم في هذه الصفحة: BigSoundBank «Pencil #1»)، و«نوت» البطريق بصوت نادر نفسه. الخطوط: <a href="https://nj-burrito.github.io/NJ-Font/">NJ-Font</a> برخصة SIL للخطوط المفتوحة.'],
   ver:(v,d)=>`آخر إصدار: ${v}، ${d}.`}};
 const NAMES={frog:['Frog','الضفدع'],cricket:['Cricket','صرصار الليل'],lizard:['Lizard','السحلية'],penguin:['Penguin','البطريق']};
 

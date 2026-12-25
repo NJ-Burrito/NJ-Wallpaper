@@ -1,6 +1,6 @@
 /* NJ-Wallpaper settings window. "Dusk Horizon" tokens (docs/design/tokens.css), grouped-list layout (System Settings / iOS Settings feel).
    Dark is the default; the page carries data-theme="light|dark" (resolved by Rust, kept live by app.js), so there is ONE light palette.
-   Fonts are never bundled: Thmanyah Sans from the user's installed fonts, Segoe UI as the fallback. Never Cairo. */
+   Face: NJ Sans, put into the page by Rust (settings/mod.rs), Segoe UI as the fallback. Never Cairo. */
 
 :root,
 :root[data-theme="dark"] {
@@ -72,8 +72,10 @@
   --chev:      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2346606A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
+@font-face { font-family: "NJ Sans"; src: url(data:font/woff2;base64,{{FONT}}) format("woff2"); font-weight: 200 900; }
+
 :root {
-  --font: "Thmanyah Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "NJ Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;   /* paths, sizes, version only */
 
   /* type scale (px): SF-like steps */

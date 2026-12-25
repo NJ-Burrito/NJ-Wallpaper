@@ -16,7 +16,8 @@
 <style>
   :root { --bg:#0b0f1c; --card:#141a2e; --line:#2b3558; --ink:#f3f5fb; --soft:#c9d0e6; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Thmanyah Sans", sans-serif; }
+  @font-face { font-family:"NJ Sans"; src:url("../fonts/NJSans[wght].woff2") format("woff2"); font-weight:200 900; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "NJ Sans", sans-serif; }
   body.sheet { background:transparent; }
   body.sheet main { display:none; }
   #sheet { display:grid; grid-template-columns:repeat(2, 280px); line-height:0; }

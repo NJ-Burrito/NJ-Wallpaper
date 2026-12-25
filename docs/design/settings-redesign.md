@@ -11,7 +11,7 @@ Not to edit here: `src/settings/ui/*` (the mock is the spec; the apply step rewr
 2. **Navigation:** a **side rail** with five destinations, not top tabs. Reasons in section 3.
 3. **Footer:** `Quit` and `Close` are the last row of a fixed-to-viewport grid; only the content pane scrolls. Section 4.
 4. **Tabs are re-cut:** Library · Online · Playback · Desktop pet · About & updates. The per-screen switcher is a toolbar under the title, shown only where a screen matters (Library, Playback).
-5. **Type:** Thmanyah Sans for everything (it carries Arabic and Latin), Segoe UI Variable/Segoe UI fallback. Never Cairo. No font file is bundled or linked.
+5. **Type:** NJ Sans for everything (it carries Arabic and Latin), shipped with the app; Segoe UI Variable/Segoe UI fallback. Never Cairo.
 6. **Controls:** selected = raised chip with a coral underline (not a filled coral pill). Solid coral is for ONE primary action per view.
 7. **Motion:** 120 ms hover/press, 180 ms select/toggle, 240 ms pane change (fade + 8 px rise); all ease-out, nothing linear, reduced-motion zeroes it. `motion_lint.py`: PASS.
 8. **Icons:** 24-grid Lucide-style strokes (1.75, round), hand-placed in the mock's `<symbol>` sprite. No emoji, no icon font.
@@ -96,7 +96,7 @@ On-accent text on coral 7.4. Coral against a dark surface (ring, toggle track) 6
 
 | Avoided | Instead |
 |---|---|
-| Inter / Roboto / system-ui as the face | Thmanyah Sans (installed per user, not bundled), Segoe UI Variable fallback |
+| Inter / Roboto / system-ui as the face | NJ Sans (shipped with the app), Segoe UI Variable fallback |
 | Green-on-navy accent pills; purple-blue "AI" gradients; neon glow | One coral on teal-ink; mint only for "running" |
 | Filled accent pill for every selected tab | Raised chip + coral underline; one solid-coral primary per view |
 | Three stacked tab rows | Side rail + one contextual toolbar |
@@ -118,4 +118,4 @@ On-accent text on coral 7.4. Coral against a dark surface (ring, toggle track) 6
 
 ## 9. Not verified
 
-Run live in the WebView2 window; real scrolling with 200+ thumbnails; Thmanyah Sans rendering inside WebView2 (the mock renders it from the installed fonts in headless Edge); the Arabic strings by a proofreader.
+Run live in the WebView2 window; real scrolling with 200+ thumbnails; NJ Sans rendering inside WebView2 (the mock loads it from assets/fonts in headless Edge); the Arabic strings by a proofreader.

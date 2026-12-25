@@ -54,12 +54,7 @@ def render_master(name: str, work: Path) -> Image.Image:
 
 
 def font(size: int, bold=False):
-    home = Path(os.environ.get("USERPROFILE", ""))
-    for p in (home / "AppData/Local/Microsoft/Windows/Fonts" / f"thmanyahsans-{'Bold' if bold else 'Regular'}.otf",
-              Path("C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf")):
-        if p.exists():
-            return ImageFont.truetype(str(p), size)
-    return ImageFont.load_default()
+    return ImageFont.truetype(str(ASSETS / "fonts" / f"NJSans-{'Bold' if bold else 'Regular'}.ttf"), size)
 
 
 def sheet(frames: dict, big: Image.Image, dest: Path):

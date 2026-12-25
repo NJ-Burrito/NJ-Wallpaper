@@ -30,6 +30,8 @@ const HTML: &str = include_str!("ui/index.html");
 const CSS: &str = include_str!("ui/style.css");
 const JS: &str = include_str!("ui/app.js");
 const SIG: &str = include_str!("ui/nj-signature.js");
+/// NJ Sans (SIL OFL), put into the page as a data URL so the window needs nothing installed.
+const FONT: &[u8] = include_bytes!("../../assets/fonts/NJSans[wght].woff2");
 
 /// Same lists as `media::kind` (a test keeps them in step).
 const EXTS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "tif", "tiff", "mp4", "webm", "mkv", "mov", "m4v", "wmv"];
@@ -391,6 +393,7 @@ fn part(name: &str, built: &'static str) -> String {
 /// `light` is the theme already resolved (Auto read from Windows), so the first paint has the right colours.
 fn page(ar: bool, light: bool) -> String {
     part("index.html", HTML).replace("/*STYLE*/", &part("style.css", CSS)).replace("/*I18N*/", &part("i18n.json", I18N)).replace("/*APP*/", &part("app.js", JS)).replace("/*SIG*/", &part("nj-signature.js", SIG))
+        .replace("{{FONT}}", &thumbs::base64(FONT))
         .replace("{{DIR}}", if ar { "rtl" } else { "ltr" }).replace("{{THEME}}", if light { "light" } else { "dark" })
 }
 

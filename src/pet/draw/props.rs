@@ -497,7 +497,7 @@ impl Painter {
         let sign = matches!(sp.kind, Ink::Sign(_));
         let uw = if sign { (u / 0.8).min(1.0) } else { u };
         let w = [DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_BOLD][(weight as usize).clamp(1, 3) - 1];
-        let f = self.dw.CreateTextFormat(FONT, None, w, if slant { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, sp.size,
+        let f = self.dw.CreateTextFormat(FONT, self.fonts.as_ref(), w, if slant { DWRITE_FONT_STYLE_ITALIC } else { DWRITE_FONT_STYLE_NORMAL }, DWRITE_FONT_STRETCH_NORMAL, sp.size,
             if rtl { w!("ar-jo") } else { w!("en-us") })?;
         if rtl { f.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?; }
         f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
