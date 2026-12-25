@@ -135,7 +135,9 @@ Each animal has its own gait, food and words:
 [NJ-Flush](https://github.com/NJ-Burrito/NJ-Flush) ·
 [Profile-Wrap](https://github.com/NJ-Burrito/Profile-Wrap) ·
 [Story-Wrap](https://github.com/NJ-Burrito/Story-Wrap) ·
-[NJ-Whip](https://github.com/NJ-Burrito/NJ-Whip)
+[NJ-Whip](https://github.com/NJ-Burrito/NJ-Whip) ·
+[Open Camera](https://github.com/NJ-Burrito/Open-Camera) ·
+[NJ-Font](https://github.com/NJ-Burrito/NJ-Font)
 
 <details>
 <summary><b>🔧 Build and test</b></summary>
