@@ -149,14 +149,14 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
    Tray → Check for updates should say up to date.
 2. Not verified live and worth a look: video Tile/blur cost and whether the Media Engine accepts the
    helper texture (falls back after 3 s and logs it), multi-monitor Span, real battery/lock rules, the
-   Explorer selection rectangle while dragging a pet, Thmanyah Sans inside WebView2.
+   Explorer selection rectangle while dragging a pet, NJ Sans inside WebView2.
 3. Proofread every new Arabic string (`nj-proofread`): `src/settings/ui/i18n.json`, pet lines in
    `src/pet/brain.rs`, tray strings.
 4. RAM: pet layer +25 MB working set (frog) against the +10 MB budget; release host idle measured at
    70 MB WS / 63 MB private in a 20 s dev run. Decide whether to trim the sprite sheets.
 5. Website: **live** at https://nj-burrito.github.io/NJ-Wallpaper/ (Pages from `main` `/docs`, like NJ-Sort). Concept C
    "written by the pets" (Nader 2026-12-02: "C is perfect"); source `docs/index.html` + `docs/site/` (pet.js, sprites at
-   96 px cells, 3 Thmanyah woff2: Nader chose 2026-12-02 to self-host them like NJ-Kit, licence risk raised).
+   96 px cells, 3 woff2 fonts, since replaced by NJ-Font: Nader chose 2026-12-02 to self-host them like NJ-Kit, licence risk raised).
    2026-12-02 enrichment (`7b31739`): season pet writes first, 3 new lines (online sources, colony scene, homes/hours),
    "type a file name" playground on `docs/site/verbs.js` (re-run `tools/site-verbs.py` after editing verbs.rs), click and
    feed the pets, sound toggle (off by default, `docs/site/sfx`), live version footer. Checked at 1440 and 390, EN and AR,

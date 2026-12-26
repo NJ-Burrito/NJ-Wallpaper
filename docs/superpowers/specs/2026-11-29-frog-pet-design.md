@@ -51,7 +51,7 @@ it peeks out from under files, sits beside them and hops between them.
   Refreshed every 5 s and after explorer restarts. Read-only COM calls.
 - **Drawing:** Direct2D device context on the same D3D11 device, drawn into the backbuffer after
   the wallpaper frame (video) or after a cached copy of the still. Frog drawn as vector shapes
-  (as in the icon), so it is sharp at any DPI; bubbles via DirectWrite, Thmanyah Sans, AR/EN by
+  (as in the icon), so it is sharp at any DPI; bubbles via DirectWrite, NJ Sans, AR/EN by
   the language setting.
 - **Input (as built):** clicks are polled with `GetAsyncKeyState` once per pet frame, cursor with
   `GetCursorPos`; the frog reacts only while the desktop itself is the foreground window. Raw Input

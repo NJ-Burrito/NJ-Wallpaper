@@ -21,7 +21,7 @@ changes within 1 s of the click, and the window can close with nothing left to "
   the hidden icons" pill top-right, toggles each with a one-line explanation, footer
   `Quit NJ-Wallpaper` (red text) · version · `Close (keeps running)`.
   **Accent: frog green `#6EBE5A`** (amber is NJ-Sort's, cyan is NJ-Flush's).
-- Font: **Thmanyah Sans** (installed per-user; not bundled).
+- Font: **NJ Sans** (installed per-user; not bundled).
 - Language: **Auto / English / العربية** (Auto follows the Windows display language); Arabic
   mirrors the whole window right to left, as NJ-Sort does.
 - **Technology consequence:** egui cannot shape Arabic, so the settings window is a WebView2

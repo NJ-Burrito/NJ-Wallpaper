@@ -86,7 +86,7 @@ Nader picked **A** (2026-11-29): only it meets "very light" and "runs without a 
   (option), session locked.
 - **Audio-reactive:** WASAPI loopback capture of the default output, FFT bands + volume.
 - **Widgets/pet:** drawn with Direct2D + DirectWrite on the same D3D11 surface (Arabic
-  shaping and Thmanyah handled by Windows), so no extra windows. A window behind the icons
+  shaping and NJ-Font handled by Windows), so no extra windows. A window behind the icons
   gets no mouse input: interaction uses Raw Input (`RIDEV_INPUTSINK`) for cursor position
   and clicks.
 - **Settings UI:** tray icon in the wallpaper process; the settings window is a separate
@@ -113,6 +113,6 @@ Each phase ends with: build, unit tests, a measured CPU/RAM run per preset (scri
 - Crate choices beyond those named; module layout.
 - Exact effect visuals for click/hover and scenes.
 - Pet art: simple vector/pixel sprite drawn in code for v1.
-- Font for widgets: **Thmanyah** (house rule), loaded from the local font install, never
+- Font for widgets: **NJ-Font** (house rule), loaded from the local font install, never
   bundled in a public release.
 - Project location `Desktop\NJ-Wallpaper`, own git repo; a personal project, so no work-tracker task.
