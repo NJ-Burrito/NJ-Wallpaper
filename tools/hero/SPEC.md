@@ -19,12 +19,14 @@ New paintings: `uv run --with pillow --with scipy python tools/hero/art.py <fold
 | Time | Beat |
 |---|---|
 | 0.0 | Desktop icons over the pond. |
-| 0.5 | The frog comes out of the depth. |
-| 1.35 | It lands flat on the pane; the icons do not move. |
-| 2.3 | The bubble over the folder: the app's own rename, «HolidayFrog». Breath fogs the glass. |
-| 3.25 | It slides down; the toe pads wipe trails. |
-| 4.6 | Cut: «On your desktop», the app's sprite jumps to the folder and renames it. |
-| 8.35 | It fades; frame 9.0 is frame 0. |
+| 0.3 | The frog comes out of the depth. |
+| 1.1 | It lands flat on the pane, eyes down on the folder; the icons do not move. |
+| 1.9 | The bubble over the folder: the app's own rename, «HolidayFrog». Breath fogs the glass. |
+| 3.5 | It slides down; the toe pads wipe trails. |
+| 6.6 | It lets go. |
+| 6.9 | One short beat, «On your desktop»: the app's sprite jumps to the folder and renames it. |
+| 8.7 | It fades; frame 9.0 is frame 0. |
 
-The videos, posters, gif and cards start at 2.8 s, so the first picture anyone sees is the pressed frog.
+The videos, posters, gif and cards start at 2.4 s, so the first picture anyone sees is the pressed frog, and it stays
+pressed for about 60 % of the loop.
 The words are live NJ-Font type; the art holds none. Budgets and the loop seam are asserted by the build.

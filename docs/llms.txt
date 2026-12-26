@@ -20,7 +20,7 @@ Made by Nader Alzghoul (NJ-Burrito), QA Automation Engineer in Amman. Arabic and
 
 ## Other free tools by the same author
 
-- [NJ-Kit](https://nj-burrito.github.io/NJ-Kit/): a working method in 63 skills.
+- [NJ-Kit](https://nj-burrito.github.io/NJ-Kit/): a working method in 64 skills.
 - [NJ-Sort](https://nj-burrito.github.io/NJ-Sort/): keeps Windows desktop icons where you put them.
 - [NJ-Flush](https://nj-burrito.github.io/NJ-Flush/): free RAM cleaner for Windows.
 - [NJ-Whip](https://nj-burrito.github.io/NJ-Whip/): an on-screen whip for Windows.

@@ -52,7 +52,7 @@ try {
   await still(POSTER, 'og', 'ar', out('docs/site/og-ar.png'), small);
 
   // contact sheet of the storyboard beats
-  const beats = [0.2, 1.0, 1.45, 2.8, 4.0, 4.5, 4.8, 5.75, 7.2, 8.7];
+  const beats = [0.1, 0.8, 1.2, 2.4, 4.6, 6.2, 6.75, 7.55, 8.4, 8.95];
   for (const [i, t] of beats.entries()) await writeFile(path.join(work, `beat${i}.png`), await frame(t, 'site', 'en'));
   ffmpeg(['-framerate', '1', '-i', path.join(work, 'beat%d.png'), '-vf', 'scale=640:360,tile=2x5:padding=6:color=white', '-frames:v', '1', path.join(work, 'contact.png')]);
   await writeFile(path.join(work, 'gif-poster.png'), await frame(POSTER, 'gif', 'en'));
@@ -85,7 +85,7 @@ try {
     }
     const raw = path.join(work, 'gif.mkv');
     await video('gif', 'en', 12, raw);
-    ffmpeg(['-i', raw, '-vf', 'scale=800:450:flags=lanczos,split[a][b];[a]palettegen=max_colors=224:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', out('assets/hero.gif')]);
+    ffmpeg(['-i', raw, '-vf', 'scale=760:428:flags=lanczos,split[a][b];[a]palettegen=max_colors=224:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-loop', '0', out('assets/hero.gif')]);
   }
   assert.deepEqual(errors, []);
 } finally {

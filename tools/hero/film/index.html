@@ -5,7 +5,7 @@
 <canvas id="c" width="1600" height="900"></canvas>
 <script>
 // Every frame is a pure function of (t, layout, lang). Served from the repo root by ../build.mjs.
-const T = 9, CUT = 4.6, POSTER = 2.8; // the loop, the cut to the real desktop, the moment the poster and the first frame show
+const T = 9, CUT = 6.9, POSTER = 2.4; // the loop, the cut to the real desktop, the moment the poster and the first frame show
 const LAYOUT = {
   site:   { w: 1600, h: 900, top: 0,  text: false },
   gif:    { w: 1600, h: 900, top: 0,  text: true },
@@ -31,7 +31,10 @@ window.ready = (async () => {
   for (const [n, u, w] of fonts) document.fonts.add(await new FontFace(n, `url(${u})`, { weight: w }).load());
   const [pond, frog, sheet, cheeks, logo, sig] = await Promise.all(['/tools/hero/art/pond.webp', '/tools/hero/art/frog.webp', '/docs/site/pets/frog.webp',
     '/docs/site/pets/frogcheeks.webp', '/docs/site/logo-256.png', '/tools/hero/art/sig.png'].map(img));
-  A = { pond, frog, sheet, cheeks, logo, sig };
+  const gaze = document.createElement('canvas'), e = gaze.getContext('2d'), w = frog.width, h = frog.height;
+  gaze.width = w; gaze.height = h; e.drawImage(frog, 0, 0);
+  for (const ex of [.3455, .65]) { e.save(); e.beginPath(); e.arc(ex * w, .082 * h, .042 * w, 0, 7); e.clip(); e.drawImage(frog, -.008 * w, .016 * h); e.restore(); }
+  A = { pond, frog: gaze, sheet, cheeks, logo, sig };
 })();
 
 const clamp = x => Math.min(1, Math.max(0, x)), lerp = (a, b, k) => a + (b - a) * k;
@@ -82,21 +85,21 @@ function streaks(fx, fy, w, h, slid, alpha) {
 }
 
 // beat one: the belly, out of the depth, flat on the pane, breathing, sliding, and back
-function belly(t, W) {
-  const come = prog(t, .5, 1.35), leave = prog(t, CUT - .2, CUT);
+function belly(t, W, still) { // still: the gif holds the pose, so only the slide changes pixels
+  const come = prog(t, .3, 1.1), leave = prog(t, CUT - .3, CUT);
   if (come <= 0 || leave >= 1) return;
-  const u = Math.max(0, t - 1.35), hit = t >= 1.35;
+  const u = Math.max(0, t - 1.1), hit = t >= 1.1;
   const spring = hit ? Math.exp(-6.5 * u) * Math.cos(20 * u) : 0;
-  const slid = smooth(prog(t, 3.25, 4.3)) * 105;
+  const slid = smooth(prog(t, 3.5, 5.6)) * 105;
   const depth = hit ? 1 : lerp(.22, .94, come * come * come), back = 1 - smooth(leave) * .5;
-  const breath = hit ? Math.sin(u * 3.1) * .012 * smooth(prog(u, .4, 1)) : 0;
+  const breath = hit && !still ? Math.sin(u * 3.1) * .012 * smooth(prog(u, .4, 1)) : 0;
   const h = FROG.h * depth * back, w = h * A.frog.width / A.frog.height;
   const x = W.x(FROG.x), y = FROG.y + slid + (hit ? 0 : (1 - come) * -120);
   if (hit) streaks(x, y, FROG.h * A.frog.width / A.frog.height, FROG.h, slid, 1 - leave);
   g.save();
   g.globalAlpha = Math.min(clamp(come * 2.4), 1 - leave);
   const blur = hit ? smooth(leave) * 12 : (1 - come) * 22;
-  const bloom = Math.sin(Math.PI * prog(t, 1.7, 4.3)) * (1 - leave);
+  const bloom = (still ? .5 * clamp(u * 4) : Math.sin(Math.PI * prog(t, 1.4, 6.4))) * (1 - leave);
   if (blur > .3) g.filter = `blur(${blur.toFixed(1)}px) brightness(${(1 - blur / 34).toFixed(2)})`;
   g.translate(x, y);
   g.scale(1 + spring * .11 + breath, 1 - spring * .09 + breath);
@@ -129,16 +132,16 @@ function sprite(cx, cy, col, row, size, lift, squash) {
 
 function desktopPet(t, W) {
   if (t < CUT) return;
-  const fade = 1 - prog(t, 8.35, 8.85);
+  const fade = 1 - prog(t, 8.7, 9);
   if (fade <= 0) return;
-  const from = [W.x(1150), 540], to = [W.x(835), 300], u = prog(t, 5.35, 6.15);
+  const from = [W.x(1150), 540], to = [W.x(835), 300], u = prog(t, 7.3, 7.8);
   let [x, y] = from, row = 0, lift = 0, sq = 0;
-  if (t >= 5.1 && t < 5.35) { row = 1; sq = -.24 * smooth(prog(t, 5.1, 5.35)); }
+  if (t >= 7.1 && t < 7.3) { row = 1; sq = -.24 * smooth(prog(t, 7.1, 7.3)); }
   else if (u > 0 && u < 1) { x = lerp(from[0], to[0], u); y = lerp(from[1], to[1], u); lift = 4 * 90 * u * (1 - u); row = u < .15 ? 2 : u < .85 ? 3 : 4; sq = .25 * Math.max(0, 1 - 2 * u); }
-  else if (u >= 1) { [x, y] = to; const l = t - 6.15; sq = -.28 * Math.exp(-9 * l) * Math.cos(16 * l); row = l < .14 ? 4 : 0; }
+  else if (u >= 1) { [x, y] = to; const l = t - 7.8; sq = -.28 * Math.exp(-9 * l) * Math.cos(16 * l); row = l < .14 ? 4 : 0; }
   // heading: towards the viewer at rest, towards the folder while jumping
   const ang = Math.atan2(to[1] - from[1], to[0] - from[0]), toward = ((Math.round((ang * 180 / Math.PI + 90) / 45) % 8) + 8) % 8;
-  const col = t >= 5.1 ? toward : 0; // it ends up looking at the folder it just renamed
+  const col = t >= 7.1 ? toward : 0; // it ends up looking at the folder it just renamed
   g.save(); g.globalAlpha = fade; sprite(x, y, col, row, 300, lift, sq); g.restore();
 }
 
@@ -192,7 +195,7 @@ function taskbar(W, L, t) {
 
 // "On your desktop": only beat two says it
 function realTag(W, L, t) {
-  const k = prog(t, CUT, CUT + .25) * (1 - prog(t, 8.35, 8.85));
+  const k = prog(t, CUT, CUT + .25) * (1 - prog(t, 8.7, 9));
   if (k <= 0) return;
   g.save(); g.globalAlpha = k; g.font = '900 30px S'; g.direction = W.rtl ? 'rtl' : 'ltr';
   const w = g.measureText(W.words.real).width + 48, x = W.x(1080) - w / 2, y = L.vt + L.vh - 150;
@@ -233,10 +236,10 @@ window.render = (time, layout = 'site', lang = 'en') => {
   g.setTransform(k, 0, 0, k, 0, -l.top * k);
   g.clearRect(0, 0, 1600, 900);
   background(W);
-  if (t < CUT) belly(t, W); else desktopPet(t, W);
+  if (t < CUT) belly(t, W, layout === 'gif'); else desktopPet(t, W);
   glass();
   icons(W);
-  bubble(W, t < CUT ? prog(t, 2.25, 2.55) * (1 - prog(t, 4.3, 4.5)) : prog(t, 6.55, 6.85) * (1 - prog(t, 8.15, 8.4)));
+  bubble(W, t < CUT ? prog(t, 1.9, 2.15) * (1 - prog(t, 6.3, 6.55)) : prog(t, 7.85, 8.05) * (1 - prog(t, 8.7, 8.95)));
   if (L.bar) taskbar(W, L, t);
   realTag(W, L, t);
   if (l.text) words(W, L);
