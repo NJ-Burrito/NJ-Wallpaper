@@ -1,143 +1,248 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1920, height=1080" />
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-    <style>
-      @font-face { font-family: "NJ Sans"; src: url("assets/fonts/NJSans[wght].woff2") format("woff2"); font-weight: 200 900; }
-      @font-face { font-family: "NJ Serif Display"; src: url("assets/fonts/NJSerifDisplay[wght].woff2") format("woff2"); font-weight: 400 700; }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
-      #root { position: relative; width: 1920px; height: 1080px; font-family: "NJ Sans", sans-serif; overflow: hidden; }
-      #wall { position: absolute; inset: 0; width: 1920px; height: 1080px; }
-      /* the desktop is laid out at 960x540 and drawn at 2x, so the pets read large in the GIF */
-      #desk { position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform-origin: 0 0; transform: scale(2); }
-      .ico { position: absolute; left: 14px; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #fff; font-size: 11px; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.6); z-index: 4; }
-      .ico svg { width: 38px; height: 38px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
-      #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: rgba(18, 24, 32, .86); border-top: 1px solid rgba(255,255,255,.08); z-index: 7; }
-      #start { position: absolute; left: 440px; top: 7px; width: 16px; height: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-      #start i { background: #5AB4F0; border-radius: 1px; }
-      #trayicon { position: absolute; right: 64px; top: 7px; width: 16px; height: 16px; border-radius: 3px; }
-      #clock { position: absolute; right: 12px; top: 4px; color: #E8EEF2; font-size: 10px; line-height: 1.15; text-align: right; }
-      #menu { position: absolute; right: 30px; bottom: 34px; width: 168px; padding: 4px; background: rgba(40, 42, 48, .97); border: 1px solid rgba(255,255,255,.12); border-radius: 7px; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 8; opacity: 0; transform-origin: 80% 100%; }
-      #menu div { height: 21px; padding: 0 10px; line-height: 21px; font-size: 11px; color: #EDEFF2; border-radius: 4px; }
-      #menu div.on { background: rgba(255,255,255,.12); }
-      #menu hr { border: 0; border-top: 1px solid rgba(255,255,255,.1); margin: 3px 4px; }
-      #cursor { position: absolute; left: 0; top: 0; width: 14px; height: 21px; z-index: 9; }
-      #cursor svg { width: 100%; height: 100%; }
-      .bubble { position: absolute; z-index: 6; transform: translate(-50%, -100%); background: #E8F2F3; color: #08161C; font-weight: 700; font-size: 13px; padding: 4px 9px; border-radius: 10px; white-space: nowrap; opacity: 0; }
-      #label { position: absolute; left: 16px; bottom: 44px; z-index: 6; color: #fff; opacity: 0; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
-      #label b { display: block; font-family: "NJ Serif Display", serif; font-weight: 700; font-size: 30px; line-height: 1; }
-      #label span { font-size: 14px; font-weight: 700; opacity: .9; }
-      .pet { z-index: 5; } .pet-shadow { z-index: 3; }
-    </style>
-  </head>
-  <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="9.6" data-width="1920" data-height="1080">
-      <canvas id="wall" width="1920" height="1080"></canvas>
-      <div id="desk">
-        <div class="ico" data-layout-ignore style="top:14px"><svg viewBox="0 0 46 46"><path d="M3 9h15l4 5h21v26H3z" fill="#E0A82E"/><path d="M3 16h40v24H3z" fill="#F2C14E"/></svg><span>Holiday</span></div>
-        <div class="ico" data-layout-ignore style="top:88px"><svg viewBox="0 0 46 46"><path d="M9 3h20l9 9v31H9z" fill="#E8F2F3"/><path d="M29 3v9h9" fill="#B9CBD0"/><path d="M14 20h18M14 25h18M14 30h12" stroke="#5F7A82" stroke-width="2"/></svg><span>Report.pdf</span></div>
-        <div class="ico" data-layout-ignore style="top:162px"><svg viewBox="0 0 46 46"><path d="M10 12h26l-3 30H13z" fill="#CFE2E4"/><path d="M8 9h30M18 9V5h10v4" stroke="#CFE2E4" stroke-width="3"/><path d="M18 18v18M23 18v18M28 18v18" stroke="#7F9AA1" stroke-width="2"/></svg><span>Recycle Bin</span></div>
-        <div id="label"><b>NJ-Wallpaper</b><span>a live wallpaper for Windows, with a pet that only pretends</span></div>
-        <div class="bubble" id="bub"></div>
-        <div id="menu" data-layout-ignore>
-          <div>Pause</div><div>Mute</div><div>Volume</div><div id="mNext">Next wallpaper</div><hr><div>Desktop pet</div><div>Playback rules</div><div>Quality</div><div>Settings</div><hr><div>Check for updates</div><div>Quit</div>
-        </div>
-        <div id="bar" data-layout-ignore><div id="start"><i></i><i></i><i></i><i></i></div><img id="trayicon" src="assets/logo-256.png" alt=""><div id="clock">21:30<br>02/12/2026</div></div>
-        <div id="cursor"><svg viewBox="0 0 14 21"><path d="M1 1v16l4-3.6 3 6.2 2.4-1.2-3-6H13z" fill="#fff" stroke="#000" stroke-width="1"/></svg></div>
-      </div>
-    </div>
-    <script src="assets/pet.js"></script>
-    <script src="assets/wallpapers.js"></script>
-    <script>
-      // Every frame is a function of t alone (HyperFrames seeks frames out of order). Moves follow the app:
-      // brain.rs leap (crouch 0.18 s, ballistic arc, land with an overshoot), draw.rs squash and stretch, the cheeks' damped spring.
-      const D = 9.6, desk = document.getElementById('desk'), wall = document.getElementById('wall'), wctx = wall.getContext('2d');
-      const off = document.createElement('canvas'); off.width = 1920; off.height = 1080; const octx = off.getContext('2d');
-      const cur = document.getElementById('cursor'), menu = document.getElementById('menu'), next = document.getElementById('mNext');
-      const bub = document.getElementById('bub'), label = document.getElementById('label');
-      const frog = new Pet(desk, 'frog', 480, 380, 'assets/pets/');
-      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-      const io = u => u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
-      const lerp = (a, b, u) => a + (b - a) * u;
-      // the cursor's path: [time, x, y]; eased between keys
-      const CUR = [[0, 900, 90], [0.4, 900, 90], [1.1, 520, 352], [1.9, 335, 372], [2.7, 230, 330], [3.5, 176, 288], [3.6, 176, 288],
-        [5.0, 420, 170], [5.45, 470, 230], [6.5, 896, 522], [6.75, 896, 522], [7.1, 832, 352], [7.6, 832, 352], [8.4, 760, 260], [9.4, 900, 90], [9.6, 900, 90]];
-      function cursorAt(t) {
-        let i = 0; while (i < CUR.length - 2 && t > CUR[i + 1][0]) i++;
-        const [t0, x0, y0] = CUR[i], [t1, x1, y1] = CUR[i + 1], u = io(clamp((t - t0) / (t1 - t0)));
-        let x = lerp(x0, x1, u), y = lerp(y0, y1, u);
-        if (t > 3.6 && t < 5.0) { x += Math.sin((t - 3.6) * 7) * 10; } // a shake while it carries the frog
-        return [x, y];
-      }
-      // a leap from a to b starting at t0 (brain.rs: crouch 0.18 s, air √(2d/g), land 0.14 s); apex d/3: long and high
-      function leap(t, t0, a, b) {
-        const d = Math.hypot(b[0] - a[0], b[1] - a[1]), air = Math.sqrt(2 * d / (900 * 0.8)) * 1.15, c = 0.18, l = 0.14, apex = d / 3;
-        const w = t - t0; if (w < 0) return null;
-        if (w < c) return { x: a[0], y: a[1], lift: 0, sq: -0.24 * io(w / c), row: 'crouch', face: [b[0] - a[0], b[1] - a[1]] };
-        if (w < c + air) { const u = (w - c) / air; return { x: lerp(a[0], b[0], u), y: lerp(a[1], b[1], u), lift: 4 * apex * u * (1 - u), sq: 0.25 * Math.max(0, 1 - 2 * u), row: u < .15 ? 'launch' : u < .85 ? 'air' : 'land', face: [b[0] - a[0], b[1] - a[1]] }; }
-        const lt = w - c - air; return { x: b[0], y: b[1], lift: 0, sq: -0.28 * Math.exp(-9 * lt) * Math.cos(16 * lt), row: lt < l ? 'land' : 'idle', face: [b[0] - a[0], b[1] - a[1]], landed: lt };
-      }
-      const S0 = [480, 380], L1 = [290, 400], L2 = [170, 300], DROP = [430, 330];
-      function cheeks(j) { // the frog's rump cheeks, as Pet.jiggle draws them, at spring value j
-        if (!frog.cheeks) return; const ang = frog.col * 45, rad = ang * Math.PI / 180, h = frog.px / 2, u = frog.u;
-        frog.cheeks.forEach((c, i) => { const ox = ([71, 129][i] - 100) * u, oy = 58 * u;
-          c.style.transformOrigin = `${h + ox * Math.cos(rad) - oy * Math.sin(rad)}px ${h + ox * Math.sin(rad) + oy * Math.cos(rad)}px`;
-          c.style.transform = j ? `rotate(${ang}deg) scale(${1 - j * 0.5},${1 + j * (i ? 0.9 : 1.1)}) rotate(${-ang}deg)` : ''; });
-      }
-      const spring = dt => dt >= 0 && dt < 0.9 ? 0.22 * Math.exp(-6 * dt) * Math.cos(18 * dt) : 0;
-      function showBubble(text, x, y, t, t0, t1) { const o = clamp((t - t0) / .12) * clamp((t1 - t) / .15);
-        bub.textContent = text; bub.style.opacity = o; bub.style.left = x + 'px'; bub.style.top = y + 'px'; return o > 0; }
-      function renderAt(t) {
-        t = ((t % D) + D) % D;
-        // the wallpaper: A, crossfade to B on «Next wallpaper», and back to A so the loop joins
-        const mix = clamp((t - 7.45) / 0.55) * (1 - clamp((t - 8.8) / 0.55)); // back to A by 9.35, so the loop joins
-        if (typeof drawWallpaper === 'function') {
-          drawWallpaper(wctx, 'A', t, 1920, 1080);
-          if (mix > 0) { drawWallpaper(octx, 'B', t, 1920, 1080); wctx.globalAlpha = mix; wctx.drawImage(off, 0, 0); wctx.globalAlpha = 1; }
-        } else { wctx.fillStyle = mix > .5 ? '#3a6a8a' : '#102030'; wctx.fillRect(0, 0, 1920, 1080); }
-        // the cursor
-        const [cx, cy] = cursorAt(t); const press = (t > 3.5 && t < 3.62) || (t > 6.6 && t < 6.72) || (t > 7.32 && t < 7.44) ? 0.86 : 1;
-        cur.style.transform = `translate(${cx}px,${cy}px) scale(${press})`;
-        // the tray menu: right-click at 6.65, «Next wallpaper» hovered from 7.05, clicked at 7.38, closes by 7.6
-        const mo = clamp((t - 6.68) / 0.12) * (1 - clamp((t - 7.42) / 0.16));
-        menu.style.opacity = mo; menu.style.transform = `scale(${0.96 + 0.04 * clamp((t - 6.68) / 0.12)})`;
-        next.className = t > 7.05 && t < 7.5 ? 'on' : '';
-        // the closing label
-        label.style.opacity = clamp((t - 5.5) / 0.4) * (1 - clamp((t - 9.0) / 0.4));
-        label.style.transform = `translateY(${(1 - clamp((t - 5.5) / 0.4)) * 8}px)`;
-        // the frog
-        frog.asleep = false; frog.closed = null; frog.wig = 0; frog.held = false;
-        let s = { x: S0[0], y: S0[1], lift: 0, sq: 0, row: 'idle', face: [0, 1] }, j = 0, look = [cx - S0[0], cy - S0[1] + 40];
-        const l1 = leap(t, 1.0, S0, L1), l2 = leap(t, 1.9, L1, L2), l3 = leap(t, 7.95, DROP, S0);
-        if (t >= 1.0 && t < 1.9) { s = l1; j = spring(s.landed ?? -1); }
-        else if (t >= 1.9 && t < 3.6) { s = l2; j = spring(s.landed ?? -1); }
-        else if (t >= 3.6 && t < 5.0) { // caught: it dangles under the cursor and kicks
-          const hang = cy + frog.px * .32, ground = Math.max(DROP[1], hang);
-          s = { x: cx, y: ground, lift: ground - hang, sq: .08, row: ['air', 'launch'][Math.floor(t * 8) % 2], face: [0, 1] };
-          frog.wig = .12 * Math.sin(t * 17); frog.held = true;
-        } else if (t >= 5.0 && t < 7.95) { // let go: it falls, lands with a squash, turns its back, then turns round to the new wallpaper
-          const [hx, hy] = cursorAt(5.0), h0 = Math.max(DROP[1], hy + frog.px * .32) - (hy + frog.px * .32), fall = Math.sqrt(2 * Math.max(h0, 1) / (900 * .8));
-          const w = t - 5.0; s = { x: DROP[0], y: DROP[1], lift: 0, sq: 0, row: 'idle', face: [0, 1] };
-          if (w < fall) { s.lift = h0 * (1 - (w / fall) ** 2); s.sq = .15; s.row = 'air'; }
-          else { const lt = w - fall; s.sq = -0.3 * Math.exp(-6 * lt) * Math.cos(12 * lt); s.row = lt < .2 ? 'land' : 'idle'; j = spring(lt); }
-          if (t > 5.65 && t < 7.5) s.face = [0, -1]; // its back to the cursor
-          look = t >= 7.5 ? [0, -1] : look; // up at the new wallpaper
-        } else if (t >= 7.95) { s = l3; j = spring(s.landed ?? -1); }
-        frog.face(s.face[0], s.face[1]); frog.cell(s.row); frog.x = s.x; frog.y = s.y; frog.lift = s.lift; frog.sq = s.sq;
-        frog.look = (() => { const d = Math.hypot(look[0], look[1]) || 1; return [look[0] / d, look[1] / d]; })(); frog.paint(); frog.place(); cheeks(j);
-        // its words
-        const by = frog.y - frog.lift - frog.px * .55;
-        if (!showBubble('!', frog.x, by, t, 0.85, 1.25) && !showBubble('#@!', frog.x, by, t, 5.75, 6.6)) showBubble('ooh', frog.x, by, t, 7.55, 7.95);
-      }
-      window.addEventListener('hf-seek', e => renderAt(e.detail.time));
-      const tl = gsap.timeline({ paused: true });
-      tl.to({}, { duration: D, onUpdate: () => renderAt(tl.time()) }, 0);
-      window.__timelines['main'] = tl;
-      document.fonts.ready.then(() => renderAt(0));
-      renderAt(0);
-    </script>
-  </body>
-</html>
+<meta charset="utf-8">
+<title>NJ-Wallpaper hero film, "Against the glass"</title>
+<style>html,body{margin:0;background:#062027}canvas{display:block}</style>
+<canvas id="c" width="1600" height="900"></canvas>
+<script>
+// Every frame is a pure function of (t, layout, lang). Served from the repo root by ../build.mjs.
+const T = 9, CUT = 6.9, POSTER = 2.4; // the loop, the cut to the real desktop, the moment the poster and the first frame show
+const LAYOUT = {
+  site:   { w: 1600, h: 900, top: 0,  text: false },
+  gif:    { w: 1600, h: 900, top: 0,  text: true },
+  banner: { w: 1280, h: 640, top: 50, text: true },
+  og:     { w: 1200, h: 630, top: 30, text: true },
+};
+const WORDS = {
+  en: { head: ['I live', 'behind your', 'icons.'], sub: ['A live wallpaper for Windows, with a small', 'pet that only pretends.'], real: 'On your desktop',
+        bubble: 'HolidayFrog', icons: ['Holiday', 'Report.pdf', 'Recycle Bin', 'Notes.txt', 'Holiday.mp4', 'Sunset.jpg'] },
+  ar: { head: ['أسكن', 'خلف', 'أيقوناتك.'], sub: ['خلفية حيّة لويندوز،', 'ومعها حيوان صغير يتظاهر فقط.'], real: 'على سطح مكتبك',
+        bubble: 'عطلة الضفدع', icons: ['عطلة', 'تقرير.pdf', 'سلة المحذوفات', 'ملاحظات.txt', 'عطلة.mp4', 'غروب.jpg'] },
+}; // the bubble is the app's own rename of the folder (brain.rs frogname); the folder keeps its name
+const ICONS = [['folder', 690, 190], ['doc', 775, 520], ['bin', 705, 715], ['doc', 1490, 125], ['video', 1470, 345], ['image', 1490, 585]];
+// toe pads as fractions of the cut-out painting: two hands, two feet (retune when the painting changes)
+const PADS = [[.15, .14], [.85, .14], [.16, .7], [.84, .7]];
+const FROG = { x: 1085, y: 410, h: 700 };
+
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = src; });
+let A;
+window.ready = (async () => {
+  const fonts = [['S', '/docs/site/fonts/NJSans%5Bwght%5D.woff2', '200 900'], ['D', '/docs/site/fonts/NJSerifDisplay%5Bwght%5D.woff2', '400 700']];
+  for (const [n, u, w] of fonts) document.fonts.add(await new FontFace(n, `url(${u})`, { weight: w }).load());
+  const [pond, frog, sheet, cheeks, logo, sig] = await Promise.all(['/tools/hero/art/pond.webp', '/tools/hero/art/frog.webp', '/docs/site/pets/frog.webp',
+    '/docs/site/pets/frogcheeks.webp', '/docs/site/logo-256.png', '/tools/hero/art/sig.png'].map(img));
+  const gaze = document.createElement('canvas'), e = gaze.getContext('2d'), w = frog.width, h = frog.height;
+  gaze.width = w; gaze.height = h; e.drawImage(frog, 0, 0);
+  for (const ex of [.3455, .65]) { e.save(); e.beginPath(); e.arc(ex * w, .082 * h, .042 * w, 0, 7); e.clip(); e.drawImage(frog, -.008 * w, .016 * h); e.restore(); }
+  A = { pond, frog: gaze, sheet, cheeks, logo, sig };
+})();
+
+const clamp = x => Math.min(1, Math.max(0, x)), lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a)), smooth = k => k * k * (3 - 2 * k);
+const rnd = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const ell = (x, y, rx, ry, fill, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, 7); g.fillStyle = fill; g.fill(); };
+const radial = (x, y, r, stops) => { const f = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([o, c]) => f.addColorStop(o, c)); return f; };
+
+function background(W) {
+  const k = Math.max(1600 / A.pond.width, 900 / A.pond.height);
+  g.save(); // the painting keeps its dark third where the words sit, so it mirrors with them
+  if (W.rtl) { g.translate(1600, 0); g.scale(-1, 1); }
+  g.drawImage(A.pond, (1600 - A.pond.width * k) / 2, (900 - A.pond.height * k) / 2, A.pond.width * k, A.pond.height * k);
+  g.restore();
+  // the dark third the words sit on
+  const rtl = W.rtl, f = g.createLinearGradient(rtl ? 1600 : 0, 0, rtl ? 700 : 900, 0);
+  f.addColorStop(0, 'rgba(3,18,23,.5)'); f.addColorStop(.55, 'rgba(3,18,23,.25)'); f.addColorStop(1, 'rgba(3,18,23,0)');
+  g.fillStyle = f; g.fillRect(0, 0, 1600, 900);
+}
+
+// breath on the pane: a soft patch and fine droplets
+function fog(x, y, k) {
+  if (k <= 0) return;
+  g.save(); g.translate(x, y); g.scale(1.7, 1);
+  g.fillStyle = radial(0, 0, 118, [[0, `rgba(233,248,245,${.42 * k})`], [.6, `rgba(233,248,245,${.22 * k})`], [1, 'rgba(233,248,245,0)']]);
+  g.fillRect(-120, -120, 240, 240);
+  g.restore();
+  for (let i = 0; i < 130; i++) {
+    const a = rnd(i) * 6.283, d = Math.sqrt(rnd(i + 200));
+    ell(x + Math.cos(a) * d * 175, y + Math.sin(a) * d * 90, 1 + rnd(i + 400) * 1.8, 1 + rnd(i + 400) * 1.8, `rgba(255,255,255,${.5 * k * (1 - d * .6)})`);
+  }
+}
+
+// the trails the toe pads wipe as the body slides down the pane
+function streaks(fx, fy, w, h, slid, alpha) {
+  if (slid <= 1 || alpha <= 0) return;
+  g.save(); g.lineCap = 'round'; g.filter = 'blur(2.5px)';
+  PADS.forEach(([px, py], p) => {
+    for (let j = 0; j < 4; j++) {
+      const x = fx + (px - .5) * w + (j - 1.5) * 21, y1 = fy + (py - .5) * h - 18 + Math.abs(j - 1.5) * 9, y0 = y1 - slid - rnd(p * 7 + j) * 14;
+      const f = g.createLinearGradient(0, y0, 0, y1);
+      f.addColorStop(0, 'rgba(226,246,242,0)'); f.addColorStop(1, `rgba(232,250,246,${.78 * alpha})`);
+      g.strokeStyle = f; g.lineWidth = 7 + rnd(p * 3 + j) * 9;
+      g.beginPath(); g.moveTo(x + (rnd(j + p) - .5) * 8, y0); g.quadraticCurveTo(x + (rnd(j * 5 + p) - .5) * 18, (y0 + y1) / 2, x, y1); g.stroke();
+    }
+  });
+  g.restore();
+}
+
+// beat one: the belly, out of the depth, flat on the pane, breathing, sliding, and back
+function belly(t, W, still) { // still: the gif holds the pose, so only the slide changes pixels
+  const come = prog(t, .3, 1.1), leave = prog(t, CUT - .3, CUT);
+  if (come <= 0 || leave >= 1) return;
+  const u = Math.max(0, t - 1.1), hit = t >= 1.1;
+  const spring = hit ? Math.exp(-6.5 * u) * Math.cos(20 * u) : 0;
+  const slid = smooth(prog(t, 3.5, 5.6)) * 105;
+  const depth = hit ? 1 : lerp(.22, .94, come * come * come), back = 1 - smooth(leave) * .5;
+  const breath = hit && !still ? Math.sin(u * 3.1) * .012 * smooth(prog(u, .4, 1)) : 0;
+  const h = FROG.h * depth * back, w = h * A.frog.width / A.frog.height;
+  const x = W.x(FROG.x), y = FROG.y + slid + (hit ? 0 : (1 - come) * -120);
+  if (hit) streaks(x, y, FROG.h * A.frog.width / A.frog.height, FROG.h, slid, 1 - leave);
+  g.save();
+  g.globalAlpha = Math.min(clamp(come * 2.4), 1 - leave);
+  const blur = hit ? smooth(leave) * 12 : (1 - come) * 22;
+  const bloom = (still ? .5 * clamp(u * 4) : Math.sin(Math.PI * prog(t, 1.4, 6.4))) * (1 - leave);
+  if (blur > .3) g.filter = `blur(${blur.toFixed(1)}px) brightness(${(1 - blur / 34).toFixed(2)})`;
+  g.translate(x, y);
+  g.scale(1 + spring * .11 + breath, 1 - spring * .09 + breath);
+  if (hit) { // condensation gathers round whatever touches the pane
+    g.shadowColor = `rgba(226,247,243,${.2 + .45 * bloom})`; g.shadowBlur = 26 + 44 * bloom; }
+  g.drawImage(A.frog, -w / 2, -h / 2, w, h);
+  g.restore();
+  if (!hit) return;
+  // the pane answers the hit: a ring through the glass, gone in half a second
+  if (u < .55) { g.strokeStyle = `rgba(220,244,240,${.5 * (1 - u / .55)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, 300 + u * 520, 300 + u * 470, 0, 0, 7); g.stroke(); }
+  fog(x - w * .2, y - h * .2, bloom);
+}
+
+// beat two: the app's own sprite on the wallpaper, seen from above, under the icons
+function sprite(cx, cy, col, row, size, lift, squash) {
+  const cell = 128;
+  ell(cx + 8 + lift * .2, cy + 14, size * .25, size * .17, `rgba(0,10,12,${.42 - lift / 800})`);
+  g.save(); g.translate(cx - lift * .25, cy - lift * .6); const grow = 1 + lift / 520;
+  g.rotate(col * Math.PI / 4 - Math.PI / 2); g.scale(grow * (1 + squash * .5), grow * (1 - squash * .25)); g.rotate(Math.PI / 2 - col * Math.PI / 4);
+  g.drawImage(A.sheet, col * cell, row * cell, cell, cell, -size / 2, -size / 2, size, size);
+  for (const layer of [0, 1]) g.drawImage(A.cheeks, col * cell, layer * cell, cell, cell, -size / 2, -size / 2, size, size);
+  // live eyes, as docs/site/pet.js draws them
+  const u = size / 280; g.rotate(col * Math.PI / 4);
+  for (const ex of [71, 129]) {
+    ell((ex - 100) * u, -43 * u, 5.2 * u, 6.4 * u, '#1C150F');
+    ell((ex - 101.8) * u, -46 * u, 1.8 * u, 1.8 * u, '#fff');
+  }
+  g.restore();
+}
+
+function desktopPet(t, W) {
+  if (t < CUT) return;
+  const fade = 1 - prog(t, 8.7, 9);
+  if (fade <= 0) return;
+  const from = [W.x(1150), 540], to = [W.x(835), 300], u = prog(t, 7.3, 7.8);
+  let [x, y] = from, row = 0, lift = 0, sq = 0;
+  if (t >= 7.1 && t < 7.3) { row = 1; sq = -.24 * smooth(prog(t, 7.1, 7.3)); }
+  else if (u > 0 && u < 1) { x = lerp(from[0], to[0], u); y = lerp(from[1], to[1], u); lift = 4 * 90 * u * (1 - u); row = u < .15 ? 2 : u < .85 ? 3 : 4; sq = .25 * Math.max(0, 1 - 2 * u); }
+  else if (u >= 1) { [x, y] = to; const l = t - 7.8; sq = -.28 * Math.exp(-9 * l) * Math.cos(16 * l); row = l < .14 ? 4 : 0; }
+  // heading: towards the viewer at rest, towards the folder while jumping
+  const ang = Math.atan2(to[1] - from[1], to[0] - from[0]), toward = ((Math.round((ang * 180 / Math.PI + 90) / 45) % 8) + 8) % 8;
+  const col = t >= 7.1 ? toward : 0; // it ends up looking at the folder it just renamed
+  g.save(); g.globalAlpha = fade; sprite(x, y, col, row, 300, lift, sq); g.restore();
+}
+
+const PAGE = new Path2D('M9 3h20l9 9v31H9z'), EAR = new Path2D('M29 3v9h9');
+function glyph(kind) {
+  const fill = (d, c) => { g.fillStyle = c; g.fill(typeof d === 'string' ? new Path2D(d) : d); };
+  const stroke = (d, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(new Path2D(d)); };
+  if (kind === 'folder') { fill('M3 9h15l4 5h21v26H3z', '#E0A82E'); fill('M3 16h40v24H3z', '#F2C14E'); return; }
+  if (kind === 'bin') { fill('M10 12h26l-3 30H13z', '#CFE2E4'); stroke('M8 9h30M18 9V5h10v4', '#CFE2E4', 3); stroke('M18 18v18M23 18v18M28 18v18', '#7F9AA1', 2); return; }
+  fill(PAGE, '#EDF6F7'); g.shadowColor = 'transparent'; fill(EAR, '#B9CBD0');
+  if (kind === 'doc') stroke('M14 20h18M14 25h18M14 30h12', '#5F7A82', 2);
+  if (kind === 'video') fill('M18 20v14l12-7z', '#2B4A55');
+  if (kind === 'image') { fill('M12 36l8-10 6 6 4-4 6 8z', '#3FA98F'); ell(28, 20, 3, 3, '#F2B84B'); }
+}
+
+// the front layer: icons cast their shadows onto whatever is behind the pane, and never move by a pixel
+function icons(W) {
+  ICONS.forEach(([kind, x, y], i) => {
+    const cx = W.x(x);
+    g.save(); g.translate(cx - 39, y - 40); g.scale(1.7, 1.7);
+    g.shadowColor = 'rgba(0,8,10,.6)'; g.shadowOffsetX = 16; g.shadowOffsetY = 22; g.shadowBlur = 9;
+    glyph(kind); g.restore();
+    g.save(); g.font = '700 23px S'; g.textAlign = 'center'; g.direction = W.rtl && !W.words.icons[i].includes('.') ? 'rtl' : 'ltr';
+    g.shadowColor = '#000'; g.shadowBlur = 5; g.shadowOffsetY = 1; g.fillStyle = '#fff';
+    g.fillText(W.words.icons[i], cx, y + 66); g.fillText(W.words.icons[i], cx, y + 66); g.restore();
+  });
+}
+
+function bubble(W, k) {
+  if (k <= 0) return;
+  const [, x, y] = ICONS[0];
+  g.save(); g.font = '900 34px S'; g.direction = W.rtl ? 'rtl' : 'ltr';
+  const w = g.measureText(W.words.bubble).width + 44, cx = W.x(x), s = .7 + .3 * smooth(Math.min(1, k * 1.4));
+  g.globalAlpha = Math.min(1, k * 2); g.translate(cx, y - 50); g.scale(s, s);
+  g.shadowColor = 'rgba(0,10,12,.45)'; g.shadowBlur = 20; g.shadowOffsetY = 8;
+  g.fillStyle = '#F1FAF8'; g.beginPath(); g.roundRect(-w / 2, -62, w, 58, 20); g.fill();
+  g.shadowColor = 'transparent'; g.beginPath(); g.moveTo(-12, -6); g.lineTo(0, 9); g.lineTo(12, -6); g.fill();
+  g.fillStyle = '#062027'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(W.words.bubble, 0, -33);
+  g.restore();
+}
+
+function taskbar(W, L, t) {
+  const y = L.vh - 52 + L.vt;
+  g.fillStyle = 'rgba(6,20,26,.9)'; g.fillRect(0, y, 1600, 52);
+  g.fillStyle = 'rgba(190,225,230,.16)'; g.fillRect(0, y, 1600, 1);
+  for (let i = 0; i < 4; i++) { g.fillStyle = i ? '#5F7A82' : '#8FD3FF'; g.beginPath(); g.roundRect(W.x(740 + i * 44) - 13, y + 13, 26, 26, 6); g.fill(); }
+  g.drawImage(A.logo, W.x(1462) - 15, y + 11, 30, 30);
+  g.fillStyle = '#E8F2F3'; g.font = '600 19px S'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'ltr'; g.fillText('10:24', W.x(1540), y + 27);
+  g.textBaseline = 'alphabetic';
+}
+
+// "On your desktop": only beat two says it
+function realTag(W, L, t) {
+  const k = prog(t, CUT, CUT + .25) * (1 - prog(t, 8.7, 9));
+  if (k <= 0) return;
+  g.save(); g.globalAlpha = k; g.font = '900 30px S'; g.direction = W.rtl ? 'rtl' : 'ltr';
+  const w = g.measureText(W.words.real).width + 48, x = W.x(1080) - w / 2, y = L.vt + L.vh - 150;
+  g.fillStyle = '#FF7A5C'; g.beginPath(); g.roundRect(x, y, w, 58, 29); g.fill();
+  g.fillStyle = '#1D0C08'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(W.words.real, x + w / 2, y + 30);
+  g.restore();
+}
+
+function glass() {
+  g.fillStyle = 'rgba(255,255,255,.035)';
+  for (const p of [[560, 900, 1010, 0, 1130, 0, 680, 900], [1215, 900, 1600, 80, 1600, 270, 1310, 900]]) {
+    g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < 8; i += 2) g.lineTo(p[i], p[i + 1]); g.fill();
+  }
+}
+
+function words(W, L) {
+  const x = W.x(76), top = L.vt;
+  g.save(); g.direction = W.rtl ? 'rtl' : 'ltr'; g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+  g.shadowColor = 'rgba(3,19,23,.9)'; g.shadowBlur = 24; g.shadowOffsetY = 4;
+  g.drawImage(A.logo, W.rtl ? x - 56 : x, top + 48, 56, 56);
+  g.fillStyle = '#F1FAF8'; g.font = '700 28px S'; g.direction = 'ltr'; g.textAlign = W.rtl ? 'right' : 'left'; g.fillText('NJ-Wallpaper', W.x(148), top + 86);
+  g.direction = W.rtl ? 'rtl' : 'ltr'; g.textAlign = 'start';
+  g.font = `700 ${W.rtl ? 104 : 108}px D`;
+  W.words.head.forEach((s, i) => g.fillText(s, x, top + 236 + i * (W.rtl ? 140 : 112)));
+  g.font = '500 25px S'; g.fillStyle = '#CFE4E3';
+  W.words.sub.forEach((s, i) => g.fillText(s, x, top + 236 + (W.rtl ? 2 * 140 : 2 * 112) + 82 + i * 40));
+  const sw = 230, sh = sw * A.sig.height / A.sig.width; // the signature is never mirrored
+  g.shadowColor = 'transparent'; g.drawImage(A.sig, W.rtl ? x - sw : x, L.vt + L.vh - 66 - sh - (L.bar ? 22 : 0), sw, sh);
+  g.restore();
+}
+
+window.render = (time, layout = 'site', lang = 'en') => {
+  const l = LAYOUT[layout], k = l.w / 1600;
+  if (cv.width !== l.w || cv.height !== l.h) { cv.width = l.w; cv.height = l.h; }
+  const L = { vt: l.top, vh: l.h / k, bar: layout === 'gif' || layout === 'site' };
+  const W = { rtl: lang === 'ar', words: WORDS[lang], x: v => lang === 'ar' ? 1600 - v : v };
+  const t = ((time % T) + T) % T;
+  g.setTransform(k, 0, 0, k, 0, -l.top * k);
+  g.clearRect(0, 0, 1600, 900);
+  background(W);
+  if (t < CUT) belly(t, W, layout === 'gif'); else desktopPet(t, W);
+  glass();
+  icons(W);
+  bubble(W, t < CUT ? prog(t, 1.9, 2.15) * (1 - prog(t, 6.3, 6.55)) : prog(t, 7.85, 8.05) * (1 - prog(t, 8.7, 8.95)));
+  if (L.bar) taskbar(W, L, t);
+  realTag(W, L, t);
+  if (l.text) words(W, L);
+};
+window.FILM = { T, CUT, POSTER };
+</script>

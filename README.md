@@ -1,6 +1,6 @@
 # NJ-Wallpaper
 
-<p align="center"><img src="assets/hero.gif" width="960" alt="A frog on a live wallpaper leaps away from the cursor, gets picked up, dangles, is dropped and turns its back; then Next wallpaper in the tray switches the night pond to a sunny field."></p>
+<p align="center"><img src="assets/hero.gif" width="960" alt="I live behind your icons: a frog lands on the back of the screen, seen from underneath, behind the desktop icons; then the app's real pet, seen from above on the wallpaper, jumps to the Holiday folder and calls it HolidayFrog while the folder keeps its name."></p>
 
 <p align="center"><a href="https://nj-burrito.github.io/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/nj-signature-dark.gif">
@@ -46,7 +46,7 @@ Or download `NJ-Wallpaper.exe` from the [latest release](https://github.com/NJ-B
 |---|---|
 | 🎬 **Wallpaper** | Your video (with its sound, if you want it) or a picture, behind the desktop icons. |
 | 🖥️ **Every screen** | Each screen has its own wallpaper, fit (Fill, Fit, Stretch, Center, Tile, Span), zoom, background and sound. |
-| 🌍 **Online pictures** | Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art (CC0), animated-wallpaper sites, your Wallpaper Engine video subscriptions. Every picture shows its credit and licence. Nothing is generated. |
+| 🌍 **Online pictures** | Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art (CC0), animated-wallpaper sites, your Wallpaper Engine video subscriptions. Every picture shows its credit and licence. |
 | ⏸️ **Playback rules** | When another app plays sound, is focused, maximised or full-screen, on battery, battery saver, or a locked or remote session: keep running, mute, pause or stop. |
 | 🐸 **A pet** | Frog in spring, cricket in summer, lizard in autumn, penguin in winter, or the one you pick. Up to three at once. |
 | 🛡️ **Pretend-only** | The pet never changes, moves or deletes a file. A test checks this on every release. |

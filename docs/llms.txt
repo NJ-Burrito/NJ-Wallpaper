@@ -14,13 +14,13 @@ Made by Nader Alzghoul (NJ-Burrito), QA Automation Engineer in Amman. Arabic and
 
 - Video or picture wallpaper per screen, with Fill, Fit, Stretch, Center, Tile or Span, zoom and a colour or blurred background.
 - Playback rules: keep running, mute, pause or stop when another app plays sound, is full-screen or maximised, on battery or battery saver, or on a locked or remote session.
-- Online pictures with their credit and licence: Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art, and your Wallpaper Engine video subscriptions. Nothing is generated.
+- Online pictures with their credit and licence: Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art, and your Wallpaper Engine video subscriptions.
 - Desktop pet (up to three, a colony): click it, drag it, feed it with a double-click; it renames your icons out loud in a bubble, scribbles on the wallpaper, plays with toys and sleeps in its home at night.
 - Light: measured on an i5-1334U laptop (2026-11-29) with the frog on: 1.22 % CPU playing a video, 0.26 % on a picture, 0.00 % paused.
 
 ## Other free tools by the same author
 
-- [NJ-Kit](https://nj-burrito.github.io/NJ-Kit/): a working method in 63 skills.
+- [NJ-Kit](https://nj-burrito.github.io/NJ-Kit/): a working method in 64 skills.
 - [NJ-Sort](https://nj-burrito.github.io/NJ-Sort/): keeps Windows desktop icons where you put them.
 - [NJ-Flush](https://nj-burrito.github.io/NJ-Flush/): free RAM cleaner for Windows.
 - [NJ-Whip](https://nj-burrito.github.io/NJ-Whip/): an on-screen whip for Windows.

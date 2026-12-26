@@ -15,7 +15,3 @@ measurements/pets3/
 !assets/fonts/*.ttf
 !assets/fonts/*.woff2
 
-# hero GIF: the render and HyperFrames' own work files stay local; the GIF is assets/hero.gif
-tools/hero/hero.mp4
-tools/hero/film/.hyperframes/
-tools/hero/film/renders/
