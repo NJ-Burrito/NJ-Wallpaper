@@ -42,10 +42,13 @@ const radial = (x, y, r, stops) => { const f = g.createRadialGradient(x, y, 0, x
 
 function background(W) {
   const k = Math.max(1600 / A.pond.width, 900 / A.pond.height);
+  g.save(); // the painting keeps its dark third where the words sit, so it mirrors with them
+  if (W.rtl) { g.translate(1600, 0); g.scale(-1, 1); }
   g.drawImage(A.pond, (1600 - A.pond.width * k) / 2, (900 - A.pond.height * k) / 2, A.pond.width * k, A.pond.height * k);
+  g.restore();
   // the dark third the words sit on
   const rtl = W.rtl, f = g.createLinearGradient(rtl ? 1600 : 0, 0, rtl ? 700 : 900, 0);
-  f.addColorStop(0, 'rgba(3,18,23,.88)'); f.addColorStop(.55, 'rgba(3,18,23,.55)'); f.addColorStop(1, 'rgba(3,18,23,0)');
+  f.addColorStop(0, 'rgba(3,18,23,.5)'); f.addColorStop(.55, 'rgba(3,18,23,.25)'); f.addColorStop(1, 'rgba(3,18,23,0)');
   g.fillStyle = f; g.fillRect(0, 0, 1600, 900);
 }
 
