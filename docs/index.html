@@ -28,7 +28,7 @@ main section{overflow-x:clip} /* a pet at the edge never widens the page (clip k
 a{color:inherit}
 :focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 /* the page is a live wallpaper: soft light drifting like a looping video, its colours from your clock (the app's hours) */
-#sky{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(rgba(6,24,31,.2),rgba(6,24,31,.5)),url(site/art/pond.webp) center/cover}
+#sky{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:linear-gradient(rgba(5,20,27,.5),rgba(5,20,27,.72)),url(site/art/pond.webp) center/cover}
 [dir=rtl] #sky{transform:scaleX(-1)}
 #sky::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 46%,rgba(255,255,255,.035) 46% 54%,transparent 54% 66%,rgba(255,255,255,.028) 66% 70%,transparent 70%)}
 #sky .blob{position:absolute;width:62vmax;height:62vmax;border-radius:50%;filter:blur(90px);opacity:.22;animation:drift 46s ease-in-out infinite alternate}
@@ -74,6 +74,11 @@ a{color:inherit}
 .line:not(.hero) .ink::before{content:"";display:block;width:64px;height:6px;border-radius:3px;background:var(--c);margin-bottom:18px}
 .note{position:absolute;z-index:1;font-size:18px;color:var(--mute);max-width:38ch;line-height:1.5;text-shadow:0 1px 8px #04141A;inset-inline-end:clamp(18px,12vw,190px);bottom:9vh;opacity:0;transition:opacity .6s .2s}
 .line.shown .note{opacity:1}
+/* a pane of darker glass: the moon on the pond passes under these words */
+.season,.endcap p{background:rgba(5,18,24,.84);border-radius:10px;padding:6px 12px}
+.season{margin-inline:-12px}
+.tools .sub,footer{background:rgba(5,18,24,.84)}.tools .sub{width:fit-content;border-radius:10px;padding:6px 12px;margin-inline:-12px}
+.line:not(.hero) .note{background:rgba(5,18,24,.84);padding:12px 16px;border-radius:14px;margin-inline-end:-16px}
 .sig{display:block;margin-top:16px;font-family:'NJ Sans',sans-serif;font-weight:700;font-size:20px;color:var(--mute);transform:rotate(-2deg)}
 .pet-shadow{z-index:2}.pet{z-index:3;cursor:pointer}
 /* faint desktop icons: the pets live behind them */
@@ -174,7 +179,7 @@ I mute. You
 maximise, I pause.</h2></div><div class="note"><p>Playback rules for sound, full-screen, battery, battery saver and a locked screen: keep running, mute, pause or stop.</p></div></section><section class="line" data-s="cricket" data-c="#FFB4A2"><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#FFB4A2;--fs:clamp(38px,5.6vw,96px)">Pick me up.
 I kick.</h2></div><div class="note"><p>Press any pet on this page and drag it: it dangles and kicks its legs; let go and it falls and lands with a squash. On your desktop only the pet’s own pixels pick it up.</p></div></section><section class="line" data-s="frog" data-c="#FF8FB1" data-x="toy"><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#FF8FB1;--fs:clamp(38px,5.6vw,96px)">Throw me
 a ball.</h2></div><div class="note"><p>Toys: a ball, a leaf or a snowball, from the tray or from Settings. Drag this ball and throw it. Back to normal clears them all.</p></div></section><section class="line" data-s="lizard" data-c="#C9A2FF" data-x="colony"><div class="ico" style="inset-inline-end:3%;top:12%"><svg viewBox="0 0 46 46"><path d="M3 9h15l4 5h21v26H3z" fill="#E0A82E"></path><path d="M3 16h40v24H3z" fill="#F2C14E"></path></svg><span>Colony</span></div><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#C9A2FF;--fs:clamp(38px,5.6vw,96px)">I can’t stand
-the penguin.</h2></div><div class="note"><p>Two or three pets make a colony, each with its own name, temper and opinions. Watch the lizard: it draws itself and the penguin on the wallpaper, then crosses the penguin out. Scribbles stay until newer ones push them out.</p></div></section><section class="line" data-s="cricket" data-c="#FFD166" data-x="homes"><div class="home" data-h="cricket" style="background-position: -196px 0px; left: 373.5px; top: 75.14px;"></div><div class="home" data-h="penguin" style="background-position: -196px -157px; left: 537.84px; top: 75.14px;"></div><div class="home quilt" style="background-position: 0px -314px; left: 373.5px; top: 75.14px;"></div><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#FFD166;--fs:clamp(38px,5.6vw,96px)">At night
+the penguin.</h2></div><div class="note"><p>Two or three pets make a colony, each with its own name, temper and opinions. Watch the lizard: it draws itself and the penguin on the wallpaper, then crosses the penguin out. Scribbles stay until newer ones push them out.</p></div></section><section class="line" data-s="cricket" data-c="#FFD166" data-x="homes"><div class="home" data-h="cricket" style="background-position: -196px 0px; left: 373.5px; top: 20.23px;"></div><div class="home" data-h="penguin" style="background-position: -196px -157px; left: 537.84px; top: 20.23px;"></div><div class="home quilt" style="background-position: 0px -314px; left: 373.5px; top: 20.23px;"></div><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#FFD166;--fs:clamp(38px,5.6vw,96px)">At night
 I go home.</h2></div><div class="note"><p>Each pet has its own home: the penguin an igloo, the cricket a hut with a quilt. 06–10 sleepy, 10–18 lively, 18–23 in a nightcap, 23–06 asleep.</p></div></section><section class="line" data-s="penguin" data-c="#9FE7D0"><div class="ico" style="inset-inline-end:5%;top:14%"><img src="site/logo-256.png" alt="" width="46" height="46"><span>NJ-Wallpaper.exe</span></div><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#9FE7D0;--fs:clamp(38px,5.6vw,96px)">Written in Rust.
 I barely touch
 your CPU.</h2></div><div class="note"><dl class="cpu"><div><dt>Video playing</dt><dd>1.22 %</dd></div><div><dt>Picture</dt><dd>0.26 %</dd></div><div><dt>Paused</dt><dd>0.00 %</dd></div></dl><p>One Rust program on Win32, Direct3D 11 and Media Foundation’s hardware video decoding, with WARP when there is no GPU. Measured on an i5-1334U laptop on 29 Nov 2026, with the frog on: 1.22 % CPU playing a video, 0.26 % on a picture, 0.00 % paused.</p></div></section><section class="line" data-s="frog" data-c="#B4E36B"><div class="ico" style="inset-inline-end:3%;top:44%"><svg viewBox="0 0 46 46"><path d="M10 12h26l-3 30H13z" fill="#CFE2E4"></path><path d="M8 9h30M18 9V5h10v4" stroke="#CFE2E4" stroke-width="3"></path><path d="M18 18v18M23 18v18M28 18v18" stroke="#7F9AA1" stroke-width="2"></path></svg><span>Recycle Bin</span></div><svg class="scrawl"></svg><div class="copy"><h2 class="ink" style="--c:#B4E36B;--fs:clamp(38px,5.6vw,96px)">When I sleep,
@@ -429,7 +434,7 @@ async function after(sec,p,g){
 }
 // homes: the cricket's hut and the penguin's igloo, placed once the line's layout is known
 function placeHomes(sec){const W=sec.clientWidth,H=sec.clientHeight,rtl=AR(),ink=sec.querySelector('.ink').getBoundingClientRect(),s=sec.getBoundingClientRect();
-  const small=W<700,base=small?ink.bottom-s.top+70:H*.26;
+  const small=W<700,base=small?ink.bottom-s.top+70:H*.07; // above the note, which sits low
   [['cricket',small?.08:.5],['penguin',small?.52:.72],['quilt',small?.08:.5]].forEach(([k,f])=>{const e=sec.querySelector(k==='quilt'?'.quilt':`.home[data-h=${k}]`);
     e.style[rtl?'right':'left']=(W*f)+'px';e.style.top=base+'px';});}
 // the colony: a penguin walks in, the lizard hisses, then draws on the wallpaper what it thinks (scrawl.rs group_as, Topic::Opinion):
