@@ -1,6 +1,6 @@
 # NJ-Wallpaper
 
-<p align="center"><img src="assets/hero.gif" width="960" alt="A frog on a live wallpaper leaps away from the cursor, gets picked up, dangles, is dropped and turns its back; then Next wallpaper in the tray switches the night pond to a sunny field."></p>
+<p align="center"><img src="assets/hero.gif" width="960" alt="I live behind your icons: a frog lands on the back of the screen, seen from underneath, behind the desktop icons; then the app's real pet, seen from above on the wallpaper, jumps to the Holiday folder and calls it HolidayFrog while the folder keeps its name."></p>
 
 <p align="center"><a href="https://nj-burrito.github.io/"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/nj-signature-dark.gif">
