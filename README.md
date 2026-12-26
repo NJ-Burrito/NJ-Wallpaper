@@ -46,7 +46,7 @@ Or download `NJ-Wallpaper.exe` from the [latest release](https://github.com/NJ-B
 |---|---|
 | 🎬 **Wallpaper** | Your video (with its sound, if you want it) or a picture, behind the desktop icons. |
 | 🖥️ **Every screen** | Each screen has its own wallpaper, fit (Fill, Fit, Stretch, Center, Tile, Span), zoom, background and sound. |
-| 🌍 **Online pictures** | Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art (CC0), animated-wallpaper sites, your Wallpaper Engine video subscriptions. Every picture shows its credit and licence. Nothing is generated. |
+| 🌍 **Online pictures** | Wallhaven (safe for work), NASA picture of the day, Wikimedia Commons, NASA Image Library, Cleveland Museum of Art (CC0), animated-wallpaper sites, your Wallpaper Engine video subscriptions. Every picture shows its credit and licence. |
 | ⏸️ **Playback rules** | When another app plays sound, is focused, maximised or full-screen, on battery, battery saver, or a locked or remote session: keep running, mute, pause or stop. |
 | 🐸 **A pet** | Frog in spring, cricket in summer, lizard in autumn, penguin in winter, or the one you pick. Up to three at once. |
 | 🛡️ **Pretend-only** | The pet never changes, moves or deletes a file. A test checks this on every release. |
