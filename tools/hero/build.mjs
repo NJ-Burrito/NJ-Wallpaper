@@ -49,7 +49,6 @@ try {
   const small = ['-vf', 'split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a']; // link cards stay light
   await still(POSTER, 'banner', 'en', out('assets/banner.png'), small);
   await still(POSTER, 'og', 'en', out('docs/site/og.png'), small);
-  await still(POSTER, 'og', 'ar', out('docs/site/og-ar.png'), small);
 
   // contact sheet of the storyboard beats
   const beats = [0.1, 0.8, 1.2, 2.4, 4.6, 6.2, 6.75, 7.55, 8.4, 8.95];
