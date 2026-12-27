@@ -13,6 +13,10 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **2026-12-27 pets round 7, branch `pets-3d` (local, not pushed, app unchanged):** Nader wants the app's pets, homes, interactions and story at the
+  level of the hero GIF. Proof piece done: a 3D frog and lily pad (Sculta shapes, Blender render on Burrito), one 8.8 s loop at the app's
+  real 150 px. Plan, story, interactions, memory sums: `tools/pets3d/PLAN.md`. PC folder: `O:\Burrito\projects\NJ-Wallpaper-pets`.
+
 - **2026-12-03 website and search:** own 404 page (`docs/404.html`), English text prerendered into the raw HTML
   (`tools/site-prerender.py`, re-run after editing the page's lines), sitemap, llms.txt, og.png, JSON-LD, 14 repo topics.
   Website Arabic proofread. SEO/AEO audit: hard gates pass; local-only report `docs/superpowers/aeo-geo-audit-2026-12-03.md`
@@ -137,6 +141,10 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
   `--default-background-color=00000000`; D3D11 WARP + VIDEO_SUPPORT fails.
 
 ## next step
+
+- **Pets round 7:** Nader's verdict on the frog loop first (`Desktop\NJ-Wallpaper new frog.mp4`). Then: the frog's full sheet and live eyes in the
+  app, then lizard, penguin, cricket and their homes, then the interactions in PLAN.md's order, then the site and the hero.
+  To go on: open Blender on the PC with `serve.py`, then `bash tools/pets3d/go.sh lib.py frog.py loop.py`.
 
 - **Search (2026-12-03):** sitemap submitted in Search Console, site imported into Bing Webmaster Tools, IndexNow pinged, AlternativeTo listing in its review queue (free queue, slow). winget needs a silent install and an uninstall entry in the app first; awesome lists need 50+ stars. Optional on-page: `/ar/` page, facts list, question headings,
   `softwareVersion`/`datePublished`, IndexNow key. First AI-visibility wave (`ai_visibility.py`, ~110-160k tokens) only when he asks.
