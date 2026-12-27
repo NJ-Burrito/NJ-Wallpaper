@@ -12,13 +12,14 @@ class Skin:
     def __init__(s): s.b = []
     def ball(s, c, r, reg): s.b.append((tuple(c), tuple(r) if hasattr(r, '__len__') else (r,)*3, reg)); return s
     def limb(s, pts, rad, reg, step=.45):
-        for (p, q), (a, b) in zip(zip(pts, pts[1:]), zip(rad, rad[1:])):
-            n = max(1, int(math.dist(p, q)/(min(a, b)*step)))
-            for i in range(n+1): s.ball(lerp(p, q, i/n), a+(b-a)*i/n, reg)
+        for (p, q), (a, b) in zip(zip(pts, pts[1:]), zip(rad, rad[1:])):   # each joint is one ball, never two: Sculta's time grows with the count
+            n = max(1, round(math.dist(p, q)/(min(a, b)*step)))
+            for i in range(n): s.ball(lerp(p, q, i/n), a+(b-a)*i/n, reg)
+        s.ball(pts[-1], rad[-1], reg)
         return s
     def mesh(s, name, voxel=.02, smooth=6):
         f = os.path.join(ROOT, 'out', name)
-        parts = [f'sphere(1,segs=20)|scale({r[0]:.4f},{r[1]:.4f},{r[2]:.4f})|move({c[0]:.4f},{c[1]:.4f},{c[2]:.4f})' for c, r, _ in s.b]
+        parts = [f'sphere(1,segs=16)|scale({r[0]:.4f},{r[1]:.4f},{r[2]:.4f})|move({c[0]:.4f},{c[1]:.4f},{c[2]:.4f})' for c, r, _ in s.b]
         open(f+'.sculta', 'w').write('\n'.join(f'_b{i} = {p}' for i, p in enumerate(parts))+f'\n{name} = add([{", ".join(f"_b{i}" for i in range(len(parts)))}]) | remesh({voxel})\n')
         r = subprocess.run([SCULTA, 'eval', '--no-strict', '--out', f+'.obj', f+'.sculta'], capture_output=True, text=True, creationflags=0x08000000)
         if r.returncode: raise RuntimeError(r.stdout[-800:]+r.stderr[-800:])

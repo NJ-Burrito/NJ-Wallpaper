@@ -144,7 +144,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 - **Pets round 7:** Nader's verdict on the frog loop first (`Desktop\NJ-Wallpaper new frog.mp4`). Then: the frog's full sheet and live eyes in the
   app, then lizard, penguin, cricket and their homes, then the interactions in PLAN.md's order, then the site and the hero.
-  To go on: open Blender on the PC with `serve.py`, then `bash tools/pets3d/go.sh lib.py frog.py loop.py`.
+  To go on: open Blender on the PC with `serve.py`, then `bash tools/pets3d/go.sh a_lib.py frog.py loop.py`.
 
 - **Search (2026-12-03):** sitemap submitted in Search Console, site imported into Bing Webmaster Tools, IndexNow pinged, AlternativeTo listing in its review queue (free queue, slow). winget needs a silent install and an uninstall entry in the app first; awesome lists need 50+ stars. Optional on-page: `/ar/` page, facts list, question headings,
   `softwareVersion`/`datePublished`, IndexNow key. First AI-visibility wave (`ai_visibility.py`, ~110-160k tokens) only when he asks.

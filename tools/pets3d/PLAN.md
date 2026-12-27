@@ -25,14 +25,20 @@ show is over, each one goes home.
 5. Frog and penguin: the ball goes the wrong way.
 6. Cricket jumps at the clock and always misses the second.
 
-ChatGPT proposed these and wanted scribbles, food sharing and renaming cut. Scribbles, food and renaming stay: the owner
-asked for them. Renaming becomes rarer.
+Scribbles, food sharing and renaming stay as they are; renaming becomes rarer.
+
+## What must read at 150 px
+
+- Big dark eyes, thick limbs, wide flat pads. Broad highlights, no fine detail: it turns to noise at this size.
+- Each picture is judged beside `tools/hero/art/*.webp`, never beside the old sprite.
+- A loop has a reason to start and an end: the pet chose something, did it and went home.
 
 ## How it is made
 
 - `frog.py`: a pose is a few numbers (hips, knees, wrists), so any in-between frame can be made.
 - Sculta (Rust, no window) joins the shapes into one skin. Blender paints, lights and renders it. The light stays at the top left
   for every heading.
+- About 5 seconds a pose on the RTX 2060. The shapes' count sets the time: keep a pet under 300 balls.
 - `go.sh a.py b.py` runs files in the open Blender on the PC. `loop.py` renders the proof loop.
 
 ## Contract with the app (not started)
@@ -41,4 +47,5 @@ asked for them. Renaming becomes rarer.
 - Eyes, lids, the frog's cheeks, pen arms and the night cap are drawn live today. They are restyled in the same change, or a flat eye
   sits on a painted body.
 - Memory: a cell is 100 KB decoded. The frog has 48 today (4.9 MB); smooth hops need about 170 (17 MB). Try block-compressed
-  textures first (about a quarter of that). Measure before release: the README publishes the app's numbers.
+  textures first (about a quarter of that). The proof loop uses 42 frames, 20-degree turns and
+  ten frames a hop, and its outline and shadow are added by `compose.py`; the app has none of that yet. Measure before release: the README publishes the app's numbers.
