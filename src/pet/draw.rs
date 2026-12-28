@@ -68,8 +68,8 @@ pub fn art(sp: Species) -> Art {
             eyes: &[(85.0, 42.0), (115.0, 42.0)], eye_s: 1.15, pupil: 0.0, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 7, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, pupil: 0.0, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
-        Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 10, size: 120.0, stand: true,
-            eyes: &[(80.0, 90.0), (120.0, 90.0)], eye_s: 0.95, pupil: 0.0, lid: 0x5B74A8, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
+        Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 12, size: 120.0, stand: true,
+            eyes: &[(78.0, 93.5), (122.0, 93.5)], eye_s: 1.85, pupil: 10.5, lid: 0xF3E5D3, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
 }
 
@@ -92,13 +92,13 @@ const LIZARD_DY: f32 = 0.6;
 const BITE: (f32, f32) = (103.0, 10.0);
 
 /// Eye socket of the penguin seen from the side.
-const SIDE_EYE: (f32, f32) = (128.0, 90.0);
+const SIDE_EYE: (f32, f32) = (126.0, 90.0);
 /// Where the penguin's beak sits in the art (units, standing pose): from the front, and from the side (its middle), where a startled mouth opens.
-const BEAK_FRONT: (f32, f32) = (100.0, 102.0);
-const BEAK_SIDE: (f32, f32) = (157.0, 101.0);
+const BEAK_FRONT: (f32, f32) = (100.0, 112.0);
+const BEAK_SIDE: (f32, f32) = (153.0, 101.0);
 /// Where the penguin's two feet stand left and right of the sprite's middle (art units): front and back view, and side view (near, far).
-const FOOT_X_FRONT: [f32; 2] = [-26.0, 26.0];
-const FOOT_X_SIDE: [f32; 2] = [-8.0, 18.0];
+const FOOT_X_FRONT: [f32; 2] = [-27.0, 27.0];
+const FOOT_X_SIDE: [f32; 2] = [8.0, 29.0];
 /// When the dip turns into the toss (seconds into the meal): the fish leaves the ice and is in the beak.
 const TOSS_AT: f32 = 0.32;
 
@@ -129,9 +129,10 @@ pub fn row_of(p: &Pose) -> u32 {
             Anim::Eat(_) => if p.eat.is_some_and(|e| (0.06..0.34).contains(&e.t)) { 5 } else { 0 },
             _ => 0,
         } },
-        // idle, stepL, stepR, flap, dip, toss, slide, dangle, arm (no flipper on the right: the app draws it, holding the gear), sleep
+        // idle, stepL, stepR, flap, dip, toss, slide, dangle, arm (no flipper on the right: the app draws it, holding the gear), sleep,
+        // and the half steps of the waddle (10, 11). The order is `SHEET` in tools/pets3d/penguin.py
         Species::Penguin => if p.zz && p.anim == Anim::Idle { 9 } else if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 8 } else { match p.anim {
-            Anim::Walk => { let s = p.cycle.sin(); if s > 0.35 { 1 } else if s < -0.35 { 2 } else { 0 } }
+            Anim::Walk => { let s = p.cycle.sin(); if s > 0.7 { 1 } else if s < -0.7 { 2 } else if s > 0.25 { 10 } else if s < -0.25 { 11 } else { 0 } }
             Anim::Launch | Anim::Air => 3,
             Anim::Slide => 6, Anim::Held => if alt(9.0) { 7 } else { 3 }, // the flippers and legs kick: two real frames
             Anim::Eat(_) => match p.eat.map(|e| e.t) { Some(t) if t < TOSS_AT => 4, Some(t) if t < 0.62 => 5, _ => 0 },
@@ -209,8 +210,8 @@ pub fn cheek_local(ang: f32, u: f32, i: usize, j: f32) -> (M2, (f32, f32)) {
 /// (a lying penguin seen from the side is about as thick as it is wide), so its marks and bubble come down with it.
 fn top_of(p: &Pose) -> f32 {
     let top = p.species.body().top;
-    if p.species == Species::Penguin && p.zz && p.anim == Anim::Idle { return 58.0; } // asleep: squat
-    if p.species == Species::Penguin && p.anim == Anim::Slide { if p.heading.sin().abs() <= 0.5 { 58.0 } else { 38.0 } } else { top }
+    if p.species == Species::Penguin && p.zz && p.anim == Anim::Idle { return 50.0; } // asleep: squat
+    if p.species == Species::Penguin && p.anim == Anim::Slide { 58.0 } else { top }
 }
 
 /// Which sprite to show for a heading (radians, 0 = right, π/2 = towards the viewer): the column
@@ -268,13 +269,13 @@ fn layout(p: &Pose, k: f32) -> Lay {
         m = mul([flip * across, 0.0, 0.0, along], rot(roll));
         let sway = if p.anim == Anim::Walk { 3.0 * kp * p.cycle.sin() } else { 0.0 };
         // the roll turns the body about the middle of its feet; lift it so the foot that stays planted stays on the ground line
-        let planted = if p.anim == Anim::Walk { (if col == 1 { FOOT_X_SIDE } else { FOOT_X_FRONT }).iter().map(|x| x * u * m[1]).fold(0.0, f32::max) } else { 0.0 };
+        let planted = if p.anim == Anim::Walk { (if col == 1 { FOOT_X_SIDE } else { FOOT_X_FRONT }).iter().map(|x| x * u * m[1]).fold(f32::MIN, f32::max) } else { 0.0 };
         at = (p.x + sway, p.y - p.lift - planted);
         let feet = FEET / UNITS * 2.0 * half;
         dest = rf(-half, -half - feet, half, half - feet);
-        // the dangle (row 7) is the held pose: stretched about (100, 150) in the art, so its sockets and beak sit a little higher
-        live = (row <= 3 || row == 7 || row == 8) && col != 2;
-        let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e };
+        // the dangle (row 7) is the held pose: stretched about its feet (100, 183) in the art, so its sockets and beak sit a little higher
+        live = (row <= 3 || row == 7 || row == 8 || row >= 10) && col != 2;
+        let at_row = |e: (f32, f32)| if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 183.0 + (e.1 - 183.0) * 1.08) } else { e };
         // the beak, through the sprite's own transform (the roll, the flip to the left, the stretch)
         let bk = at_row(if col == 1 { BEAK_SIDE } else { BEAK_FRONT });
         let bv = apply(m, ((bk.0 - 100.0) * u, (bk.1 - 100.0) * u - feet));

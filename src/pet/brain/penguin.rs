@@ -137,10 +137,10 @@ mod tests {
                     let Some(Gear::Marker { tip, .. }) = pose.gear else { continue };
                     if specs.is_empty() || p.t < 1.2 || n < 30 { continue; }
                     let kp = k * pose.scale;
-                    // the shoulder it reaches from: the viewer's side the pen is on (art (158, 108) of a 280-unit sprite of 120 units: 0.4286 a unit)
+                    // the shoulder it reaches from: the viewer's side the pen is on (art (154, 108) of a 280-unit sprite of 120 units: 0.4286 a unit)
                     let u = 120.0 / 280.0 * kp;
                     let side = if tip.0 >= pose.x { 1.0 } else { -1.0 };
-                    let shoulder = (pose.x + side * 58.0 * u, pose.y - 83.0 * u + 8.0 * u);
+                    let shoulder = (pose.x + side * 54.0 * u, pose.y - 83.0 * u + 8.0 * u);
                     let reach = (tip.0 - shoulder.0).hypot(tip.1 - shoulder.1);
                     // (the flipper, the pen's grip, and the scribble's own swing)
                     assert!(reach <= (51.0 + 30.0 + 28.0) * u, "seed {seed} item {i}: the pen is {:.0} px from the shoulder, the flipper, the grip and the scribble reach {:.0}", reach, 109.0 * u);
