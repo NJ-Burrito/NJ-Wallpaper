@@ -21,7 +21,7 @@ pub fn nests_of<'s>(s: &'s Scene) -> impl Iterator<Item = (u8, NestDraw)> + 's {
 /// How much bigger than its sheet cell (2 art px a unit) each home is drawn, so that the animal asleep on it fits with room round it: a
 /// top-down frog is about 100 units across, a lizard 130 long, a curled cricket 60. The drawing scales about the spot the animal rests on.
 pub fn home_scale(sp: Species) -> f32 {
-    match sp { Species::Frog => 1.7, Species::Cricket => 1.3, Species::Lizard => 1.5, Species::Penguin => 1.3 }
+    match sp { Species::Frog => 1.7, Species::Cricket => 1.45, Species::Lizard => 1.5, Species::Penguin => 1.3 }
 }
 
 /// An overlay pixel rectangle (left, top, right, bottom).
@@ -315,7 +315,7 @@ impl Painter {
         let (ox, oy) = (n.x - 140.0 * s, n.y + 6.0 * k - 136.0 * s - lift);
         if !front {
             // the ground shadow: centre and half sizes (units) under each home at scale 1, two soft layers; it grows with the home about the resting spot
-            let (sx, sy, sw, sh) = match n.species { Species::Frog => (2.0, 19.0, 61.0, 27.0), Species::Cricket => (2.0, 34.0, 63.0, 12.0), Species::Lizard => (3.0, 22.0, 58.0, 24.0), Species::Penguin => (2.0, 23.0, 66.0, 14.0) };
+            let (sx, sy, sw, sh) = match n.species { Species::Frog => (2.0, 19.0, 61.0, 27.0), Species::Cricket => (2.0, 25.0, 56.0, 13.0), Species::Lizard => (3.0, 22.0, 58.0, 24.0), Species::Penguin => (2.0, 23.0, 66.0, 14.0) };
             dc.SetTransform(&Matrix3x2::identity());
             for (grow, a) in [(1.0f32, 0.10f32), (0.86, 0.14)] { dc.FillEllipse(&el(n.x + sx * f * k, n.y + (6.0 + (sy - 6.0) * f) * k + lift * 0.4, sw * f * k * grow, sh * f * k * grow), self.c(0, a)); }
         }
