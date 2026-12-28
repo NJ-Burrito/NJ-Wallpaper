@@ -331,7 +331,8 @@ impl Host {
         self.tools.reanchor(&items, dt);
         let animating = self.tools.tick(dt);
         self.items = items;
-        calm && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nests_moving.iter().any(|&m| m)
+        let moment = (0..n_pets as u8).any(|s| super::draw::home_moment(s, self.tools.clock).is_some()); // a home's own moment runs smoothly
+        calm && !moment && cursor.is_none() && self.press.is_none() && self.grab.is_none() && !animating && !self.nests_moving.iter().any(|&m| m)
     }
 
     /// The homes of the pets now on the desktop (overlay pixels), one per pet: each the stored one, or a free spot picked once, apart from

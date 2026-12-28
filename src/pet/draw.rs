@@ -376,8 +376,15 @@ impl Painter {
         Ok(conv)
     }
 
-    /// Premultiplied BGRA as a block-compressed bitmap (a quarter of the memory). The sides are multiples of 4.
+    /// Premultiplied BGRA as a bitmap: block-compressed (a quarter of the memory), or plain on a card that does not take that.
     unsafe fn packed(&self, px: &[u8], w: u32, h: u32) -> Result<ID2D1Bitmap1> {
+        if let Ok(b) = self.packed_bc3(px, w, h) { return Ok(b); }
+        let props = D2D1_BITMAP_PROPERTIES1 { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0, ..Default::default() };
+        self.dc.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr().cast()), w * 4, &props)
+    }
+
+    /// The block-compressed one. The sides are multiples of 4.
+    unsafe fn packed_bc3(&self, px: &[u8], w: u32, h: u32) -> Result<ID2D1Bitmap1> {
         let blocks = super::bc3::encode(px, w as usize, h as usize);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_BC3_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Usage: D3D11_USAGE_IMMUTABLE, BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32, ..Default::default() };

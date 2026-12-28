@@ -28,7 +28,11 @@ fn line(k: &str, n: &str, ar: bool) -> String {
 impl Pet {
     /// The name of the pet in slot `slot`: a friend may be another animal.
     pub(super) fn name_of(&self, slot: u8, w: &World) -> String {
-        colony::name(w.mates.iter().find(|m| m.slot == slot).map_or(self.species, |m| m.species), slot, w.ar)
+        let kind = |s: u8| if s == self.slot { Some(self.species) } else { w.mates.iter().find(|m| m.slot == s).map(|m| m.species) };
+        let sp = kind(slot).unwrap_or(self.species);
+        // "Jr" and "Old" tell a family apart; the only one of its kind goes by its plain name
+        let family = (0..colony::MAX as u8).filter(|&s| kind(s) == Some(sp)).count();
+        colony::name(sp, if family == 1 { 0 } else { slot }, w.ar)
     }
 
     /// Something this animal does with that one, when such a pair is on the desktop (no pair: no die is rolled).
@@ -321,6 +325,11 @@ mod tests {
         let w = World { over: true, tools: true, mates: &mates, ..World::plain(1920.0, 1200.0, K, 14, &[]) };
         let dice = p.rng;
         assert_eq!((p.pair_goal(&w), p.rng), (None, dice));
+        // a family is told apart by name, a friend of another kind is not
+        assert_eq!(p.name_of(1, &w), colony::name(Species::Frog, 1, false));
+        let mates = [Mate { species: Species::Penguin, ..mates[0] }];
+        let w = World { mates: &mates, ..w };
+        assert_eq!((p.name_of(1, &w), p.name_of(0, &w)), (colony::name(Species::Penguin, 0, false), colony::name(Species::Frog, 0, false)));
     }
 
     /// A film of three scenes from the real minds and the real painter, 960 x 540 at 30 fps, as raw BGRA to the file named by NJW_FILM

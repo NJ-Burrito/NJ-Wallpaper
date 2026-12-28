@@ -253,7 +253,7 @@ impl Pet {
     }
 
     /// The name this pet signs with.
-    pub(super) fn signs(&self, w: &World) -> String { colony::name(self.species, self.slot, w.ar) }
+    pub(super) fn signs(&self, w: &World) -> String { self.name_of(self.slot, w) }
 }
 
 #[cfg(test)]
