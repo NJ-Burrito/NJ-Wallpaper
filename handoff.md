@@ -13,7 +13,8 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
-- **2026-12-28 pets round 7 = 0.3.0, branch `pets-3d`:** the four pets and their homes are 3D models (`tools/pets3d/PLAN.md` has the story, the
+- **v0.3.0 released** 2026-12-28 (current): https://github.com/NJ-Burrito/NJ-Wallpaper/releases/tag/v0.3.0, PR #6. Mixed friends on by default is
+  his decision. His installed copy was left at 0.2.10; it offers the update itself. Pets round 7: the four pets and their homes are 3D models (`tools/pets3d/PLAN.md` has the story, the
   method and the commands). New: friends of different kinds (`pet.mixed`, on by default), six interactions (`src/pet/brain/friends.rs`), a moment per
   home (`home_moment` in `draw/props.rs`), block-compressed sheets (`src/pet/bc3.rs`), smooth in-between frames, website and hero GIF redone.
   297 tests pass; painter checks also pass without a graphics card (`NJW_FORCE_WARP=1`). Live runs of 40 s: no crash, 139 MB, CPU as before
