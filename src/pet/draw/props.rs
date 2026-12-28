@@ -21,7 +21,7 @@ pub fn nests_of<'s>(s: &'s Scene) -> impl Iterator<Item = (u8, NestDraw)> + 's {
 /// How much bigger than its sheet cell (2 art px a unit) each home is drawn, so that the animal asleep on it fits with room round it: a
 /// top-down frog is about 100 units across, a lizard 130 long, a curled cricket 60. The drawing scales about the spot the animal rests on.
 pub fn home_scale(sp: Species) -> f32 {
-    match sp { Species::Frog => 1.7, Species::Cricket => 1.45, Species::Lizard => 1.5, Species::Penguin => 1.3 }
+    match sp { Species::Frog => 1.7, Species::Cricket => 1.45, Species::Lizard => 1.7, Species::Penguin => 1.3 }
 }
 
 /// An overlay pixel rectangle (left, top, right, bottom).

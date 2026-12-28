@@ -11,19 +11,22 @@ use crate::pet::brain::{Face, Pose};
 
 /// How much bigger than the others' the lizard's mood marks are drawn.
 pub const MARK: f32 = 1.5;
-/// The right front limb's start in the head-up art: 14 units out from the spine at the shoulder (`lizard()` in `pets.html`).
-const SHOULDER: (f32, f32) = (114.0, 88.0 + LIZARD_DY);
+/// The right front limb's start in the head-up art: just inside the body at the shoulder (`lizard()` in `tools/pets3d/lizard.py`).
+const SHOULDER: (f32, f32) = (118.0, 85.0 - LIZARD_DY);
 /// Where the right foot holds the thread of the hunt, in the head-up art (a little forward of where the painted foot rests).
-const HOLD: (f32, f32) = (176.0, 66.0 + LIZARD_DY);
+const HOLD: (f32, f32) = (170.0, 68.0 - LIZARD_DY);
 /// The pen, in logical units at scale 1: from its tip to the grip, and from the grip to the butt; its slant from the horizontal (tip lower).
 pub const PEN_GRIP: f32 = 12.0;
 const PEN_BUTT: f32 = 13.0;
 const PEN_SLANT: f32 = 0.55;
 /// How far the live arm reaches from its shoulder (logical units at scale 1).
 pub const ARM_MAX: f32 = 44.0;
-const FOOT: u32 = 0xD7672A;
-const LINE: u32 = 0x4A1C0A;
-const SKIN: u32 = 0xE5752F;
+/// The painted limbs' colours: amber gold, its lit side, the dark painted edge, the leopard spots and the pink toe pads.
+const SKIN: u32 = 0xF99A12;
+const SKIN_LIT: u32 = 0xFFD45A;
+const LINE: u32 = 0x5A2602;
+const SPOT: u32 = 0x4A1E06;
+const PAD: u32 = 0xFFB6A4;
 
 /// A point of the head-up art on the screen (the sprite's own turn, squash and lift included).
 fn world(lay: &Lay, a: (f32, f32)) -> (f32, f32) {
@@ -46,7 +49,7 @@ pub fn holds_thread(p: &Pose, k: f32) -> bool {
     let kp = k * p.scale;
     // the hold point from the pose alone (the sprite's own turn is a few degrees at most: near enough for a yes or no)
     let (s, c) = (p.heading + FRAC_PI_2).sin_cos();
-    let (lx, ly) = (35.0 * kp, -16.0 * kp);
+    let (lx, ly) = (32.5 * kp, -16.0 * kp);
     let h = (p.x + lx * c - ly * s, p.y + lx * s + ly * c);
     (l.x - h.0).hypot(l.y - 6.0 * k - h.1) < 95.0 * kp
 }
@@ -100,10 +103,15 @@ impl Painter {
             let m = 1.0 - t;
             *q = (m * m * sh.0 + 2.0 * m * t * ctl.0 + t * t * hd.0, m * m * sh.1 + 2.0 * m * t * ctl.1 + t * t * hd.1);
         }
-        for (w, c, a, off) in [(18.0 * u, LINE, 1.0, 0.0), (12.0 * u, SKIN, 1.0, 0.0), (4.0 * u, 0xFFD9A0, 0.35, -2.0 * u)] {
-            for s in pts.windows(2) { dc.DrawLine(pt(s[0].0 + off, s[0].1 + off), pt(s[1].0 + off, s[1].1 + off), self.c(c, a), w, None); }
-            for q in &pts[1..] { dc.FillEllipse(&el(q.0 + off, q.1 + off, w / 2.0, w / 2.0), self.c(c, a)); }
+        // as thick as the painted forelegs, thinning towards the wrist
+        for (w0, w1, c, a, off) in [(30.0 * u, 20.0 * u, LINE, 1.0, 0.0), (26.0 * u, 16.0 * u, SKIN, 1.0, 0.0), (9.0 * u, 5.0 * u, SKIN_LIT, 0.55, -4.0 * u)] {
+            for (i, s) in pts.windows(2).enumerate() {
+                let w = w0 + (w1 - w0) * i as f32 / 9.0;
+                dc.DrawLine(pt(s[0].0 + off, s[0].1 + off), pt(s[1].0 + off, s[1].1 + off), self.c(c, a), w, None);
+                dc.FillEllipse(&el(s[1].0 + off, s[1].1 + off, w / 2.0, w / 2.0), self.c(c, a));
+            }
         }
+        for (i, r) in [(4usize, 4.6f32), (7, 3.6)] { dc.FillEllipse(&el(pts[i].0, pts[i].1, r * u, r * u), self.c(SPOT, 1.0)); }
     }
 
     /// The pen in the foot, or the foot on the thread: over the body.
@@ -125,7 +133,7 @@ impl Painter {
         self.lizard_paw(&g, kp);
     }
 
-    /// The foot over what it holds: a small palm beside it and three short toes laid across it from the body's side, each with a tiny claw.
+    /// The foot over what it holds: a small palm beside it and three short toes laid across it from the body's side, each with a round pink pad.
     unsafe fn lizard_paw(&self, g: &Grip, kp: f32) {
         let dc = &self.dc;
         let a = g.axis;
@@ -133,15 +141,16 @@ impl Painter {
         if n.0 * (g.shoulder.0 - g.hand.0) + n.1 * (g.shoulder.1 - g.hand.1) < 0.0 { n = (-n.0, -n.1); } // across it, towards the body
         let palm = (g.hand.0 + n.0 * 3.4 * kp - a.0 * 1.2 * kp, g.hand.1 + n.1 * 3.4 * kp - a.1 * 1.2 * kp);
         dc.FillEllipse(&el(palm.0, palm.1, 6.6 * kp, 6.6 * kp), self.c(LINE, 1.0));
-        dc.FillEllipse(&el(palm.0, palm.1, 5.2 * kp, 5.2 * kp), self.c(FOOT, 1.0));
+        dc.FillEllipse(&el(palm.0, palm.1, 5.2 * kp, 5.2 * kp), self.c(SKIN, 1.0));
+        dc.FillEllipse(&el(palm.0 - 1.6 * kp, palm.1 - 1.6 * kp, 2.2 * kp, 2.2 * kp), self.c(SKIN_LIT, 0.7));
         for i in -1..=1 {
             let c = (g.hand.0 + a.0 * i as f32 * 4.0 * kp, g.hand.1 + a.1 * i as f32 * 4.0 * kp);
             let (s, e) = ((c.0 + n.0 * 3.0 * kp, c.1 + n.1 * 3.0 * kp), (c.0 - n.0 * 3.2 * kp + a.0 * 0.8 * kp, c.1 - n.1 * 3.2 * kp + a.1 * 0.8 * kp));
-            for (w, col) in [(6.6 * kp, LINE), (4.4 * kp, FOOT)] {
+            for (w, col) in [(6.6 * kp, LINE), (4.4 * kp, SKIN)] {
                 dc.DrawLine(pt(s.0, s.1), pt(e.0, e.1), self.c(col, 1.0), w, None);
                 dc.FillEllipse(&el(e.0, e.1, w / 2.0, w / 2.0), self.c(col, 1.0));
             }
-            dc.FillEllipse(&el(e.0 - n.0 * 0.6 * kp, e.1 - n.1 * 0.6 * kp, 1.0 * kp, 1.0 * kp), self.c(LINE, 1.0)); // the claw
+            dc.FillEllipse(&el(e.0, e.1, 2.7 * kp, 2.7 * kp), self.c(PAD, 1.0)); // the round pad
         }
     }
 

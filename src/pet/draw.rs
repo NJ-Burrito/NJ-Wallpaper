@@ -66,8 +66,8 @@ pub fn art(sp: Species) -> Art {
             eyes: &[(72.9, 59.4), (127.1, 59.4)], eye_s: 1.52, pupil: 11.4, lid: 0xE9651B, snout: 59.0, shadow: (36.0, 34.0, -1.56) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 16, size: 120.0, stand: false,
             eyes: &[(77.2, 50.0), (122.8, 50.0)], eye_s: 2.1, pupil: 13.6, lid: 0x7EC22A, snout: 75.0, shadow: (33.0, 20.0, 0.0) },
-        Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 7, size: 130.0, stand: false,
-            eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, pupil: 0.0, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
+        Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 12, size: 130.0, stand: false,
+            eyes: &[(71.0, 40.3), (129.0, 40.3)], eye_s: 1.8, pupil: 10.6, lid: 0xF7A51C, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 12, size: 120.0, stand: true,
             eyes: &[(78.0, 93.5), (122.0, 93.5)], eye_s: 1.85, pupil: 10.5, lid: 0xF3E5D3, snout: 0.0, shadow: (0.0, 0.0, 0.0) },
     }
@@ -83,12 +83,12 @@ const CHEEK_AT: ([f32; 2], f32) = ([84.6, 115.4], 136.9);
 const FROG_CAP: (f32, f32) = (0.45, 0.6);
 /// The cricket's: its big eyes fill the front of the head, so the band sits behind them.
 const CRICKET_CAP: (f32, f32) = (0.22, 0.62);
-/// The lizard's ground shadow: (art-unit y from the snout, half width) down the body, legs' span included. Coordinates are those of `pets.html`
-/// (the animal's pivot is art (100, 100)); `lizard_shadow_path` turns them into a polygon that lies along the heading.
-const LIZARD_SHADOW: [(f32, f32); 16] = [(6.0, 2.0), (12.0, 15.0), (20.0, 28.0), (34.0, 33.0), (48.0, 32.0), (60.0, 30.0), (72.0, 36.0), (88.0, 46.0),
-    (106.0, 54.0), (124.0, 52.0), (140.0, 40.0), (152.0, 24.0), (162.0, 15.0), (180.0, 11.0), (198.0, 7.0), (216.0, 2.0)];
-/// The art is moved by this much down the cell so its mass sits on the pivot (`LDY` in `pets.html`).
-const LIZARD_DY: f32 = 0.6;
+/// The lizard's ground shadow: (art units ahead of the pivot, half width) down the body, legs' span included; the painter turns them into a
+/// polygon that lies along the heading.
+const LIZARD_SHADOW: [(f32, f32); 16] = [(103.0, 4.0), (97.0, 28.0), (82.0, 45.0), (66.0, 50.0), (50.0, 44.0), (34.0, 52.0), (18.0, 34.0), (-4.0, 36.0),
+    (-24.0, 34.0), (-48.0, 56.0), (-62.0, 30.0), (-80.0, 30.0), (-92.0, 34.0), (-104.0, 36.0), (-112.0, 24.0), (-118.0, 4.0)];
+/// The model is moved by this much towards the head so its mass sits on the pivot (`DY` in `tools/pets3d/lizard.py`, in art units).
+const LIZARD_DY: f32 = 3.7;
 /// The cricket's bite: where the leaf in its mandibles is bitten (the crumbs start there), as art units from the cell centre,
 /// forward along the body and to its right. The sprite's body centre is the cell centre (pets.html `dy: -5`).
 const BITE: (f32, f32) = (103.0, 10.0);
@@ -107,7 +107,6 @@ const TOSS_AT: f32 = 0.32;
 /// Per-species row of the sprite sheet for a pose (the order is `LAYOUT` in pets.html).
 pub fn row_of(p: &Pose) -> u32 {
     let alt = |rate: f32| ((p.t * rate) as u32) % 2 == 0;
-    let step4 = || ((p.cycle.rem_euclid(2.0 * PI) / FRAC_PI_2) as usize) % 4;
     match p.species {
         // idle, crouch, launch, air, land, mouth, then the in-between frames of the hop (6..10), sleep, grab, pull, sit, hold (no right forearm: the
         // app draws it with what it holds). The order is `SHEET` in tools/pets3d/frog.py
@@ -123,10 +122,10 @@ pub fn row_of(p: &Pose) -> u32 {
         // idle, tripA, tripB, crouch, air, nibble, chirp, nibble2 (the jaws shut: the leaf stays in the picture between bites)
         // + chirp frames B and C, asleep, writing (round 5; see `cricket.rs`)
         Species::Cricket => cricket::row(p),
-        // idle, walkA, walkB, walkC, walkD, bite
-        // + hold (round 6): no right front limb, the app draws that arm live, holding the pen or the thread (see `lizard_r5.rs`)
-        Species::Lizard => if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 6 } else { match p.anim {
-            Anim::Walk => 1 + step4() as u32,
+        // idle, walkA, walkB, walkC, walkD, bite, hold (no right front limb: the app draws that arm live, holding the pen or the thread, see
+        // `lizard_r5.rs`), the in-between steps walkAB, walkBC, walkCD, walkDA, sleep. The order is `SHEET` in tools/pets3d/lizard.py
+        Species::Lizard => if p.zz { 11 } else if p.gear.is_some() && matches!(p.anim, Anim::Idle | Anim::Walk) { 6 } else { match p.anim {
+            Anim::Walk => [1, 7, 2, 8, 3, 9, 4, 10][((p.cycle.rem_euclid(2.0 * PI) / (PI / 4.0)) as usize) % 8], // eight looks a stride
             Anim::Launch | Anim::Air => 1,
             Anim::Held => if alt(10.0) { 1 } else { 3 },
             Anim::Eat(_) => if p.eat.is_some_and(|e| (0.06..0.34).contains(&e.t)) { 5 } else { 0 },
@@ -302,7 +301,7 @@ fn layout(p: &Pose, k: f32) -> Lay {
         dest = rf(-half, -half, half, half);
         let reach = a.snout * u * (1.0 + stretch * 0.5);
         mouth = (at.0 + cs * reach, at.1 + sn * reach);
-        live = !(p.species == Species::Frog && row == 11); // asleep its lids are painted
+        live = !(matches!(p.species, Species::Frog | Species::Lizard) && row == 11); // asleep their lids are painted
         eyes = a.eyes.iter().map(|e| apply(rot(ang), ((e.0 - 100.0) * u, (e.1 - 100.0) * u))).collect();
     }
     Lay { sp: p.species, col, row, m, at, dest, mouth, eyes, live_eyes: live, u, kp, ang: ang_out }
@@ -350,7 +349,7 @@ impl Painter {
             s.Close()?;
             let liz_shadow = factory.CreatePathGeometry()?;
             let s = liz_shadow.Open()?;
-            let at = |(y, w): (f32, f32), side: f32| { let g = 130.0 / UNITS; pt((100.0 - y - LIZARD_DY) * g, side * w * g) };
+            let at = |(y, w): (f32, f32), side: f32| { let g = 130.0 / UNITS; pt(y * g, side * w * g) };
             s.BeginFigure(at(LIZARD_SHADOW[0], 1.0), D2D1_FIGURE_BEGIN_FILLED);
             for &e in &LIZARD_SHADOW[1..] { s.AddLine(at(e, 1.0)); }
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
@@ -598,7 +597,7 @@ impl Painter {
 
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
-            let (frac, size) = match p.species { Species::Cricket => CRICKET_CAP, Species::Lizard => (0.5, 0.85), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
+            let (frac, size) = match p.species { Species::Cricket => CRICKET_CAP, Species::Lizard => (0.58, 0.56), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
             let hc = (lay.at.0 + cs * a.snout * frac * lay.u, lay.at.1 + sn * a.snout * frac * lay.u);
             let cs_ = kp * size;
             dc.SetTransform(&Matrix3x2 { M11: cs * cs_, M12: sn * cs_, M21: -sn * cs_, M22: cs * cs_, M31: hc.0, M32: hc.1 });
