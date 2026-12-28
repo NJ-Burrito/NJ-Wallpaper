@@ -388,7 +388,9 @@ impl Host {
     /// Marks the frame as sent, so call it once per frame.
     pub fn changed(&mut self) -> bool {
         let now: Vec<Vec<i64>> = self.ordered.iter().map(pose_sig).collect();
-        let c = now != self.shown || self.tools.animating() || self.nests_moving.iter().any(|&m| m);
+        let c = now != self.shown || self.tools.animating() || self.nests_moving.iter().any(|&m| m)
+            // a home's own moment, and the one frame after it that wipes it
+            || (0..self.brains.len() as u8).any(|s| super::draw::home_moment(s, self.tools.clock).is_some() || super::draw::home_moment(s, self.tools.clock - 0.12).is_some());
         self.shown = now;
         c
     }

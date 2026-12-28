@@ -156,7 +156,7 @@ mod penguin_gear;
 mod cricket;
 mod frog;
 pub use frog::PEN_TIP;
-pub use props::{dynamic_boxes, home_scale, merge_boxes, nests_of, union, NestDraw, Rect4, Scene};
+pub use props::{dynamic_boxes, home_moment, home_scale, merge_boxes, nests_of, union, NestDraw, Rect4, Scene};
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
 

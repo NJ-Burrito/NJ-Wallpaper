@@ -89,10 +89,19 @@ pub fn pose_extent(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
     r.unwrap()
 }
 
+/// Now and then a home does something by itself: ripples round the pad, a dew drop down the tent, warm air over the rock, a puff of the igloo.
+/// How far through it the home of slot `slot` is (0..1), or None: between two moments a home costs nothing.
+pub fn home_moment(slot: u8, clock: f32) -> Option<f32> {
+    const EVERY: f32 = 45.0;
+    const LASTS: f32 = 2.8;
+    let t = clock - 20.0 - slot as f32 * 14.0;
+    (t >= 0.0).then(|| t % EVERY / LASTS).filter(|&u| u < 1.0)
+}
+
 /// The boxes of everything that moves in `s` by itself: each pet with its things, a pushed nest, and the strokes and costumes still animating.
 pub fn dynamic_boxes(s: &Scene, k: f32, size: (f32, f32)) -> Vec<Rect4> {
     let mut v: Vec<Rect4> = s.poses.iter().map(|p| pose_extent(p, k, size)).collect();
-    for (_, n) in nests_of(s).filter(|(_, n)| n.moving) { v.push(nest_bbox(&n, k, size)); }
+    for (_, n) in nests_of(s).filter(|(slot, n)| n.moving || home_moment(*slot, s.tools.clock).is_some()) { v.push(nest_bbox(&n, k, size)); }
     for st in &s.tools.strokes {
         if s.tools.clock - st.born < st.spec.delay + st.spec.dur + 0.1 {
             if let Some(pts) = s.tools.stroke_now(st, s.items) {
@@ -310,6 +319,9 @@ impl Painter {
             dc.SetTransform(&Matrix3x2::identity());
             for (grow, a) in [(1.0f32, 0.10f32), (0.86, 0.14)] { dc.FillEllipse(&el(n.x + sx * f * k, n.y + (6.0 + (sy - 6.0) * f) * k + lift * 0.4, sw * f * k * grow, sh * f * k * grow), self.c(0, a)); }
         }
+        let at = |x: f32, y: f32| (ox + x * s, oy + y * s);
+        let moment = if front || n.moving { None } else { home_moment(slot, clock) };
+        if let (Species::Frog, Some(u)) = (n.species, moment) { self.pad_ripples(at(140.0, 114.0), s, u); }
         let (px, py) = (n.x, oy + 200.0 * s);
         let (sn, cs) = sway.sin_cos();
         dc.SetTransform(&Matrix3x2 { M11: cs, M12: sn, M21: -sn, M22: cs, M31: px - px * cs + py * sn, M32: py - px * sn - py * cs });
@@ -319,7 +331,62 @@ impl Painter {
         let src = rf(col, row, col + NEST_CELL.0, row + NEST_CELL.1);
         dc.DrawBitmap(&bmp, Some(&rf(ox, oy, ox + NEST_CELL.0 * s, oy + NEST_CELL.1 * s)), 1.0, D2D1_INTERPOLATION_MODE_ANISOTROPIC, Some(&src), None);
         dc.SetTransform(&Matrix3x2::identity());
+        if let Some(u) = moment { self.home_moment_over(n.species, &at, s, u); }
         Ok(())
+    }
+
+    /// Two rings that run out from under the pad.
+    unsafe fn pad_ripples(&self, c: (f32, f32), s: f32, u: f32) {
+        self.dc.SetTransform(&Matrix3x2::identity());
+        for d in [0.0f32, 0.25] {
+            let v = ((u - d) / 0.75).clamp(0.0, 1.0);
+            let g = 0.96 + 0.12 * v;
+            self.dc.DrawEllipse(&el(c.0, c.1, 124.0 * s * g, 86.0 * s * g), self.c(0xBFE9E2, 0.55 * (v * PI).sin()), 2.4 * s, None);
+        }
+    }
+
+    /// The part of a home's moment that lies over it, in the pixels of its cell (`at`), `u` = 0..1.
+    unsafe fn home_moment_over(&self, sp: Species, at: &dyn Fn(f32, f32) -> (f32, f32), s: f32, u: f32) {
+        let dc = &self.dc;
+        let fade = (u * PI).sin();
+        match sp {
+            // the lotus lights up and lets a petal go
+            Species::Frog => {
+                let c = at(46.0, 52.0);
+                for g in [1.0f32, 0.7, 0.4] { dc.FillEllipse(&el(c.0, c.1, 30.0 * s * g, 24.0 * s * g), self.c(0xFFD27A, 0.13 * fade)); }
+                let p = at(52.0 + 60.0 * u + 7.0 * (u * 11.0).sin(), 62.0 + 74.0 * u);
+                dc.FillEllipse(&el(p.0, p.1, 6.5 * s, (2.2 + 1.8 * (u * 9.0).cos().abs()) * s), self.c(0xF58AB8, (1.0 - u).min(0.25) * 4.0));
+            }
+            // a dew drop runs down the leaf, faster and faster
+            Species::Cricket => {
+                let v = (u / 0.8).min(1.0).powi(2);
+                let p = at(140.0 - 62.0 * v, 34.0 + 128.0 * v);
+                if u < 0.8 {
+                    dc.FillEllipse(&el(p.0, p.1, 5.0 * s, 6.4 * s), self.c(0xD8F6FF, 0.85));
+                    dc.FillEllipse(&el(p.0 - 1.6 * s, p.1 - 2.2 * s, 1.7 * s, 1.7 * s), self.c(0xFFFFFF, 0.95));
+                } else {
+                    let w = (u - 0.8) / 0.2;
+                    dc.DrawEllipse(&el(p.0, p.1, (5.0 + 13.0 * w) * s, (2.5 + 5.0 * w) * s), self.c(0xD8F6FF, 0.8 * (1.0 - w)), 1.8 * s, None);
+                }
+            }
+            // warm air trembles over the stone
+            Species::Lizard => for i in 0..4 {
+                let x0 = 78.0 + 42.0 * i as f32;
+                let mut prev = at(x0, 70.0);
+                for j in 1..=12 {
+                    let y = 70.0 - 5.0 * j as f32;
+                    let q = at(x0 + 4.5 * (j as f32 * 0.9 - u * 16.0 + i as f32).sin(), y);
+                    dc.DrawLine(pt(prev.0, prev.1), pt(q.0, q.1), self.c(0xFFE7B8, 0.30 * fade * (1.0 - j as f32 / 13.0)), 3.2 * s, None);
+                    prev = q;
+                }
+            },
+            // a warm breath leaves the igloo
+            Species::Penguin => for i in 0..4 {
+                let v = ((u - 0.12 * i as f32) / 0.64).clamp(0.0, 1.0);
+                let p = at(140.0 + 9.0 * (v * 5.0 + i as f32).sin(), 44.0 - 32.0 * v);
+                dc.FillEllipse(&el(p.0, p.1, (5.0 + 8.0 * v) * s, (4.0 + 6.0 * v) * s), self.c(0xFFFFFF, 0.5 * (v * PI).sin()));
+            },
+        }
     }
 
     // ---------------------------------------------------------------- toys, prey, gear
@@ -663,6 +730,12 @@ mod tests {
         let tools = Tools::default();
         let quiet = Scene { poses: &[], nest: Some(NestDraw { species: Species::Frog, x: 500.0, y: 500.0, moving: false }), colony: &[], tools: &tools, items: &[] };
         assert_eq!(dynamic_bbox(&quiet, 1.25, SIZE), None, "a resting nest is static");
+        // its own little moment: a few seconds, rarely, inside its own box; never two homes at once
+        let on: Vec<Vec<f32>> = (0..3u8).map(|s| (0..6000).map(|i| i as f32 * 0.1).filter(|&c| home_moment(s, c).is_some()).collect()).collect();
+        assert!(on.iter().all(|v| (30.0..45.0).contains(&(v.len() as f32 * 0.1))), "about 2.8 s in 45: {:?}", on.iter().map(Vec::len).collect::<Vec<_>>());
+        assert!(on[0].iter().all(|c| !on[1].contains(c) && !on[2].contains(c)));
+        let live = Tools { clock: 21.0, ..Tools::default() };
+        assert_eq!(dynamic_bbox(&Scene { tools: &live, ..quiet }, 1.25, SIZE), Some(nest_bbox(&quiet.nest.unwrap(), 1.25, SIZE)));
         let carried = Scene { nest: Some(NestDraw { moving: true, ..quiet.nest.unwrap() }), ..quiet };
         assert!(dynamic_bbox(&carried, 1.25, SIZE).is_some());
         let mut t = Tools::default();
