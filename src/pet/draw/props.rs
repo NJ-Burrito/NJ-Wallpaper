@@ -56,7 +56,7 @@ pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
 pub fn clip_to(r: Rect4, size: (f32, f32)) -> Rect4 { (r.0.max(0), r.1.max(0), r.2.min(size.0 as i32), r.3.min(size.1 as i32)) }
 
 /// The homes' one sheet: 2 x 2 cells of 280 x 224 px (frog, cricket / lizard, penguin), each 140 x 112 units, and a third row of "front"
-/// cells (what is painted over the sleeper, now only the cricket's leaf blanket), drawn from `assets/pets/nests.html`.
+/// cells (what is painted over the sleeper, now only the cricket's leaf blanket), rendered by `tools/pets3d`.
 const NEST_PNG: &[u8] = include_bytes!("../../../assets/pets/nests.png");
 const NEST_CELL: (f32, f32) = (280.0, 224.0);
 
@@ -303,7 +303,7 @@ impl Painter {
     }
 
     /// One home: a soft ground shadow (live, so it stays on the ground while a carried home lifts) and the painted cell of
-    /// `nests.png` for the species (`front`: the layer painted over the sleeper instead). The art is made in `assets/pets/nests.html`.
+    /// `nests.png` for the species (`front`: the layer painted over the sleeper instead). The art is made in `tools/pets3d` (`build_nest.py`).
     unsafe fn nest(&self, slot: u8, n: &NestDraw, k: f32, clock: f32, front: bool) -> Result<()> {
         let dc = &self.dc;
         let (bmp, back_at, front_at) = self.nest_bitmap(n.species, self.tone(n.species, slot))?;

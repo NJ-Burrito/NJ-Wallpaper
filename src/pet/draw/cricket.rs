@@ -2,7 +2,7 @@
 //! the marker held in its own front leg, and where its mood marks float. Everything here is for the cricket alone; the other animals never call it.
 use super::*;
 
-/// Sprite rows added in round 5 (the order is `LAYOUT.cricket.rows` in `pets.html`): the other two chirp frames, asleep, writing (no front legs painted).
+/// Sprite rows added in round 5 (the order is `SHEET` in `tools/pets3d/cricket.py`): the other two chirp frames, asleep, writing (no front legs painted).
 pub(super) const CHIRP_B: u32 = 8;
 pub(super) const CHIRP_C: u32 = 9;
 pub(super) const SLEEP: u32 = 10;

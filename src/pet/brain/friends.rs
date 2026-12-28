@@ -110,7 +110,7 @@ impl Pet {
                 self.turn(m.x, m.y);
                 self.ears = t < EARS_S;
                 if first { self.chat(line("ears", "", w.ar), 1.8, w); }
-                if self.at(EARS_S + 0.4) { self.chat(line("bob", "", w.ar), 2.6, w); self.joy(0.3); }
+                if self.at(EARS_S + 0.4) { self.chat(line("bob", "", w.ar), 2.6, w); self.joy(0.12); }
                 // it gives in little by little: the bob grows with the tune
                 let into = ((t - EARS_S) / 2.0).clamp(0.0, 1.0);
                 self.lift = 9.0 * kp * into * (t * 7.0).sin().abs();
@@ -135,7 +135,7 @@ impl Pet {
                 let x = near + (far - near) * u;
                 self.toy = Some(play::Toy { kind: PropKind::Ball, x, y: self.y + 12.0 * kp, vx: 0.0, vy: 0.0, spin: (x - near) / (14.0 * kp) });
                 self.squash = if t < 0.8 { -0.14 * (t / 0.8) } else { 0.14 * (1.0 - (t - 0.8) * 4.0).max(0.0) };
-                if self.at(2.8) { self.chat(line("goal", "", w.ar), 1.6, w); self.joy(0.5); }
+                if self.at(2.8) { self.chat(line("goal", "", w.ar), 1.6, w); self.joy(0.12); }
                 if t > 2.8 { self.lift = 20.0 * kp * ((t - 2.8) * 6.0).sin().abs(); }
             }
             Bond::Fumble => {
@@ -233,6 +233,8 @@ mod tests {
         assert!(seen[first_ears][0].anim == Anim::Chirp, "while the cricket plays");
         assert!(((last_ears - first_ears) as f32 / 60.0 - EARS_S).abs() < 0.1);
         let bob = seen[last_ears + 1..].iter().map(|f| f[1].lift).fold(0.0, f32::max);
+        // (a small joy: a big one would put its stock line over this one)
+        assert!(seen.iter().any(|f| f[1].bubble.as_deref() == Some(&line("bob", "", false))), "it says what it thinks of the tune");
         assert!(bob > 6.0 * K && seen[..last_ears].iter().all(|f| f[1].lift < 1.0), "it bobs after, not before: {bob}");
     }
 
@@ -261,6 +263,7 @@ mod tests {
         let down = seen.iter().position(|f| f[1].anim == Anim::Slide).expect("the penguin slips");
         let joy = seen.iter().position(|f| f[0].prop.is_some() && f[0].lift > 8.0 * K).expect("the frog jumps");
         assert!(joy > down);
+        for (i, k) in [(0, "goal"), (1, "miss")] { assert!(seen.iter().any(|f| f[i].bubble.as_deref() == Some(&line(k, "", false))), "nobody hears \"{k}\""); }
     }
 
     /// The penguin follows a moving cursor ever faster, slides on when it is gone, and ends at its igloo.
@@ -315,5 +318,62 @@ mod tests {
         let w = World { over: true, tools: true, mates: &mates, ..World::plain(1920.0, 1200.0, K, 14, &[]) };
         let dice = p.rng;
         assert_eq!((p.pair_goal(&w), p.rng), (None, dice));
+    }
+
+    /// A film of three scenes from the real minds and the real painter, 960 x 540 at 30 fps, as raw BGRA to the file named by NJW_FILM
+    /// (tools/pets3d/film.sh turns it into a video). It checks nothing: run it by hand, with -- --ignored.
+    #[test]
+    #[ignore = "writes a film to look at"]
+    fn film_of_the_friends() {
+        use crate::pet::draw::{NestDraw, Scene};
+        let (w, h, k) = (960.0f32, 540.0f32, 1.0f32);
+        let folder = Item { name: "Holiday".into(), kind: Kind::Folder, l: 60.0, t: 60.0, r: 155.0, b: 180.0 };
+        let items = [folder];
+        use Species::*;
+        // who, where, whose home, the first one's act, seconds
+        type Cast = ([(Species, (f32, f32), (f32, f32)); 2], Goal, f32);
+        let scenes: [Cast; 6] = [
+            ([(Frog, (560.0, 380.0), (700.0, 380.0)), (Cricket, (840.0, 170.0), (830.0, 170.0))], Goal::Verb(0), 9.0),
+            ([(Cricket, (300.0, 300.0), (150.0, 380.0)), (Frog, (640.0, 300.0), (800.0, 380.0))], Goal::Social(1, Bond::Serenade), 8.0),
+            ([(Cricket, (300.0, 250.0), (150.0, 400.0)), (Lizard, (600.0, 200.0), (660.0, 370.0))], Goal::Social(1, Bond::Perch), 7.5),
+            ([(Frog, (360.0, 330.0), (150.0, 400.0)), (Penguin, (600.0, 330.0), (810.0, 380.0))], Goal::Social(1, Bond::Ball), 7.0),
+            ([(Penguin, (200.0, 300.0), (760.0, 390.0)), (Lizard, (180.0, 120.0), (190.0, 430.0))], Goal::Chase, 9.0),
+            ([(Cricket, (640.0, 330.0), (200.0, 380.0)), (Frog, (420.0, 200.0), (480.0, 220.0))], Goal::Clock, 9.0),
+        ];
+        for (n, (cast, goal, secs)) in scenes.into_iter().enumerate() {
+            let mut pets: Vec<Pet> = cast.iter().enumerate().map(|(i, &(sp, at, _))| {
+                let mut p = Pet::new(31 + (n * 7 + i) as u32, w, h);
+                p.species = sp; p.slot = i as u8; p.place(at.0, at.1); p.leave_nest_alone(); p.set(Act::Rest(60.0)); p
+            }).collect();
+            let homes = [Some(cast[0].2), Some(cast[1].2)];
+            let kinds = [cast[0].0, cast[1].0];
+            let mut tools = crate::pet::tools::Tools { clock: 18.6, ..Default::default() };
+            let mut shots: Vec<(Vec<Pose>, f32)> = Vec::new();
+            for f in 0..(secs * 60.0) as usize {
+                let t = f as f32 / 60.0;
+                let mut all = snapshot(&pets);
+                for (m, h) in all.iter_mut().zip(homes) { m.home = h; }
+                for i in 0..2 {
+                    let mates: Vec<Mate> = all.iter().filter(|m| m.slot != i as u8).copied().collect();
+                    let cursor = (goal == Goal::Chase && t < 3.6).then_some((300.0 + 130.0 * t, 300.0 - 90.0 * (t * 1.5).sin()));
+                    let world = World { over: true, tools: true, mates: &mates, nest: homes[i], bottom: 500.0, cursor, ..World::plain(w, h, k, 14, &items) };
+                    if f == 24 && i == 0 { if goal == Goal::Chase { pets[0].set(Act::Do { goal, dur: 8.0 }); } else { pets[0].begin(goal, &world); } }
+                    pets[i].step(1.0 / 60.0, &world);
+                    if f % 2 == 0 { if i == 0 { shots.push((Vec::new(), tools.clock)); } shots.last_mut().unwrap().0.push(pets[i].pose(&world)); }
+                }
+                route(&mut pets);
+                tools.clock += 1.0 / 60.0;
+            }
+            let shots = std::cell::RefCell::new(shots);
+            crate::pet_checks::film(&mut |painter, frame| {
+                painter.keep(&kinds);
+                for (poses, clock) in shots.borrow_mut().iter_mut() {
+                    poses.sort_by(|a, b| a.y.total_cmp(&b.y));
+                    tools.clock = *clock;
+                    let nest = |i: usize| NestDraw { species: kinds[i], x: cast[i].2.0, y: cast[i].2.1, moving: false };
+                    frame(&Scene { poses, nest: Some(nest(0)), colony: &[(1, nest(1))], tools: &tools, items: &items });
+                }
+            }, n == 0, (960, 540), k);
+        }
     }
 }

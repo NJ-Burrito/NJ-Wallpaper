@@ -123,9 +123,10 @@ function sprite(cx, cy, col, row, size, lift, squash) {
   for (const layer of [0, 1]) g.drawImage(A.cheeks, col * cell, layer * cell, cell, cell, -size / 2, -size / 2, size, size);
   // live eyes, as docs/site/pet.js draws them
   const u = size / 280; g.rotate(col * Math.PI / 4);
-  for (const ex of [71, 129]) {
-    ell((ex - 100) * u, -43 * u, 5.2 * u, 6.4 * u, '#1C150F');
-    ell((ex - 101.8) * u, -46 * u, 1.8 * u, 1.8 * u, '#fff');
+  const b = -col * Math.PI / 4, p = 11.4 * u; // the light stays at the top left whichever way it faces
+  for (const ex of [72.9, 127.1]) {
+    const x = (ex - 100) * u, y = -40.6 * u, at = (dx, dy, q, c) => ell(x + (dx * Math.cos(b) - dy * Math.sin(b)) * p, y + (dx * Math.sin(b) + dy * Math.cos(b)) * p, q * p, q * p, c);
+    ell(x, y - 2 * u, p, p, '#1C150F'); at(-.36, -.55, .27, '#fff'); at(.36, .2, .12, 'rgba(255,255,255,.8)');
   }
   g.restore();
 }
@@ -136,13 +137,13 @@ function desktopPet(t, W) {
   if (fade <= 0) return;
   const from = [W.x(1150), 540], to = [W.x(835), 300], u = prog(t, 7.3, 7.8);
   let [x, y] = from, row = 0, lift = 0, sq = 0;
-  if (t >= 7.1 && t < 7.3) { row = 1; sq = -.24 * smooth(prog(t, 7.1, 7.3)); }
-  else if (u > 0 && u < 1) { x = lerp(from[0], to[0], u); y = lerp(from[1], to[1], u); lift = 4 * 90 * u * (1 - u); row = u < .15 ? 2 : u < .85 ? 3 : 4; sq = .25 * Math.max(0, 1 - 2 * u); }
-  else if (u >= 1) { [x, y] = to; const l = t - 7.8; sq = -.28 * Math.exp(-9 * l) * Math.cos(16 * l); row = l < .14 ? 4 : 0; }
+  if (t >= 7.1 && t < 7.3) { row = t < 7.2 ? 6 : 1; sq = -.24 * smooth(prog(t, 7.1, 7.3)); }
+  else if (u > 0 && u < 1) { x = lerp(from[0], to[0], u); y = lerp(from[1], to[1], u); lift = 4 * 90 * u * (1 - u); row = u < .07 ? 7 : u < .18 ? 2 : u < .28 ? 8 : u < .68 ? 3 : u < .84 ? 9 : 4; sq = .25 * Math.max(0, 1 - 2 * u); }
+  else if (u >= 1) { [x, y] = to; const l = t - 7.8; sq = -.28 * Math.exp(-9 * l) * Math.cos(16 * l); row = l < .1 ? 4 : l < .2 ? 10 : 0; }
   // heading: towards the viewer at rest, towards the folder while jumping
   const ang = Math.atan2(to[1] - from[1], to[0] - from[0]), toward = ((Math.round((ang * 180 / Math.PI + 90) / 45) % 8) + 8) % 8;
   const col = t >= 7.1 ? toward : 0; // it ends up looking at the folder it just renamed
-  g.save(); g.globalAlpha = fade; sprite(x, y, col, row, 300, lift, sq); g.restore();
+  g.save(); g.globalAlpha = fade; sprite(x, y, col, row, 332, lift, sq); g.restore();
 }
 
 const PAGE = new Path2D('M9 3h20l9 9v31H9z'), EAR = new Path2D('M29 3v9h9');

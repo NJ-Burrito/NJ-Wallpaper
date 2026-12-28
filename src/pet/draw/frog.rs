@@ -4,7 +4,7 @@
 use super::*;
 use crate::pet::brain::Lure;
 
-/// The sprite's right forearm, in art units with the head up (`pets.html`, the idle pose, mirrored): the elbow, and the middle of the hand.
+/// The sprite's right forearm, in art units with the head up (`tools/pets3d/frog.py`, the idle pose): the elbow, and the middle of the hand.
 const ELBOW: (f32, f32) = (156.0, 94.6);
 const HAND: (f32, f32) = (166.0, 62.0);
 /// The pen tip when the frog holds a marker: logical units from the frog's centre, head up (x to its right, y down). The pen runs from the

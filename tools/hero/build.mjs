@@ -33,6 +33,9 @@ try {
   await page.goto(`http://localhost:${server.address().port}/tools/hero/film/index.html`);
   await page.evaluate(() => window.ready);
   const { T, POSTER } = await page.evaluate(() => window.FILM);
+  // a browser without a graphics card has dropped the pressed frog without a word: its belly must be there, warm and light
+  const belly = await page.evaluate(() => { render(2.4, 'gif', 'en'); const c = document.getElementById('c'); return [...c.getContext('2d').getImageData(c.width * .7, c.height * .5, 1, 1).data]; });
+  assert.ok(belly[0] > 170 && belly[0] > belly[2] + 25, `the pressed frog is missing from the film (pixel ${belly})`);
 
   const frame = async (t, layout, lang, type = 'image/png') => Buffer.from((await page.evaluate(([t, layout, lang, type]) => {
     render(t, layout, lang);

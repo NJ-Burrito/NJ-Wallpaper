@@ -1,6 +1,6 @@
 //! Draws the pets and their speech bubbles into a backbuffer with Direct2D on the wallpaper's own
 //! D3D11 device. The animals are painted sprites, rendered ahead of time from the one art source
-//! `assets/pets/pets.html` by `tools/make-sprites.ps1` (that page's `LAYOUT` and the `ROWS` / `Art`
+//! `tools/pets3d` (each pet's `SHEET` and the `ROWS` / `Art`
 //! tables below must agree; a test checks every sheet's size):
 //! - frog, cricket, lizard: seen from above, 8 headings (45° steps, lit from the top left) = columns,
 //!   one row per pose (crouch, leap, tripod step, walk phase, bite ...). The nearest heading is picked and turned the last few degrees.
@@ -90,7 +90,7 @@ const LIZARD_SHADOW: [(f32, f32); 16] = [(103.0, 4.0), (97.0, 28.0), (82.0, 45.0
 /// The model is moved by this much towards the head so its mass sits on the pivot (`DY` in `tools/pets3d/lizard.py`, in art units).
 const LIZARD_DY: f32 = 3.7;
 /// The cricket's bite: where the leaf in its mandibles is bitten (the crumbs start there), as art units from the cell centre,
-/// forward along the body and to its right. The sprite's body centre is the cell centre (pets.html `dy: -5`).
+/// forward along the body and to its right. The sprite's body centre is the cell centre (`tools/pets3d/cricket.py`).
 const BITE: (f32, f32) = (103.0, 10.0);
 
 /// Eye socket of the penguin seen from the side.
@@ -104,7 +104,7 @@ const FOOT_X_SIDE: [f32; 2] = [8.0, 29.0];
 /// When the dip turns into the toss (seconds into the meal): the fish leaves the ice and is in the beak.
 const TOSS_AT: f32 = 0.32;
 
-/// Per-species row of the sprite sheet for a pose (the order is `LAYOUT` in pets.html).
+/// Per-species row of the sprite sheet for a pose (the order is `SHEET` in the pet's file in tools/pets3d).
 pub fn row_of(p: &Pose) -> u32 {
     let alt = |rate: f32| ((p.t * rate) as u32) % 2 == 0;
     match p.species {
@@ -1104,7 +1104,7 @@ mod tests {
         }
     }
 
-    // ---- the frog's sheets, measured (the fix crew of 2026-11-30; `tools/frog-audit.py` prints the same numbers) ----
+    // ---- the frog's sheets, measured ----
 
     /// The decoded sheet as BGRA bytes (premultiplied, which leaves alpha alone) with its width.
     fn pixels(png: &[u8]) -> (usize, Vec<u8>) {
