@@ -12,6 +12,7 @@ mod penguin;
 #[cfg(test)]
 pub(crate) use penguin::frames as penguin_frames;
 mod social;
+mod friends;
 mod frog;
 pub use frog::frog_pen_tip;
 mod lizard_hand;
@@ -114,6 +115,8 @@ pub enum Goal {
     Fetch,
     /// Round 5: with another pet of the colony (its slot): greet, follow, bed down, move off.
     Social(u8, Bond),
+    /// Round 7: the penguin runs after the cursor; the cricket jumps at the taskbar's clock.
+    Chase, Clock,
 }
 
 pub const HUNGRY: f32 = 1.0;
@@ -456,6 +459,8 @@ pub enum Anim {
     Held,
     /// Cricket chirping.
     Chirp,
+    /// Hands over the ears.
+    Ears,
     /// The frog pulls at an icon with both hands, slips and lands on its bottom (`tug_stage` of `Pose::t`).
     Tug,
 }
@@ -550,6 +555,8 @@ pub struct Pet {
     moving: bool, frozen: bool, slide: bool, burst: i32,
     /// Pulling at an icon (`Anim::Tug`).
     tug: bool,
+    /// Hands over its ears (`Anim::Ears`), and the speed it runs or slides at in the chase (px/s).
+    ears: bool, run: (f32, f32),
     // held and falling
     grab_off: (f32, f32), vy: f32,
     /// Seconds since the last hard landing (drives the damped wobble).
@@ -583,7 +590,7 @@ impl Pet {
         Pet { species: Species::Frog, slot: 0, soc: social::Social::new(), x: w * 0.5, y: h * 0.6, heading: 0.6, lift: 0.0, squash: 0.0, cycle: 0.0, breath: 0.0,
             hop: Hop::Crouch, ht: 0.0, act: Act::Rest(2.0), t: 0.0, hunger: 0.0,
             bubble: None, eat_target: None, eat_as: EatKind::Swallow, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
-            moving: false, frozen: false, slide: false, tug: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
+            moving: false, frozen: false, slide: false, tug: false, ears: false, run: (0.0, 0.0), burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
             sfx: Vec::new(), cur: Anim::Idle,
             v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
             moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new(),
@@ -693,6 +700,8 @@ impl Pet {
                 (self.x + dx / d * 300.0 * w.kp(), self.y + dy / d * 220.0 * w.kp()) }).unwrap_or((self.x, self.y)),
             Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) | Goal::Fetch => self.spot_extra(g, w),
             Goal::Social(s, b) => self.spot_social(s, b, w),
+            Goal::Clock => self.spot_friends(g, w),
+            Goal::Chase => (self.x, self.y),
             Goal::Fly => self.fly.map(|(fx, fy)| {
                 // where the feet stand so the mouth reaches the food: the penguin's beak, bent down in the dip, reaches ~40 px out and ~27 px up
                 let (dx, dy) = if self.species == Species::Penguin { (48.0 * w.kp(), 27.0 * w.kp()) } else { (self.species.food_gap() * w.kp(), 20.0 * w.k) };
@@ -728,7 +737,7 @@ impl Pet {
             Goal::Social(_, Bond::Away) => { let r = self.rest_for(w); return self.set(Act::Rest(r)); }
             _ => {}
         }
-        let dur = self.extra_dur(g, w).unwrap_or(match g { Goal::Wander => 0.0, Goal::Visit(_) => 2.5, Goal::Bin => 6.0, Goal::Social(_, Bond::Follow) => 8.0, _ => 3.0 });
+        let dur = self.extra_dur(g, w).or(Self::friends_dur(g)).unwrap_or(match g { Goal::Wander => 0.0, Goal::Visit(_) => 2.5, Goal::Bin => 6.0, Goal::Social(_, Bond::Follow) => 8.0, _ => 3.0 });
         if g == Goal::Bin { self.bin_was_full = w.bin_full; }
         let a = if dur == 0.0 { Act::Rest(self.rest_for(w)) } else { Act::Do { goal: g, dur } };
         self.set(a);
@@ -1049,6 +1058,8 @@ impl Pet {
             Goal::Wander | Goal::Avoid => {}
             Goal::Verb(_) | Goal::Home | Goal::MoveNest | Goal::NestPut | Goal::Play | Goal::Stalk | Goal::Scribble(_) | Goal::Dress(_) | Goal::Fetch => self.act_extra(g, w),
             Goal::Social(s, b) => self.act_social(s, b, w),
+            Goal::Chase => self.chase_frame(w),
+            Goal::Clock => self.clock_frame(w),
         }
     }
 
@@ -1077,6 +1088,7 @@ impl Pet {
                 _ => Anim::Idle,
             },
             Act::Do { goal: Goal::Verb(_), .. } if self.tug => Anim::Tug,
+            Act::Do { goal: Goal::Social(_, Bond::Listen), .. } if self.ears => Anim::Ears,
             Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else if self.slide { Anim::Slide }
                 else if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.lift > 1.0 { Anim::Air } else if self.moving { Anim::Walk } else { Anim::Idle },
             Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.moving { Anim::Walk } else { Anim::Idle },

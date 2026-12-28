@@ -62,7 +62,7 @@ pub struct Art {
 
 pub fn art(sp: Species) -> Art {
     match sp {
-        Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 16, size: 166.0, stand: false,
+        Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 17, size: 166.0, stand: false,
             eyes: &[(72.9, 59.4), (127.1, 59.4)], eye_s: 1.52, pupil: 11.4, lid: 0xE9651B, snout: 59.0, shadow: (36.0, 34.0, -1.56) },
         Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 12, size: 120.0, stand: false,
             eyes: &[(85.0, 42.0), (115.0, 42.0)], eye_s: 1.15, pupil: 0.0, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
@@ -110,6 +110,7 @@ pub fn row_of(p: &Pose) -> u32 {
         // idle, crouch, launch, air, land, mouth, then the in-between frames of the hop (6..10), sleep, grab, pull, sit, hold (no right forearm: the
         // app draws it with what it holds). The order is `SHEET` in tools/pets3d/frog.py
         Species::Frog => if p.zz { 11 } else if p.hop >= 0.0 { frog::hop_row(p.hop) } else { match p.anim {
+            Anim::Ears => 16,
             Anim::Tug => [12, 13, 3, 14][super::brain::tug_stage(p.t).0 as usize],
             Anim::Idle if matches!(p.gear, Some(Gear::Marker { .. })) => 15,
             Anim::Crouch => 1, Anim::Launch => 2, Anim::Air => 3, Anim::Land => 4,
@@ -159,7 +160,7 @@ pub use props::{dynamic_boxes, home_scale, merge_boxes, nests_of, union, NestDra
 #[cfg(test)]
 pub use props::{dynamic_bbox, nest_bbox};
 
-pub struct Painter { dev: ID3D11Device, dc: ID2D1DeviceContext, dw: IDWriteFactory, fonts: Option<IDWriteFontCollection>, ink: ID2D1SolidColorBrush,
+pub struct Painter { dev: ID3D11Device, kinds: RefCell<Vec<Species>>, dc: ID2D1DeviceContext, dw: IDWriteFactory, fonts: Option<IDWriteFontCollection>, ink: ID2D1SolidColorBrush,
     /// Round 3 shapes (leaf, star, crown ...), made on first use.
     factory: ID2D1Factory1, geo: RefCell<Option<Rc<props::Geo>>>,
     /// The homes' sheet (`nests.png`), decoded on first use.
@@ -173,7 +174,7 @@ pub struct Painter { dev: ID3D11Device, dc: ID2D1DeviceContext, dw: IDWriteFacto
     /// The lizard's shadow, in logical units, +x towards the snout.
     liz_shadow: ID2D1PathGeometry1,
     /// Only the animal on screen is kept decoded (and its pick-up mask); the frog's cheeks only while the frog is.
-    art: RefCell<Option<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>>,
+    art: RefCell<Vec<(Species, ID2D1Bitmap1, Rc<Vec<u32>>)>>, cheeks: RefCell<Option<ID2D1Bitmap1>>,
     /// Round 5: the colony's colour variants (the sprite sheet, or the frog's cheeks, tinted for slot 1 or 2), made on first use and kept only while that slot is in use.
     tinted: RefCell<Vec<(Species, u8, bool, ID2D1Bitmap1)>>,
     /// Round 6: a home tinted for the pet of slot 1 or 2 (its back cell, and under it the front cell when the home has one), 250 KB each.
@@ -352,7 +353,7 @@ impl Painter {
             for &e in LIZARD_SHADOW.iter().rev() { s.AddLine(at(e, -1.0)); }
             s.EndFigure(D2D1_FIGURE_END_CLOSED);
             s.Close()?;
-            Ok(Painter { dev: gfx.device.clone(), dc, dw, fonts, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(None), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()), nest_tint: RefCell::new(Vec::new()) })
+            Ok(Painter { dev: gfx.device.clone(), kinds: RefCell::new(Vec::new()), dc, dw, fonts, ink, tail, cap, half, heart, liz_shadow, factory, geo: RefCell::new(None), nests: RefCell::new(None), tgt: RefCell::new(None), bubble_cache: RefCell::new(None), art: RefCell::new(Vec::new()), cheeks: RefCell::new(None), tinted: RefCell::new(Vec::new()), nest_tint: RefCell::new(Vec::new()) })
         }
     }
 
@@ -396,17 +397,19 @@ impl Painter {
     }
 
     unsafe fn sheet(&self, sp: Species) -> Result<(ID2D1Bitmap1, Rc<Vec<u32>>)> {
-        if let Some((have, bmp, mask)) = &*self.art.borrow() { if *have == sp { return Ok((bmp.clone(), mask.clone())); } }
+        if let Some((_, bmp, mask)) = self.art.borrow().iter().find(|e| e.0 == sp) { return Ok((bmp.clone(), mask.clone())); }
         let a = art(sp);
         let (px, w, h) = Self::pixels(&self.decode(a.png)?)?;
         let bmp = self.packed(&px, w, h)?;
-        // the cheeks belong to the frog alone: loaded with it, dropped with it
-        *self.cheeks.borrow_mut() = if sp == Species::Frog { let (px, w, h) = Self::pixels(&self.decode(CHEEKS_PNG)?)?; Some(self.packed(&px, w, h)?) } else { None };
+        // the cheeks belong to the frog alone
+        if sp == Species::Frog { let (px, w, h) = Self::pixels(&self.decode(CHEEKS_PNG)?)?; *self.cheeks.borrow_mut() = Some(self.packed(&px, w, h)?); }
         // the pick-up mask: one bit per 5×5 block of each cell that holds any paint, a row of cells at a time
         let band = (w * 4) as usize * CELL as usize;
         let mask: Vec<u32> = px.chunks(band).flat_map(|b| build_mask(b, a.cols as usize)).collect();
         let mask = Rc::new(mask);
-        *self.art.borrow_mut() = Some((sp, bmp.clone(), mask.clone()));
+        let mut art = self.art.borrow_mut();
+        if art.len() >= 3 { art.remove(0); } // three pets at most, so three sheets at most
+        art.push((sp, bmp.clone(), mask.clone()));
         Ok((bmp, mask))
     }
 
@@ -414,7 +417,6 @@ impl Painter {
     /// saturation moved, the hue kept (`colony::tint_bgra`). The main pet's own sheet is returned as it is.
     unsafe fn variant(&self, sp: Species, slot: u8, cheeks: bool) -> Result<ID2D1Bitmap1> {
         if let Some(e) = self.tinted.borrow().iter().find(|e| e.0 == sp && e.1 == slot && e.2 == cheeks) { return Ok(e.3.clone()); }
-        self.tinted.borrow_mut().retain(|e| e.0 == sp); // the animal before it has gone
         let (mut buf, w, h) = Self::pixels(&self.decode(if cheeks { CHEEKS_PNG } else { art(sp).png })?)?;
         super::colony::tint_bgra(&mut buf, slot);
         let bmp = self.packed(&buf, w, h)?;
@@ -422,8 +424,22 @@ impl Painter {
         Ok(bmp)
     }
 
-    /// Slots `n` and above are not in the colony (any more): drop their variants.
-    pub fn keep_slots(&self, n: u8) { self.tinted.borrow_mut().retain(|e| e.1 < n); self.nest_tint.borrow_mut().retain(|e| e.1 < n); }
+    /// The animals on the desktop, by slot: whatever belongs to others is dropped.
+    pub fn keep(&self, kinds: &[Species]) {
+        if *self.kinds.borrow() == kinds { return; }
+        let here = |sp: Species, slot: u8| kinds.get(slot as usize) == Some(&sp);
+        self.art.borrow_mut().retain(|e| kinds.contains(&e.0));
+        self.tinted.borrow_mut().retain(|e| here(e.0, e.1));
+        self.nest_tint.borrow_mut().retain(|e| here(e.0, e.1));
+        if !kinds.contains(&Species::Frog) { *self.cheeks.borrow_mut() = None; }
+        *self.kinds.borrow_mut() = kinds.to_vec();
+    }
+
+    /// The slot whose tint a pet wears: its own among its own kind (to tell them apart), none for the only one of its kind.
+    fn tone(&self, sp: Species, slot: u8) -> u8 {
+        let k = self.kinds.borrow();
+        if k.len() > 1 && k.iter().filter(|&&x| x == sp).count() == 1 { 0 } else { slot }
+    }
 
     /// Is the screen point `pt` on the pet's own pixels (with a little slack)? Used to pick it up.
     pub fn hit(&self, p: &Pose, k: f32, pt: (f32, f32)) -> bool {
@@ -455,8 +471,9 @@ impl Painter {
         let a = art(p.species);
         let body = p.species.body();
         let (bmp, _) = self.sheet(p.species)?;
-        let bmp = if p.slot == 0 { bmp } else { self.variant(p.species, p.slot, false).unwrap_or(bmp) };
-        let lid = super::colony::tint_rgb(a.lid, p.slot); // a closed lid is skin: it wears the body's colour
+        let slot = self.tone(p.species, p.slot);
+        let bmp = if slot == 0 { bmp } else { self.variant(p.species, slot, false).unwrap_or(bmp) };
+        let lid = super::colony::tint_rgb(a.lid, slot); // a closed lid is skin: it wears the body's colour
         let id = Matrix3x2::identity();
         let lay = layout(p, k);
         let kp = lay.kp;
@@ -646,7 +663,8 @@ impl Painter {
     /// The frog's two cheeks, each bulging and pushed back by its own spring value `j` (+) or squeezed (-).
     unsafe fn draw_cheeks(&self, p: &Pose, lay: &Lay) {
         let Some(bmp) = self.cheeks.borrow().clone() else { return };
-        let bmp = if p.slot == 0 { bmp } else { self.variant(Species::Frog, p.slot, true).unwrap_or(bmp) };
+        let slot = self.tone(Species::Frog, p.slot);
+        let bmp = if slot == 0 { bmp } else { self.variant(Species::Frog, slot, true).unwrap_or(bmp) };
         for i in 0..2 {
             let (r, t) = cheek_local(lay.ang, lay.u, i, p.cheeks[i]);
             self.dc.SetTransform(&Self::local(lay, r, t));
@@ -1133,7 +1151,7 @@ mod tests {
     #[test]
     fn frog_cells_keep_a_clear_gutter() {
         const GUTTER: usize = 4;
-        for (name, png, rows) in [("frog", FROG_PNG, 16usize), ("frogcheeks", CHEEKS_PNG, 2)] {
+        for (name, png, rows) in [("frog", FROG_PNG, 17usize), ("frogcheeks", CHEEKS_PNG, 2)] {
             let sheet = pixels(png);
             for row in 0..rows { for col in 0..8usize { for y in 0..C { for x in 0..C {
                 let edge = x < GUTTER || y < GUTTER || x >= C - GUTTER || y >= C - GUTTER;
@@ -1149,7 +1167,7 @@ mod tests {
         let sheet = pixels(FROG_PNG);
         for col in 0..8 {
             let base = paint_centre(&sheet, col, 0, Some(38.0));
-            for row in 1..16 {
+            for row in 1..17 {
                 let c = paint_centre(&sheet, col, row, Some(38.0));
                 let d = (c.0 - base.0).hypot(c.1 - base.1);
                 assert!(d <= 1.0, "heading {col}, row {row}: the body centre moved {d:.2} px from the idle frame");
@@ -1165,14 +1183,14 @@ mod tests {
         let a = art(Species::Frog);
         for col in 0..8usize {
             // eye sockets: the pupil disc (radius 4 art units) is on opaque paint, in every pose
-            for row in 0..16usize { for &e in a.eyes {
+            for row in 0..17usize { for &e in a.eyes {
                 for (dx, dy) in [(0.0f32, 0.0f32), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)] {
                     let (x, y) = art_px(col, (e.0 + dx, e.1 + dy));
                     assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: eye anchor {e:?}+({dx},{dy}) is not on paint");
                 }
             } }
             // the snout (where the tongue starts) is on the head's edge: paint just inside it, nothing well beyond
-            for row in 0..16usize {
+            for row in 0..17usize {
                 let (x, y) = art_px(col, (100.0, 100.0 - a.snout + 4.0));
                 assert_eq!(px(&frog, col, row, x as usize, y as usize)[3], 255, "row {row}, heading {col}: the snout is not on the head");
                 let (x, y) = art_px(col, (100.0, 100.0 - a.snout - 8.0));
@@ -1189,7 +1207,7 @@ mod tests {
                 let want = art_px(col, (CHEEK_AT.0[i], CHEEK_AT.1));
                 let d = (c.0 + CELL / 2.0 - want.0).hypot(c.1 + CELL / 2.0 - want.1);
                 assert!(d < 0.5, "heading {col}, cheek {i}: painted {d:.2} px away from its anchor");
-                for row in 0..16usize { assert_eq!(px(&frog, col, row, want.0 as usize, want.1 as usize)[3], 255, "row {row}, heading {col}, cheek {i}: the anchor is off the body"); }
+                for row in 0..17usize { assert_eq!(px(&frog, col, row, want.0 as usize, want.1 as usize)[3], 255, "row {row}, heading {col}, cheek {i}: the anchor is off the body"); }
             }
         }
     }
@@ -1206,7 +1224,7 @@ mod tests {
                 let (r, t) = cheek_local(col as f32 * PI / 4.0, u, i, j);
                 let q = apply(r, c);
                 let (qx, qy) = (CELL / 2.0 + q.0 + t.0, CELL / 2.0 + q.1 + t.1);
-                for row in 0..16usize { assert_eq!(px(&frog, col, row, qx as usize, qy as usize)[3], 255, "row {row}, heading {col}, cheek {i}, spring {j}: its centre left the body ({qx:.1}, {qy:.1})"); }
+                for row in 0..17usize { assert_eq!(px(&frog, col, row, qx as usize, qy as usize)[3], 255, "row {row}, heading {col}, cheek {i}, spring {j}: its centre left the body ({qx:.1}, {qy:.1})"); }
             }
         } }
     }
@@ -1254,7 +1272,7 @@ mod tests {
     #[test]
     fn frog_headings_share_one_pivot() {
         let sheet = pixels(FROG_PNG);
-        for row in 0..16 {
+        for row in 0..17 {
             let base = paint_centre(&sheet, 0, row, Some(38.0));
             for col in 1..8 {
                 let back = apply(rot(-(col as f32) * PI / 4.0), paint_centre(&sheet, col, row, Some(38.0)));

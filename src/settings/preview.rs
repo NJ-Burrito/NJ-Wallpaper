@@ -66,7 +66,7 @@ fn solo(p: Pose) -> Frame { Frame { poses: vec![p], nest: None } }
 /// Every animation the brain can ask for, for `sp`: the ones that change the animal's sprite row (an `Anim` the sheet draws as the idle
 /// row has nothing to show).
 fn anims(sp: Species) -> Vec<Anim> {
-    let all = [Anim::Idle, Anim::Walk, Anim::Crouch, Anim::Launch, Anim::Air, Anim::Land, Anim::Eat(sp.eat_kind()), Anim::Slide, Anim::Held, Anim::Chirp, Anim::Tug];
+    let all = [Anim::Idle, Anim::Walk, Anim::Crouch, Anim::Launch, Anim::Air, Anim::Land, Anim::Eat(sp.eat_kind()), Anim::Slide, Anim::Held, Anim::Chirp, Anim::Tug, Anim::Ears];
     let idle = Pose::at_rest(sp);
     all.into_iter().filter(|&a| {
         let mut p = Pose::at_rest(sp);
@@ -127,6 +127,7 @@ fn actions(sp: Species) -> Vec<Tile> {
                 solo(Pose { anim: Anim::Held, lift: HELD_LIFT * at.k(), t: 2.0 + i as f32 * 0.1, face: Face::Resigned, look: Some((0.0, 0.75)), ..base(sp, at, front(sp)) })
             })),
             Anim::Chirp => out.push(tile("actions", "chirp", 6, 8.0, move |i, at| solo(Pose { anim: Anim::Chirp, t: i as f32 * 0.08, fx: i as f32 * 0.15, ..base(sp, at, 0.0) }))),
+            Anim::Ears => out.push(tile("actions", "ears", 4, 6.0, move |i, at| solo(Pose { anim: Anim::Ears, squash: -0.06 - 0.03 * (i % 2) as f32, ..base(sp, at, 0.0) }))),
             Anim::Tug => out.push(tile("actions", "tug", 8, 3.5, move |i, at| solo(Pose { anim: Anim::Tug, t: i as f32 * 0.42, look: Some((1.0, 0.0)), ..base(sp, at, 0.0) }))),
         }
     }
@@ -383,8 +384,8 @@ mod tests {
     /// until it is listed here (and so is drawn, or played, by some tile).
     fn all_anims() -> Vec<Anim> {
         let v = vec![Anim::Idle, Anim::Walk, Anim::Crouch, Anim::Launch, Anim::Air, Anim::Land, Anim::Eat(EatKind::Tongue), Anim::Eat(EatKind::Bite), Anim::Eat(EatKind::Nibble),
-            Anim::Eat(EatKind::Swallow), Anim::Slide, Anim::Held, Anim::Chirp, Anim::Tug];
-        for a in &v { match a { Anim::Idle | Anim::Walk | Anim::Crouch | Anim::Launch | Anim::Air | Anim::Land | Anim::Eat(_) | Anim::Slide | Anim::Held | Anim::Chirp | Anim::Tug => {} } }
+            Anim::Eat(EatKind::Swallow), Anim::Slide, Anim::Held, Anim::Chirp, Anim::Tug, Anim::Ears];
+        for a in &v { match a { Anim::Idle | Anim::Walk | Anim::Crouch | Anim::Launch | Anim::Air | Anim::Land | Anim::Eat(_) | Anim::Slide | Anim::Held | Anim::Chirp | Anim::Tug | Anim::Ears => {} } }
         v
     }
     fn all_faces() -> Vec<Face> {

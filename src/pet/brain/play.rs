@@ -117,13 +117,14 @@ impl Pet {
         let t = |x: f32| if tools { (x * mis).round() as u32 } else { 0 };
         let r2 = self.roll();
         let pick_of = |v: &[usize], r: u32| v[(r / 11) as usize % v.len()];
-        let table: [(u32, Goal); 6] = [
+        let table: [(u32, Goal); 7] = [
             (if verb_items.is_empty() { 0 } else { 40 }, Goal::Verb(if verb_items.is_empty() { 0 } else { pick_of(&verb_items, r2) })),
             (if !nest { 0 } else if m == Mood::Active { 6 } else { 14 }, Goal::Home),
             (t(14.0), Goal::Play),
             (t(10.0), Goal::Stalk),
             (t(14.0), Goal::Scribble(if any_items.is_empty() || r2 % 3 == 0 { None } else { Some(pick_of(&any_items, r2 / 3)) })),
             (if any_items.is_empty() { 0 } else { t(10.0) }, Goal::Dress(if any_items.is_empty() { 0 } else { pick_of(&any_items, r2 / 5) })),
+            self.own_game(w),
         ];
         let total: u32 = table.iter().map(|e| e.0).sum();
         if total == 0 { return None; }
@@ -472,7 +473,7 @@ impl Pet {
     /// Forget the toy, the prey, the marker and the cut-out (an act that is not part of the same job began).
     pub(super) fn drop_tools(&mut self, next: &Act) {
         if same_job(next) { return; }
-        self.toy = None; self.lure_at = None; self.gear = None; self.ink = None; self.cut = None; self.doze = false; self.did_tag = false; self.tug = false;
+        self.toy = None; self.lure_at = None; self.gear = None; self.ink = None; self.cut = None; self.doze = false; self.did_tag = false; self.tug = false; self.ears = false;
         self.later.retain(|e| e.1 != Sfx::Scribble);
         if !matches!(next, Act::Travel { then: Goal::NestPut, .. } | Act::Do { goal: Goal::NestPut, .. }) && self.carrying {
             // picked up or interrupted: the nest stays where the pet left it

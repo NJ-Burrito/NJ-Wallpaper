@@ -276,7 +276,6 @@ impl Painter {
         let own = (0.0, 0.0);
         let front = (0.0, NEST_CELL.1);
         if let Some(e) = self.nest_tint.borrow().iter().find(|e| e.0 == sp && e.1 == slot) { return Ok((e.2.clone(), own, front)); }
-        self.nest_tint.borrow_mut().retain(|e| e.0 == sp); // the animal before it has gone
         let conv = self.decode(NEST_PNG)?;
         let (w, h) = (NEST_CELL.0 as u32, NEST_CELL.1 as u32);
         let rows = if has_front(sp) { 2 } else { 1 };
@@ -298,7 +297,7 @@ impl Painter {
     /// `nests.png` for the species (`front`: the layer painted over the sleeper instead). The art is made in `assets/pets/nests.html`.
     unsafe fn nest(&self, slot: u8, n: &NestDraw, k: f32, clock: f32, front: bool) -> Result<()> {
         let dc = &self.dc;
-        let (bmp, back_at, front_at) = self.nest_bitmap(n.species, slot)?;
+        let (bmp, back_at, front_at) = self.nest_bitmap(n.species, self.tone(n.species, slot))?;
         let f = home_scale(n.species);
         let (lift, sway) = if n.moving { (6.0 * k + 1.5 * k * (clock * 9.0).sin(), 0.035 * (clock * 7.0).sin()) } else { (0.0, 0.0) };
         // the cell is 2 art px per unit (times the home's scale); the animal rests on its point (140, 136), 6 units below the nest's position,

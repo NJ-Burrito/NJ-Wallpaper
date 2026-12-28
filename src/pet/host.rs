@@ -105,7 +105,7 @@ pub struct Host {
     home_size: (i32, i32),
     /// The animal the current homes belong to (each animal has its own).
     home_for: Species,
-    species: Species,
+    species: Species, kinds: Vec<Species>, home_kinds: Vec<Species>,
     /// The cursor is on a pet's own pixels (the overlay then takes the click so the icon under the pet does not get it).
     pub hover: bool,
     /// What the overlay last showed of each pet (see `pose_sig`), to send nothing while nothing moves.
@@ -148,7 +148,7 @@ impl Host {
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
             last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
             ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, nests: [None; MAXPETS], nests_moving: [false; MAXPETS], colony_homes: Vec::new(), home_size: (0, 0), home_for: Species::Frog,
-            species: Species::Frog, hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
+            species: Species::Frog, kinds: Vec::new(), home_kinds: Vec::new(), hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
     }
 
     pub fn set_awake(&mut self, on: bool) {
@@ -165,7 +165,7 @@ impl Host {
         let clock = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
         let species = match cfg.kind.resolve(clock.wMonth as u32) {
             PetKind::Penguin => Species::Penguin, PetKind::Lizard => Species::Lizard, PetKind::Cricket => Species::Cricket, _ => Species::Frog };
-        // 1-3 pets, all the same animal, started apart
+        // 1-3 pets, started apart
         let want = cfg.pets();
         while self.brains.len() < want {
             let n = self.brains.len() as u32;
@@ -176,10 +176,13 @@ impl Host {
             self.brains.push(b);
         }
         self.brains.truncate(want);
-        self.painter.keep_slots(want as u8);
         if self.grab.is_some_and(|g| g >= want) || self.press.as_ref().is_some_and(|p| p.pet >= want) { self.grab = None; self.press = None; }
-        for b in &mut self.brains { b.species = species; }
+        // friends of other kinds, or a family of the same one
+        let kinds: Vec<Species> = if cfg.mixed { [species, species.friends()[0], species.friends()[1]][..want].to_vec() } else { vec![species; want] };
+        for (b, &k) in self.brains.iter_mut().zip(&kinds) { b.species = k; }
+        self.painter.keep(&kinds);
         self.species = species;
+        self.kinds = kinds;
         let (scale, kp) = (cfg.scale(), v.k * cfg.scale());
         let body = species.body();
         let dt = now.duration_since(self.last).as_secs_f32();
@@ -290,7 +293,8 @@ impl Host {
         let mut poses = Vec::with_capacity(self.brains.len());
         let mut events: Vec<(usize, Ev)> = Vec::new();
         let n_pets = self.brains.len();
-        let all = super::brain::snapshot(&self.brains); // what each pet shows the others this frame
+        let mut all = super::brain::snapshot(&self.brains); // what each pet shows the others this frame
+        for (m, h) in all.iter_mut().zip(homes_now) { m.home = h; }
         for (i, b) in self.brains.iter_mut().enumerate() {
             let mates: Vec<super::colony::Mate> = all.iter().filter(|m| m.slot != b.slot).copied().collect();
             // this pet's own home, and the others' (its house is never moved onto one of them)
@@ -301,7 +305,7 @@ impl Host {
             events.extend(b.drain_events().into_iter().map(|e| (i, e)));
             for s in b.drain_sfx() {
                 // a bubble's own call only when the bubble is shown
-                if cfg.sound && (cfg.bubbles || !matches!(s, super::brain::Sfx::Bubble(_))) { self.audio.play(s, species, cfg.volume, now); }
+                if cfg.sound && (cfg.bubbles || !matches!(s, super::brain::Sfx::Bubble(_))) { self.audio.play(s, b.species, cfg.volume, now); }
             }
             let mut pose = b.pose(&w);
             if !cfg.bubbles { pose.bubble = None; }
@@ -313,7 +317,7 @@ impl Host {
         self.ordered = self.poses.clone();
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
         self.take_events(events, v, tools_on);
-        self.colony_homes = (1..self.brains.len().min(MAXPETS)).filter_map(|i| self.nests[i].map(|(x, y)| (i as u8, NestDraw { species, x, y, moving: self.nests_moving[i] }))).collect();
+        self.colony_homes = (1..self.brains.len().min(MAXPETS)).filter_map(|i| self.nests[i].map(|(x, y)| (i as u8, NestDraw { species: self.brains[i].species, x, y, moving: self.nests_moving[i] }))).collect();
         // the toys roll; one that leaves the screen is deleted
         let gone = toybox::step(&mut self.tools.toys, dt.clamp(0.0, 0.1), v.size.0 as f32, v.size.1 as f32);
         if !gone.is_empty() {
@@ -334,13 +338,13 @@ impl Host {
     /// the homes already there (the first one also from the top left, where the pets start).
     fn nests_for(&mut self, v: &View, items: &[Item]) -> [Option<(f32, f32)>; MAXPETS] {
         let (w, h) = (v.size.0 as f32, v.size.1 as f32);
-        if self.home_size != v.size || self.home_for != self.species { self.nests = [None; MAXPETS]; self.nests_moving = [false; MAXPETS]; }
+        if self.home_size != v.size || self.home_kinds != self.kinds { self.nests = [None; MAXPETS]; self.nests_moving = [false; MAXPETS]; }
         self.home_size = v.size;
-        self.home_for = self.species;
+        self.home_kinds = self.kinds.clone();
         let bottom = work_bottom().map(|b| (b - v.mon.top) as f32 * v.scale).unwrap_or(h);
         for slot in 0..self.brains.len().min(MAXPETS) {
             if self.nests[slot].is_some() { continue; }
-            let stored = self.homes.iter().find(|e| e.0 == self.species && e.1 == slot as u8).map(|e| e.2);
+            let stored = self.homes.iter().find(|e| e.0 == self.brains[slot].species && e.1 == slot as u8).map(|e| e.2);
             self.nests[slot] = Some(match stored {
                 Some(f) => tools::from_frac(f, w, h),
                 None => {
@@ -360,7 +364,8 @@ impl Host {
 
     fn set_home(&mut self, slot: usize, p: (f32, f32), w: f32, h: f32) {
         let f = tools::to_frac(p, w, h);
-        match self.homes.iter_mut().find(|e| e.0 == self.species && e.1 == slot as u8) { Some(e) => e.2 = f, None => self.homes.push((self.species, slot as u8, f)) }
+        let sp = self.brains.get(slot).map_or(self.species, |b| b.species);
+        match self.homes.iter_mut().find(|e| e.0 == sp && e.1 == slot as u8) { Some(e) => e.2 = f, None => self.homes.push((sp, slot as u8, f)) }
     }
 
     /// What the pets asked for on the overlay: a pushed nest, its new home (from the pet `i` it belongs to), strokes, costumes.
@@ -461,7 +466,7 @@ pub fn pose_sig(p: &Pose) -> Vec<i64> {
     use super::brain::{Anim, Face};
     let q = |v: f32, m: f32| (v * m).round() as i64;
     let marks = !matches!(p.face, Face::Plain | Face::Sated);
-    let anim = match p.anim { Anim::Idle => 0, Anim::Walk => 1, Anim::Crouch => 2, Anim::Launch => 3, Anim::Air => 4, Anim::Land => 5, Anim::Slide => 6, Anim::Held => 7, Anim::Chirp => 8, Anim::Tug => 9, Anim::Eat(k) => 10 + k as i64 };
+    let anim = match p.anim { Anim::Idle => 0, Anim::Walk => 1, Anim::Crouch => 2, Anim::Launch => 3, Anim::Air => 4, Anim::Land => 5, Anim::Slide => 6, Anim::Held => 7, Anim::Chirp => 8, Anim::Tug => 9, Anim::Ears => 20, Anim::Eat(k) => 10 + k as i64 };
     let moving = matches!(p.anim, Anim::Walk | Anim::Held | Anim::Slide | Anim::Eat(_) | Anim::Chirp | Anim::Tug);
     let bub = p.bubble.as_ref().map_or(0, |b| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); b.hash(&mut h); (h.finish() >> 8) as i64 | 1 });
     let opt = |o: Option<(f32, f32)>| o.map_or([i64::MIN; 2], |(a, b)| [q(a, 2.0), q(b, 2.0)]);

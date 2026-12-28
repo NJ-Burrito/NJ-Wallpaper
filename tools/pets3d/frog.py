@@ -79,7 +79,8 @@ SLEEP = dict(_i, knee=(.66, -.10, .22), foot=(.66, -.60, .05), elb=(.56, .16, .1
 GRAB = dict(_c, sho=(.30, .24, .22), elb=(.52, .48, .22), wri=(.24, .80, .16), hand=-6)
 PULL = dict(_l, hip=(.32, -.32, .2), knee=(.70, -.24, .24), ankle=(.62, -.56, .12), foot=(.80, -.72, .05), hang=40, sho=(.28, .28, .22), elb=(.36, .58, .22), wri=(.20, .88, .18), hand=-4)
 SIT = dict(_i, hip=(.34, -.30, .22), knee=(.70, -.06, .26), ankle=(.78, .22, .14), foot=(.86, .44, .07), hang=24, hback=False, sho=(.34, .10, .2), elb=(.66, -.10, .16), wri=(.70, -.42, .06), hand=150)
+EARS = dict(_c, sho=(.34, .14, .22), elb=(.74, .10, .24), wri=(.56, .36, .40), hand=-62)   # hands over the ears, behind the eyes
 SHEET = [('idle', _i), ('crouch', _c), ('launch', _l), ('air', _a), ('land', _d), ('mouth', dict(_i, mouth=1)), ('idle-crouch', between(_i, _c, .5)), ('crouch-launch', between(_c, _l, .5)),
-         ('launch-air', between(_l, _a, .5)), ('air-land', between(_a, _d, .5)), ('land-idle', between(_d, _i, .5)), ('sleep', SLEEP), ('grab', GRAB), ('pull', PULL), ('sit', SIT), ('hold', dict(_i, noarm=1))]
+         ('launch-air', between(_l, _a, .5)), ('air-land', between(_a, _d, .5)), ('land-idle', between(_d, _i, .5)), ('sleep', SLEEP), ('grab', GRAB), ('pull', PULL), ('sit', SIT), ('hold', dict(_i, noarm=1)), ('ears', EARS)]
 PET, WIDE_CELL = 'frog', 3.1   # an art unit of the app is 0.903 of a hundredth of the model
 def draw(n, P): frog(P, pupils=False, lids=n == 'sleep')
