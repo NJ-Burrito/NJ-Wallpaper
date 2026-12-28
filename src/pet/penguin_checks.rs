@@ -6,7 +6,7 @@ use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
 const C: usize = CELL as usize;
 const K: f32 = CELL / (UNITS * 1.0); // sheet pixels per art unit (the art spans UNITS units in one 160 px cell)
-const ROWS: [&str; 10] = ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle", "arm", "sleep"];
+const ROWS: [&str; 12] = ["idle", "stepL", "stepR", "flap", "dip", "toss", "slide", "dangle", "arm", "sleep", "stepL-half", "stepR-half"];
 
 struct Sheet { w: usize, px: Vec<u8> }
 impl Sheet {
@@ -45,16 +45,16 @@ impl Sheet {
         (b[2] as i32, b[1] as i32, b[0] as i32, b[3] as i32)
     }
 }
-/// Where the dangle (row 7) puts an art point: the whole figure is stretched about (100, 150).
-fn at_row(row: usize, e: (f32, f32)) -> (f32, f32) { if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 150.0 + (e.1 - 150.0) * 1.08) } else { e } }
+/// Where the dangle (row 7) puts an art point: the whole figure is stretched about its feet, (100, 183).
+fn at_row(row: usize, e: (f32, f32)) -> (f32, f32) { if row == 7 { (100.0 + (e.0 - 100.0) * 0.97, 183.0 + (e.1 - 183.0) * 1.08) } else { e } }
 
 /// No pose touches or is cut by its cell: nothing in the 2 px band at the cell edge (so linear filtering never reads the
 /// neighbour) and at least 4 px of clear gutter round the paint.
 #[test]
 fn penguin_cells_keep_a_clear_gutter() {
     let s = Sheet::load();
-    assert_eq!((s.w, art(Species::Penguin).rows as usize), (3 * C, 10));
-    for row in 0..10 { for col in 0..3 {
+    assert_eq!((s.w, art(Species::Penguin).rows as usize), (3 * C, 12));
+    for row in 0..12 { for col in 0..3 {
         let edge = (0..C).flat_map(|i| [(i, 0), (i, 1), (i, C - 1), (i, C - 2), (0, i), (1, i), (C - 1, i), (C - 2, i)]).map(|(x, y)| s.alpha(col, row, x, y)).max().unwrap();
         assert_eq!(edge, 0, "{} col {col}: alpha {edge} in the 2 px band at the cell edge", ROWS[row]);
         let (x0, y0, x1, y1) = s.bbox(col, row, 8, 0..C).expect("an empty cell");
@@ -75,12 +75,12 @@ fn penguin_frames_stay_registered_and_on_the_ground() {
     for col in 0..3 {
         let (hx, _) = head(col, 0);
         let (t0, g0) = (top(col, 0), ground(col, 0));
-        for row in [1, 2, 3, 8] {
+        for row in [1, 2, 3, 8, 10, 11] {
             let (x, _) = head(col, row);
             assert!((x - hx).abs() <= 1.0, "{} col {col}: the head moved {:.1} px sideways from idle", ROWS[row], x - hx);
             assert!((top(col, row) - t0).abs() <= 1.0, "{} col {col}: the hat top moved {:.1} px", ROWS[row], top(col, row) - t0);
         }
-        for row in [0, 1, 2, 3, 4, 5, 8] {
+        for row in [0, 1, 2, 3, 4, 5, 8, 10, 11] {
             assert!((ground(col, row) - g0).abs() <= 1.0, "{} col {col}: the feet are {:.1} px off the idle ground line", ROWS[row], ground(col, row) - g0);
         }
         // the belly slide lies on the ground: its lowest paint is the ground line too
@@ -103,14 +103,16 @@ fn penguin_asleep_is_a_tucked_ball_with_shut_eyes() {
         let width = (x1 - x0 + 1) as f32 * 0.75;
         assert!(width <= 50.0, "asleep col {col}: {width:.1} units wide, the doorway tunnel is 50");
         // lids: the lash line's middle, under the brim, in both eyes
-        for ex in [79.0f32, 121.0] {
-            let n = (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))).filter(|&(dx, dy)| dark(s.art_px(col, 9, (ex + dx as f32, 123.0 + dy as f32)))).count();
-            assert!(n >= 3, "asleep col {col}: no shut lid at ({ex}, 123)");
+        for ex in [88.0f32, 118.0] {
+            let n = (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (dx, dy))).filter(|&(dx, dy)| dark(s.art_px(col, 9, (ex + dx as f32, 126.0 + dy as f32)))).count();
+            assert!(n >= 3, "asleep col {col}: no shut lid at ({ex}, 126)");
         }
         for &e in art(Species::Penguin).eyes { assert!(!(|p: (i32, i32, i32, i32)| p.3 > 200 && p.2 >= p.0 && p.0.min(p.1).min(p.2) > 170)(s.art_px(col, 9, e)), "asleep col {col}: an open eye at {e:?}"); }
-        // the hat's wool brim (pale, opaque) is below the standing bird's (its brim ends above art y 85)
-        let cream = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0.min(p.1).min(p.2) > 140 && p.0.max(p.1).max(p.2) - p.0.min(p.1).min(p.2) < 40; // pale and grey: the wool, shaded
-        let brim = (60..140).filter(|&y| cream(s.art_px(col, 9, (100.0, y as f32)))).max().expect("no brim");
+        // the hat's knitted brim (red, opaque) is below the standing bird's (its brim ends above art y 85)
+        let wool = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0 > 100 && p.1 < 90 && p.2 < 90; // red wool, not the orange beak
+        let low = |c: usize, row: usize| (20..150).filter(|&y| wool(s.art_px(c, row, (100.0, y as f32)))).max().expect("no brim");
+        assert!(low(0, 0) < 85, "standing: the brim is at {}", low(0, 0));
+        let brim = low(col, 9);
         assert!(brim >= 105, "asleep col {col}: the brim is at {brim}, the hat is not pulled down");
     }
 }
@@ -123,7 +125,7 @@ fn penguin_overlay_anchors_are_on_the_painting() {
     let a = art(Species::Penguin);
     let socket = |p: (i32, i32, i32, i32)| p.3 > 200 && p.2 >= p.0 && p.0.min(p.1).min(p.2) > 170; // opaque, bluish white
     let beak = |p: (i32, i32, i32, i32)| p.3 > 200 && p.0 > 130 && p.0 - p.1 > 25 && p.1 - p.2 > 25; // opaque warm orange / brown (not the cream belly, the red hat or the blue body)
-    for row in [0usize, 1, 2, 3, 7, 8] {
+    for row in [0usize, 1, 2, 3, 7, 8, 10, 11] {
         for &e in a.eyes { let e = at_row(row, e); assert!(socket(s.art_px(0, row, e)), "{} front: no socket under {e:?}: {:?}", ROWS[row], s.art_px(0, row, e)); }
         let e = at_row(row, SIDE_EYE);
         assert!(socket(s.art_px(1, row, e)), "{} side: no socket under {e:?}: {:?}", ROWS[row], s.art_px(1, row, e));
@@ -187,7 +189,7 @@ fn penguin_hit_mask_follows_the_drawn_pixels() {
     let eat = |t: f32| Some(Eating { kind: EatKind::Swallow, t, target: (0.0, 0.0) });
     let poses = [
         ("idle front", pose(FRAC_PI_2, |p| p)), ("idle side", pose(0.0, |p| p)), ("idle side left", pose(PI, |p| p)), ("idle back", pose(-FRAC_PI_2, |p| p)),
-        ("step", pose(FRAC_PI_2, |p| Pose { anim: Anim::Walk, cycle: 1.2, ..p })), ("step right", pose(0.0, |p| Pose { anim: Anim::Walk, cycle: -1.2, ..p })),
+        ("step", pose(FRAC_PI_2, |p| Pose { anim: Anim::Walk, cycle: 1.2, ..p })), ("half step", pose(FRAC_PI_2, |p| Pose { anim: Anim::Walk, cycle: 0.5, ..p })), ("half step right", pose(0.0, |p| Pose { anim: Anim::Walk, cycle: -0.5, ..p })), ("step right", pose(0.0, |p| Pose { anim: Anim::Walk, cycle: -1.2, ..p })),
         ("flap", pose(FRAC_PI_2, |p| Pose { anim: Anim::Air, lift: 20.0, ..p })),
         ("dip", pose(0.0, |p| Pose { anim: Anim::Eat(EatKind::Swallow), eat: eat(0.1), t: 0.1, ..p })),
         ("toss", pose(PI, |p| Pose { anim: Anim::Eat(EatKind::Swallow), eat: eat(0.4), t: 0.4, ..p })),
@@ -259,7 +261,7 @@ fn penguin_live_sheet() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let gfx = Gfx::new().expect("d3d device");
-        let (w, h) = (1800u32, 760u32);
+        let (w, h) = (1800u32, 1140u32);
         let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
         let mut tex = None;
@@ -290,7 +292,13 @@ fn penguin_live_sheet() {
             at(1, 3, &|p| Pose { heading: 0.0, anim: Anim::Slide, ..p }), at(1, 4, &|p| Pose { heading: FRAC_PI_2, anim: Anim::Slide, ..p }),
             at(1, 5, &|p| Pose { heading: PI, face: Face::Surprised, look: Some((-0.6, 0.2)), ..p }),
             at(1, 6, &|p| Pose { heading: FRAC_PI_2, face: Face::Surprised, look: Some((0.0, 0.5)), ..p }),
-            at(1, 7, &|p| Pose { heading: FRAC_PI_2, zz: true, look: None, ..p })]);
+            at(1, 7, &|p| Pose { heading: FRAC_PI_2, zz: true, look: None, ..p }),
+            // the half steps, a blink, lids with a mood, and the flipper drawn live with the pen
+            at(2, 0, &|p| Pose { heading: FRAC_PI_2, anim: Anim::Walk, cycle: 0.5, ..p }), at(2, 1, &|p| Pose { heading: 0.0, anim: Anim::Walk, cycle: -0.5, ..p }),
+            at(2, 2, &|p| Pose { heading: FRAC_PI_2, look: None, ..p }), at(2, 3, &|p| Pose { heading: 0.0, look: None, ..p }),
+            at(2, 4, &|p| Pose { heading: FRAC_PI_2, face: Face::Angry, look: Some((0.3, 0.2)), ..p }), at(2, 5, &|p| Pose { heading: FRAC_PI_2, face: Face::Happy, look: Some((0.0, 0.3)), ..p }),
+            at(2, 6, &|p| Pose { heading: FRAC_PI_2, gear: Some(Gear::Marker { tip: (p.x + 70.0, p.y - 20.0), color: 0xD9584A }), look: Some((0.8, 0.3)), ..p }),
+            at(2, 7, &|p| Pose { heading: 0.0, gear: Some(Gear::Marker { tip: (p.x + 70.0, p.y - 30.0), color: 0xD9584A }), look: Some((0.8, 0.3)), ..p })]);
         painter.draw(&tex, &poses, k, (w as f32, h as f32), false).expect("draw");
 
         let sd = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc };
