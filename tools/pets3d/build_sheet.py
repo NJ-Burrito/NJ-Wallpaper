@@ -1,12 +1,12 @@
 """Builds a pet's sheet for the app from the rendered cells: the dark painted edge, 160 px cells, the frog's cheeks.
-PYTHONUTF8=1 uv run --with pillow --with numpy python tools/pets3d/build_sheet.py <folder of frog_RR_C.png> frog"""
+PYTHONUTF8=1 uv run --with pillow --with numpy python tools/pets3d/build_sheet.py <folder of cells> <pet> [edge colour, hex]"""
 import math, pathlib, sys
 import numpy as np
 from PIL import Image, ImageFilter
 src, pet = pathlib.Path(sys.argv[1]), sys.argv[2]
 out = pathlib.Path(__file__).resolve().parents[2]/'assets/pets'
 CELL = 160
-EDGE = {'frog': (58, 14, 4)}.get(pet, (30, 22, 16))
+EDGE = tuple(int(sys.argv[3][i:i+2], 16) for i in (0, 2, 4)) if len(sys.argv) > 3 else (58, 14, 4)   # the dark painted edge
 files = sorted(src.glob(f'{pet}_[0-9][0-9]_[0-9].png'))
 rows, cols = 1+max(int(f.stem.split('_')[1]) for f in files), 1+max(int(f.stem.split('_')[2]) for f in files)
 assert len(files) == rows*cols, f'{len(files)} cells for {rows} x {cols}'
