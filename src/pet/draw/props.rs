@@ -92,7 +92,7 @@ pub fn pose_extent(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
 /// Now and then a home does something by itself: ripples round the pad, a dew drop down the tent, warm air over the rock, a puff of the igloo.
 /// How far through it the home of slot `slot` is (0..1), or None: between two moments a home costs nothing.
 pub fn home_moment(slot: u8, clock: f32) -> Option<f32> {
-    const EVERY: f32 = 45.0;
+    const EVERY: f32 = 90.0;
     const LASTS: f32 = 2.8;
     let t = clock - 20.0 - slot as f32 * 14.0;
     (t >= 0.0).then(|| t % EVERY / LASTS).filter(|&u| u < 1.0)
@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(dynamic_bbox(&quiet, 1.25, SIZE), None, "a resting nest is static");
         // its own little moment: a few seconds, rarely, inside its own box; never two homes at once
         let on: Vec<Vec<f32>> = (0..3u8).map(|s| (0..6000).map(|i| i as f32 * 0.1).filter(|&c| home_moment(s, c).is_some()).collect()).collect();
-        assert!(on.iter().all(|v| (30.0..45.0).contains(&(v.len() as f32 * 0.1))), "about 2.8 s in 45: {:?}", on.iter().map(Vec::len).collect::<Vec<_>>());
+        assert!(on.iter().all(|v| (14.0..23.0).contains(&(v.len() as f32 * 0.1))), "about 2.8 s in 90: {:?}", on.iter().map(Vec::len).collect::<Vec<_>>());
         assert!(on[0].iter().all(|c| !on[1].contains(c) && !on[2].contains(c)));
         let live = Tools { clock: 21.0, ..Tools::default() };
         assert_eq!(dynamic_bbox(&Scene { tools: &live, ..quiet }, 1.25, SIZE), Some(nest_bbox(&quiet.nest.unwrap(), 1.25, SIZE)));

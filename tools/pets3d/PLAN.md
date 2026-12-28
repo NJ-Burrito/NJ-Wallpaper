@@ -35,17 +35,27 @@ Scribbles, food sharing and renaming stay as they are; renaming becomes rarer.
 
 ## How it is made
 
-- `frog.py`: a pose is a few numbers (hips, knees, wrists), so any in-between frame can be made.
-- Sculta (Rust, no window) joins the shapes into one skin. Blender paints, lights and renders it. The light stays at the top left
-  for every heading.
-- About 5 seconds a pose on the RTX 2060. The shapes' count sets the time: keep a pet under 300 balls.
-- `go.sh a.py b.py` runs files in the open Blender on the PC. `loop.py` renders the proof loop.
+- One file per pet (`frog.py`, `penguin.py`, `cricket.py`, `lizard.py`): its poses as numbers, its skin, its home, and `SHEET`, the rows in the
+  order `row_of` in `src/pet/draw.rs` reads them. The frog's home is `lily.py`.
+- Sculta (Rust, no window) joins the shapes into one skin. Blender paints, lights and renders it. The light stays at the top left for every heading.
+- About 5 seconds a pose on an RTX 2060. The number of shapes sets the time: keep a pet under 300 balls.
 
-## Contract with the app (not started)
+Render again, from the repository's folder:
 
-- Cells stay 160 px, 8 headings (penguin: 3 views). Rows and anchors: `Art` and `row_of` in `src/pet/draw.rs`.
-- Eyes, lids, the frog's cheeks, pen arms and the night cap are drawn live today. They are restyled in the same change, or a flat eye
-  sits on a painted body.
-- Memory: a cell is 100 KB decoded. The frog has 48 today (4.9 MB); smooth hops need about 170 (17 MB). Try block-compressed
-  textures first (about a quarter of that). The proof loop uses 42 frames, 20-degree turns and
-  ten frames a hop, and its outline and shadow are added by `compose.py`; the app has none of that yet. Measure before release: the README publishes the app's numbers.
+```
+bash tools/pets3d/bg.sh frog a_lib.py frog.py sheet.py       # every cell, on the render PC (a small file with ONLY = {'idle'} before sheet.py: some rows)
+scp "deskb:O:/Burrito/projects/NJ-Wallpaper-pets/frog/out/sheet/*.png" <folder>/
+uv run --with pillow --with numpy python tools/pets3d/build_sheet.py <folder> frog
+uv run --with pillow python tools/pets3d/build_nest.py tools/pets3d/nest_penguin.png penguin    # a home into nests.png
+uv run --with pillow python tools/site-sprites.py            # the website's copies
+bash tools/pets3d/film.sh friends.mp4                        # the six scenes, from the app's own minds and painter
+```
+
+`serve.py` and `go.sh` do the same in an open Blender window, to watch a pet being built.
+
+## In the app
+
+- Cells are 160 px, 8 headings (penguin: front, side, back). Eyes, lids, cheeks, pen arms and the night cap are drawn live on the anchors in `Art`.
+- Sheets are block-compressed when loaded (`src/pet/bc3.rs`): the four animals together take about a third of the memory they did
+  (test `ram_of_the_pet_layer`, private: 60 MB before, 22 MB now).
+- A home's moment repaints 20 times a second for 2.8 s in every 90.

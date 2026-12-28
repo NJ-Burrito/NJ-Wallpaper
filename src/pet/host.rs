@@ -105,7 +105,7 @@ pub struct Host {
     home_size: (i32, i32),
     /// The animal the current homes belong to (each animal has its own).
     home_for: Species,
-    species: Species, kinds: Vec<Species>, home_kinds: Vec<Species>,
+    species: Species, kinds: Vec<Species>, home_kinds: Vec<Species>, beat: i64,
     /// The cursor is on a pet's own pixels (the overlay then takes the click so the icon under the pet does not get it).
     pub hover: bool,
     /// What the overlay last showed of each pet (see `pose_sig`), to send nothing while nothing moves.
@@ -148,7 +148,7 @@ impl Host {
         Ok(Host { brains: vec![Pet::new(seed, size.0 as f32, size.1 as f32)], painter: Painter::new(gfx)?, audio: Audio::new(), shared, thread,
             last: Instant::now(), cursor: None, still_since: Instant::now(), down: false, last_press: None, press: None, hand: (0.0, 0.0), grab: None, seed, poses: Vec::new(),
             ordered: Vec::new(), tools: Tools::default(), tools_on: false, items: Vec::new(), homes, nests: [None; MAXPETS], nests_moving: [false; MAXPETS], colony_homes: Vec::new(), home_size: (0, 0), home_for: Species::Frog,
-            species: Species::Frog, kinds: Vec::new(), home_kinds: Vec::new(), hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
+            species: Species::Frog, kinds: Vec::new(), home_kinds: Vec::new(), beat: 0, hover: false, shown: Vec::new(), toys_hand: toybox::Hand::default(), down2: false, view: None })
     }
 
     pub fn set_awake(&mut self, on: bool) {
@@ -389,9 +389,11 @@ impl Host {
     /// Marks the frame as sent, so call it once per frame.
     pub fn changed(&mut self) -> bool {
         let now: Vec<Vec<i64>> = self.ordered.iter().map(pose_sig).collect();
+        let beat = (self.tools.clock * 20.0) as i64; // ripples and puffs are soft: twenty pictures a second are enough for them
         let c = now != self.shown || self.tools.animating() || self.nests_moving.iter().any(|&m| m)
             // a home's own moment, and the one frame after it that wipes it
-            || (0..self.brains.len() as u8).any(|s| super::draw::home_moment(s, self.tools.clock).is_some() || super::draw::home_moment(s, self.tools.clock - 0.12).is_some());
+            || beat != self.beat && (0..self.brains.len() as u8).any(|s| super::draw::home_moment(s, self.tools.clock).is_some() || super::draw::home_moment(s, self.tools.clock - 0.12).is_some());
+        self.beat = beat;
         self.shown = now;
         c
     }
