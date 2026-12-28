@@ -8,7 +8,7 @@ use crate::pet::{scrawl, tools};
 use crate::pet::tools::StrokeSpec;
 
 /// From the body's centre to the pen's rest, sideways (logical units at scale 1): the arm's length less the pen's grip, with the foot's room.
-const REACH_X: f32 = 42.0;
+const REACH_X: f32 = 46.0;
 /// The body's centre sits this far below the pen's rest.
 const REACH_Y: f32 = 4.0;
 /// From the body's centre to its far side feet: the room the body needs away from the page.

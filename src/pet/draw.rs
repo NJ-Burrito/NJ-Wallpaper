@@ -577,7 +577,7 @@ impl Painter {
 
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
-            let (frac, size) = match p.species { Species::Cricket => (0.5, 0.62), Species::Lizard => (0.24, 0.8), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
+            let (frac, size) = match p.species { Species::Cricket => (0.5, 0.62), Species::Lizard => (0.58, 0.56), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
             let hc = (lay.at.0 + cs * a.snout * frac * lay.u, lay.at.1 + sn * a.snout * frac * lay.u);
             let cs_ = kp * size;
             dc.SetTransform(&Matrix3x2 { M11: cs * cs_, M12: sn * cs_, M21: -sn * cs_, M22: cs * cs_, M31: hc.0, M32: hc.1 });

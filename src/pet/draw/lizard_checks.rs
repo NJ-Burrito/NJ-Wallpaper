@@ -119,8 +119,9 @@ fn patch(s: &(Vec<u8>, usize), col: usize, row: usize, (x, y): (f32, f32)) -> ([
     (c.map(|v| v / n), solid)
 }
 
-/// The live pupils and lids sit on the painted eyes: at every heading each awake pose has solid golden iris under the anchor, and the same
-/// iris as the resting pose (so the head has not moved under the pupil). The sleeper's painted lash is where its eyes were.
+/// The live pupils and lids sit on the painted eyes: at every heading each awake pose has solid pale iris under the anchor (its blue is near
+/// half its red; skin, the sleeper's lid included, has a quarter), and the same iris as the resting pose (so the head has not moved under
+/// the pupil). The sleeper's painted lash is where its eyes were.
 #[test]
 fn lizard_eye_anchors_are_on_the_painted_eyes() {
     let s = sheet();
@@ -129,10 +130,12 @@ fn lizard_eye_anchors_are_on_the_painted_eyes() {
         let (rest, _) = patch(&s, col, 0, at);
         for row in 0..ROWS - 1 {
             let (c, solid) = patch(&s, col, row, at);
-            assert!(solid && c[0] > 150.0 && c[1] > 100.0 && c[0] > c[1] && c[1] > c[2], "row {row} heading {col}: eye anchor {at:?} is not on the iris: {c:?}");
+            assert!(solid && c[0] > 150.0 && c[0] > c[1] && c[2] > 0.38 * c[0], "row {row} heading {col}: eye anchor {at:?} is not on the iris: {c:?}");
             let off = (0..3).map(|i| (c[i] - rest[i]).abs()).fold(0.0, f32::max);
             assert!(off <= 14.0, "row {row} heading {col}: the eye under the anchor differs from the resting one by {off:.0}: the head moved");
         }
+        let (lid, _) = patch(&s, col, ROWS - 1, cell_xy((e.0 - 2.2, e.1 + 3.5), col));
+        assert!(lid[2] < 0.33 * lid[0], "heading {col}: the closed lid {lid:?} reads as iris, so the check above proves nothing");
         // the lash (8 art units under the eye's middle; the curled sleeper lies 2.2 left and 3.5 back of the others)
         let (x, y) = cell_xy((e.0 - 2.2, e.1 + 11.5), col);
         let dark = (-2..=2i32).flat_map(|dy| (-2..=2i32).map(move |dx| (dx, dy))).any(|(dx, dy)| { let p = px(&s, col, ROWS - 1, (x.round() as i32 + dx) as usize, (y.round() as i32 + dy) as usize); p[3] == 255 && p[2] < 110 });
@@ -150,8 +153,8 @@ fn lizard_mouth_anchor_is_in_the_head_and_on_the_open_jaw() {
         let (x, y) = cell_xy((100.0, 100.0 - snout), col);
         let p = px(&s, col, row, x.round() as usize, y.round() as usize);
         assert!(p[3] == 255, "row {row} heading {col}: the mouth anchor ({x:.1}, {y:.1}) is outside the head: {p:?}");
-        if row == 5 { // the open mouth: red well above green, as no skin, spot or lip is
-            assert!(p[2] as i32 > p[1] as i32 + 60, "bite, heading {col}: the anchor is not on the mouth: {p:?}");
+        if row == 5 { // the open mouth is a pink red: red well above green and blue above it too, which no skin, spot or lip has
+            assert!(p[2] as i32 > p[1] as i32 + 60 && p[0] as i32 > p[1] as i32 + 6, "bite, heading {col}: the anchor is not on the mouth: {p:?}");
         }
     } }
     // and the Surprised "o" (0.93 of the way from the pivot) is still inside the head
