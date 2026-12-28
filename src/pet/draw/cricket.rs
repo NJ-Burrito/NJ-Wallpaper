@@ -7,6 +7,17 @@ pub(super) const CHIRP_B: u32 = 8;
 pub(super) const CHIRP_C: u32 = 9;
 pub(super) const SLEEP: u32 = 10;
 pub(super) const INK: u32 = 11;
+/// Round 7, the 3D sheet: the in-between steps of the walk, and the two ends of a leap. The order is `SHEET` in tools/pets3d/cricket.py.
+pub(super) const TRIP_AB: u32 = 12;
+pub(super) const TRIP_BA: u32 = 13;
+pub(super) const LAUNCH: u32 = 14;
+pub(super) const LAND: u32 = 15;
+
+/// The row of the leap at `Pose::hop`: gathering, stretching off the ground, flying, touching down, gathering again and back to rest.
+fn hop_row(hop: f32) -> u32 {
+    const LEAP: [(f32, u32); 6] = [(0.35, 0), (1.0, 3), (1.28, LAUNCH), (1.72, 4), (2.5, LAND), (3.0, 3)];
+    LEAP.iter().find(|e| hop < e.0).map_or(0, |e| e.1)
+}
 
 /// The sprite row of a pose.
 pub(super) fn row(p: &Pose) -> u32 {
@@ -14,9 +25,10 @@ pub(super) fn row(p: &Pose) -> u32 {
     let step4 = || ((p.cycle.rem_euclid(2.0 * PI) / FRAC_PI_2) as usize) % 4;
     // writing: both front legs are drawn live, one of them around the marker, so the sprite has none
     if matches!(p.gear, Some(Gear::Marker { .. } | Gear::Net { .. })) && !matches!(p.anim, Anim::Held | Anim::Launch | Anim::Air) { return INK; }
+    if p.hop >= 0.0 && !p.zz && p.anim != Anim::Held { return hop_row(p.hop); }
     match p.anim {
-        Anim::Walk => [1, 0, 2, 0][step4()],
-        Anim::Crouch | Anim::Land => 3, Anim::Launch | Anim::Air => 4,
+        Anim::Walk => [1, TRIP_AB, 2, TRIP_BA][step4()],
+        Anim::Crouch => 3, Anim::Launch => LAUNCH, Anim::Air => 4, Anim::Land => LAND,
         Anim::Held => if alt(10.0) { 1 } else { 2 },
         Anim::Eat(_) => if alt(5.0) { 5 } else { 7 },
         // the wings part and close again, a quarter of a second to a round, so the song looks like a shiver of the wings
@@ -36,15 +48,19 @@ pub(super) fn marks_frame(p: &Pose, k: f32) -> (f32, f32, f32) {
     (head.0 + 4.0 * kp, top.min(head.1 - 9.0 * kp) - 4.0 * kp, kp * 1.5)
 }
 
-/// The front hips in art units (head up, the body's centre at (100, 100)): the painted ones, `CHIP.f` in `pets.html` less the sheet's shift of 5.
-const HIP: [(f32, f32); 2] = [(80.0, 61.0), (120.0, 61.0)];
+/// The front hips in art units (head up, the body's centre at (100, 100)): where the painted ones come out from under the head (tools/pets3d/cricket.py).
+const HIP: [(f32, f32); 2] = [(60.0, 70.0), (140.0, 70.0)];
 /// A front leg's two segments in art units, and its resting angles (degrees, 180 = straight out to the left, 270 = forward).
-const SEG: (f32, f32) = (19.0, 17.0);
-const REST: (f32, f32) = (198.0, 200.0);
+const SEG: (f32, f32) = (20.0, 19.0);
+const REST: (f32, f32) = (216.0, 239.0);
 /// The leg that holds the pen reaches further than the painted one (a third longer): a pen held out in front is out of the painted leg's reach.
-const REACH: (f32, f32) = (27.0, 23.0);
-const LEG: u32 = 0x84AD3A;
-const EDGE: u32 = 0x22330D;
+const REACH: (f32, f32) = (32.0, 27.0);
+/// The live leg wears the painted one's colours: leaf green with a lit side, an amber knee, a pale round foot, the dark painted edge.
+const LEG: u32 = 0x5CB026;
+const LEG_LIT: u32 = 0xA2CC4A;
+const JOINT: u32 = 0xD8901C;
+const FOOT: u32 = 0xEBCB60;
+const EDGE: u32 = 0x1D3A08;
 
 type P = (f32, f32);
 fn norm(v: P) -> P { let d = v.0.hypot(v.1).max(1e-3); (v.0 / d, v.1 / d) }
@@ -112,7 +128,7 @@ pub(super) fn marker(p: &Pose, tip: P, k: f32) -> Marker {
 
 /// The hand's distance from the hip as a fraction of the leg's full length, and the pole from the hand to the hoop's centre (art units).
 pub(super) const NET_ARM: f32 = 0.88;
-pub(super) const NET_POLE: f32 = 62.0;
+pub(super) const NET_POLE: f32 = 72.0;
 /// How far the net swings to each side of the prey (radians), and the hoop's radii (units of the pet's size).
 pub(super) const NET_SWEEP: f32 = 0.6;
 pub(super) const HOOP: (f32, f32) = (24.0, 17.0);
@@ -137,11 +153,19 @@ pub(super) fn net(p: &Pose, at: P, swing: f32, k: f32) -> Net {
 impl Painter {
     unsafe fn leg_tubes(&self, r: &Rig) {
         let (dc, u) = (&self.dc, r.u);
+        let ball = |q: P, r: f32, c: u32| dc.FillEllipse(&el(q.0, q.1, r * u, r * u), self.c(c, 1.0));
         for pts in [&r.rest[..], &[r.hip, r.knee, r.hand][..]] {
-            for (w, c) in [(11.8 * u, EDGE), (5.8 * u, LEG)] {
-                for s in pts.windows(2) { dc.DrawLine(pt(s[0].0, s[0].1), pt(s[1].0, s[1].1), self.c(c, 1.0), w, None); }
-                for q in pts { dc.FillEllipse(&el(q.0, q.1, w / 2.0, w / 2.0), self.c(c, 1.0)); }
+            // two thick segments, thinner towards the foot; the dark edge first, then the colour, then the light on its upper left
+            let seg = [(pts[0], pts[1], 15.0f32), (pts[1], pts[2], 12.0)];
+            for (grow, c, lit) in [(4.0f32, EDGE, false), (0.0, LEG, false), (-9.0, LEG_LIT, true)] {
+                let off = if lit { -2.6 * u } else { 0.0 };
+                for &(a, b, w) in &seg {
+                    dc.DrawLine(pt(a.0 + off, a.1 + off), pt(b.0 + off, b.1 + off), self.c(c, 1.0), (w + grow) * u, None);
+                    for q in [a, b] { ball((q.0 + off, q.1 + off), (w + grow) / 2.0, c); }
+                }
             }
+            ball(pts[1], 10.0, EDGE); ball(pts[1], 8.4, JOINT); ball((pts[1].0 - 2.4 * u, pts[1].1 - 2.4 * u), 2.6, FOOT);
+            ball(pts[2], 12.0, EDGE); ball(pts[2], 10.0, FOOT); ball((pts[2].0 - 3.0 * u, pts[2].1 - 3.0 * u), 3.2, 0xFFF0B8);
         }
     }
 
@@ -206,10 +230,16 @@ mod tests {
         for i in 0..40 { let p = Pose { anim: Anim::Chirp, t: i as f32 * 0.01, ..pose() }; seen.insert(row(&p)); }
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), vec![6, CHIRP_B, CHIRP_C], "the chirp plays all three frames");
         assert_eq!(row(&Pose { zz: true, ..pose() }), SLEEP);
-        assert_eq!(row(&Pose { anim: Anim::Walk, zz: true, ..pose() }), 0 + [1, 0, 2, 0][((pose().cycle.rem_euclid(2.0 * PI) / FRAC_PI_2) as usize) % 4], "walking is never the sleeping pose");
+        assert_eq!(row(&Pose { anim: Anim::Walk, zz: true, ..pose() }), [1, TRIP_AB, 2, TRIP_BA][((pose().cycle.rem_euclid(2.0 * PI) / FRAC_PI_2) as usize) % 4], "walking is never the sleeping pose");
+        let step = |i: usize| row(&Pose { anim: Anim::Walk, cycle: i as f32 * FRAC_PI_2 + 0.1, ..pose() });
+        assert_eq!([step(0), step(1), step(2), step(3)], [1, TRIP_AB, 2, TRIP_BA], "a step goes through its in-between frames");
+        // a leap: gather, launch, air, land, gather, rest, in that order
+        let mut leap: Vec<u32> = (0..300).map(|i| row(&Pose { hop: i as f32 * 0.01, ..pose() })).collect();
+        leap.dedup();
+        assert_eq!(leap, vec![0, 3, LAUNCH, 4, LAND, 3]);
         assert_eq!(row(&Pose { gear: Some(Gear::Marker { tip: (0.0, -50.0), color: 0 }), ..pose() }), INK);
         assert_ne!(row(&Pose { gear: Some(Gear::Marker { tip: (0.0, -50.0), color: 0 }), anim: Anim::Held, ..pose() }), INK, "picked up, it drops the pen's leg");
-        assert!([CHIRP_B, CHIRP_C, SLEEP, INK].iter().all(|&r| r < rows));
+        assert!([CHIRP_B, CHIRP_C, SLEEP, INK, TRIP_AB, TRIP_BA, LAUNCH, LAND].iter().all(|&r| r < rows));
     }
 
     fn dist(a: P, b: P) -> f32 { (a.0 - b.0).hypot(a.1 - b.1) }

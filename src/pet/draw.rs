@@ -64,8 +64,8 @@ pub fn art(sp: Species) -> Art {
     match sp {
         Species::Frog => Art { png: include_bytes!("../../assets/pets/frog.png"), cols: 8, rows: 16, size: 166.0, stand: false,
             eyes: &[(72.9, 59.4), (127.1, 59.4)], eye_s: 1.52, pupil: 11.4, lid: 0xE9651B, snout: 59.0, shadow: (36.0, 34.0, -1.56) },
-        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 12, size: 120.0, stand: false,
-            eyes: &[(85.0, 42.0), (115.0, 42.0)], eye_s: 1.15, pupil: 0.0, lid: 0xA2CC4A, snout: 75.0, shadow: (33.0, 17.0, 0.0) },
+        Species::Cricket => Art { png: include_bytes!("../../assets/pets/cricket.png"), cols: 8, rows: 16, size: 120.0, stand: false,
+            eyes: &[(77.2, 50.0), (122.8, 50.0)], eye_s: 2.1, pupil: 13.6, lid: 0x7EC22A, snout: 75.0, shadow: (33.0, 20.0, 0.0) },
         Species::Lizard => Art { png: include_bytes!("../../assets/pets/lizard.png"), cols: 8, rows: 7, size: 130.0, stand: false,
             eyes: &[(80.0, 34.6), (120.0, 34.6)], eye_s: 0.85, pupil: 0.0, lid: 0xE5752F, snout: 87.4, shadow: (50.0, 21.0, 6.0) },
         Species::Penguin => Art { png: include_bytes!("../../assets/pets/penguin.png"), cols: 3, rows: 10, size: 120.0, stand: true,
@@ -81,6 +81,8 @@ const CHEEK_AT: ([f32; 2], f32) = ([84.6, 115.4], 136.9);
 /// The frog's night cap: where its band sits (the fraction of the way from the centre to the snout) and its size. The band is
 /// narrow enough, and far enough back, to sit between the frog's eyes without covering their inner edges.
 const FROG_CAP: (f32, f32) = (0.45, 0.6);
+/// The cricket's: its big eyes fill the front of the head, so the band sits behind them.
+const CRICKET_CAP: (f32, f32) = (0.22, 0.62);
 /// The lizard's ground shadow: (art-unit y from the snout, half width) down the body, legs' span included. Coordinates are those of `pets.html`
 /// (the animal's pivot is art (100, 100)); `lizard_shadow_path` turns them into a polygon that lies along the heading.
 const LIZARD_SHADOW: [(f32, f32); 16] = [(6.0, 2.0), (12.0, 15.0), (20.0, 28.0), (34.0, 33.0), (48.0, 32.0), (60.0, 30.0), (72.0, 36.0), (88.0, 46.0),
@@ -578,7 +580,7 @@ impl Painter {
 
         // the night cap, on the head of an animal seen from above
         if p.cap && !a.stand {
-            let (frac, size) = match p.species { Species::Cricket => (0.5, 0.62), Species::Lizard => (0.5, 0.85), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
+            let (frac, size) = match p.species { Species::Cricket => CRICKET_CAP, Species::Lizard => (0.5, 0.85), Species::Frog => FROG_CAP, _ => (0.5, 1.0) };
             let hc = (lay.at.0 + cs * a.snout * frac * lay.u, lay.at.1 + sn * a.snout * frac * lay.u);
             let cs_ = kp * size;
             dc.SetTransform(&Matrix3x2 { M11: cs * cs_, M12: sn * cs_, M21: -sn * cs_, M22: cs * cs_, M31: hc.0, M32: hc.1 });
@@ -1348,7 +1350,7 @@ mod tests {
                     let (u, v) = (dx * t.cos() + dy * t.sin(), -dx * t.sin() + dy * t.cos());
                     (u / (26.0 * K)).powi(2) + (v / (66.0 * K)).powi(2) <= 1.0
                 }).collect();
-                for row in [1usize, 2, 3, 4, 5, 7] {
+                for row in [1usize, 2, 3, 4, 5, 7, 12, 13, 14, 15] {
                     let ssd = |dx: i32, dy: i32| win.iter().map(|&(x, y)| {
                         let (sx, sy) = ((x as i32 - dx) as usize, (y as i32 - dy) as usize);
                         (lum(0, col, x, y) - lum(row, col, sx, sy)).powi(2)
@@ -1381,7 +1383,7 @@ mod tests {
             let (hl, hw, shift) = a.shadow;
             assert!(shift.abs() <= 0.5, "the shadow is shifted {shift} from the pivot, the body is not");
             assert!((1.0..=1.1).contains(&(hl / (75.0 * u))), "shadow half length {hl} vs the body's {}", 75.0 * u);
-            assert!((1.0..=1.25).contains(&(hw / (36.0 * u))), "shadow half width {hw} vs the body's {}", 36.0 * u);
+            assert!((1.0..=1.25).contains(&(hw / (44.0 * u))), "shadow half width {hw} vs the body's {}", 44.0 * u);
         }
 
         /// The legs and feelers are part of the body in every frame: one connected piece of paint per cell (nothing floats free).
@@ -1418,10 +1420,14 @@ mod tests {
         fn cricket_overlay_anchors_fall_on_the_painted_parts() {
             let sheet = cricket_pixels();
             let a = art(Species::Cricket);
-            let ring = |c: [u8; 4]| c[3] == 255 && c[2] >= 225 && c[1] >= 225 && c[0] >= 175; // #f1f6cc: the cream eye ring, nothing else is that light
+            let ring = |c: [u8; 4]| c[3] == 255 && c[2] >= 200 && c[1] >= 180 && c[0] >= 110 && c[2] >= c[1]; // the warm gold eyeball: light, and never greener than it is red as the skin is
             for row in 0..a.rows as usize { for col in 0..8usize {
+                // the head's middle, in front of the eyes' line, is green skin: the eye colour is found in the sockets and not all over the head
+                let (x, y) = art_px(col, (100.0, 56.0));
+                let c = px(&sheet, row, col, x.round() as usize, y.round() as usize);
+                assert!(c[3] == 255 && !ring(c), "row {row} col {col}: the head between the eyes reads as eye: {c:?}");
                 for &e in a.eyes {
-                    // the socket is only about 7 px across: its middle (the pupil's own range is 2.6 units) is the ring colour
+                    // the middle of the socket (the pupil moves 2.4 units in it) is the eyeball's colour
                     for (fx, fy) in [(0.0f32, 0.0f32), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)] {
                         let (x, y) = art_px(col, (e.0 + fx * 8.6 * a.eye_s, e.1 + fy * 9.4 * a.eye_s));
                         let c = px(&sheet, row, col, x.round() as usize, y.round() as usize);
