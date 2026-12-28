@@ -109,7 +109,7 @@ impl Pet {
             Bond::Listen => {
                 self.turn(m.x, m.y);
                 self.ears = t < EARS_S;
-                if first { self.chat(line("ears", "", w.ar), 1.8, w); }
+                if self.at(1.7) { self.chat(line("ears", "", w.ar), 1.0, w); } // once the cricket's own words are gone
                 if self.at(EARS_S + 0.4) { self.chat(line("bob", "", w.ar), 2.6, w); self.joy(0.12); }
                 // it gives in little by little: the bob grows with the tune
                 let into = ((t - EARS_S) / 2.0).clamp(0.0, 1.0);
@@ -233,6 +233,9 @@ mod tests {
         assert!(seen[first_ears][0].anim == Anim::Chirp, "while the cricket plays");
         assert!(((last_ears - first_ears) as f32 / 60.0 - EARS_S).abs() < 0.1);
         let bob = seen[last_ears + 1..].iter().map(|f| f[1].lift).fold(0.0, f32::max);
+        // one speaks after the other: their bubbles hang side by side and would cover each other
+        assert!(seen[..last_ears].iter().filter(|f| f[0].bubble.is_some() && f[1].bubble.is_some()).count() <= 20, "they talk over each other");
+        assert!(seen.iter().any(|f| f[1].bubble.as_deref() == Some(&line("ears", "", false))));
         // (a small joy: a big one would put its stock line over this one)
         assert!(seen.iter().any(|f| f[1].bubble.as_deref() == Some(&line("bob", "", false))), "it says what it thinks of the tune");
         assert!(bob > 6.0 * K && seen[..last_ears].iter().all(|f| f[1].lift < 1.0), "it bobs after, not before: {bob}");
