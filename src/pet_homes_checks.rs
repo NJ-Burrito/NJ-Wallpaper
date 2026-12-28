@@ -144,3 +144,30 @@ fn save(name: &str, w: u32, h: u32, raw: &[u8], bg: [u32; 3]) {
         println!("homes sheet: {}", out.display());
     }
 }
+
+/// The four homes in the middle of their own moment, to measurements/ui/r7-home-*.png, and every one of them shows something it does
+/// not show at rest, all of it inside its own box.
+#[test]
+fn every_home_has_a_moment_of_its_own() {
+    let size = (1600u32, 420u32);
+    for (i, sp) in crate::pet::brain::SPECIES.into_iter().enumerate() {
+        let n = NestDraw { species: sp, x: 200.0 + 400.0 * i as f32, y: 240.0, moving: false };
+        let shot = |clock: f32| {
+            let tools = Tools { clock, ..Tools::default() };
+            crate::pet_checks::render_png("tmp.png", size, [58, 44, 40], &[], &|painter, tex| {
+                painter.draw_scene(tex, &Scene { poses: &[], nest: Some(n), colony: &[], tools: &tools, items: &[] }, K, (size.0 as f32, size.1 as f32), false, None).unwrap();
+            })
+        };
+        let (rest, live) = (shot(0.0), shot(21.2));
+        let b = crate::pet::draw::nest_bbox(&n, K, (size.0 as f32, size.1 as f32));
+        let diff: Vec<(i32, i32)> = rest.chunks(4).zip(live.chunks(4)).enumerate().filter(|(_, (p, q))| p != q).map(|(i, _)| ((i as u32 % size.0) as i32, (i as u32 / size.0) as i32)).collect();
+        assert!(diff.len() > 60, "{sp:?}: nothing happens ({} pixels)", diff.len());
+        assert!(diff.iter().all(|&(x, y)| x >= b.0 && x < b.2 && y >= b.1 && y < b.3), "{sp:?}: its moment leaves its box {b:?}");
+    }
+    let tools = Tools { clock: 21.2, ..Tools::default() };
+    for sp in crate::pet::brain::SPECIES {
+        crate::pet_checks::render_png(&format!("r7-home-{sp:?}.png"), (420, 420), [58, 44, 40], &[], &|painter, tex| {
+            painter.draw_scene(tex, &Scene { poses: &[], nest: Some(NestDraw { species: sp, x: 210.0, y: 240.0, moving: false }), colony: &[], tools: &tools, items: &[] }, K, (420.0, 420.0), false, None).unwrap();
+        });
+    }
+}

@@ -5,13 +5,14 @@ use super::*;
 
 /// Where the live flipper's root is in the art (units): the viewer's right shoulder in the front and back views (the sprite is turned
 /// round when the gear is on the left), and the near flipper's root in the side view.
-const ROOT_FRONT: (f32, f32) = (158.0, 108.0);
-const ROOT_SIDE: (f32, f32) = (96.0, 110.0);
+const ROOT_FRONT: (f32, f32) = (154.0, 108.0);
+const ROOT_SIDE: (f32, f32) = (84.0, 128.0);
 /// The flipper from its root to its tip, in art units, and the angle its painted shape rests at (from straight down, outwards).
 const FLIPPER_LEN: f32 = 51.0;
-/// The painted flipper's outline (pets.html `FLIPPER`), from its root with outwards = +x, down = +y: start, then two cubic curves.
-const OUTER: [(f32, f32); 3] = [(22.0, 12.0), (24.0, 38.0), (12.0, 50.0)];
-const INNER: [(f32, f32); 3] = [(2.0, 38.0), (-2.0, 18.0), (-2.0, 2.0)];
+/// The painted flipper's outline (the thick paddle of tools/pets3d/penguin.py), from its root with outwards = +x, down = +y: start,
+/// then two cubic curves.
+const OUTER: [(f32, f32); 3] = [(29.0, 12.0), (32.0, 40.0), (15.0, 53.0)];
+const INNER: [(f32, f32); 3] = [(1.0, 42.0), (-4.0, 18.0), (-4.0, 2.0)];
 const START: (f32, f32) = (4.0, -4.0);
 
 /// The side of the sprite the gear is on, for the front and back views: true when the viewer's left.
@@ -31,7 +32,7 @@ fn bezier(a: (f32, f32), c: &[(f32, f32); 3]) -> Vec<(f32, f32)> {
 /// The flipper's outline and its two shading lines (the dark underside, the pale rim) as screen points, for the root `s0`, the outward
 /// side `ss` (+1 right, -1 left), turned `theta` from straight down (outwards), at `u` pixels per art unit.
 fn flipper(s0: (f32, f32), ss: f32, theta: f32, u: f32) -> (Vec<(f32, f32)>, Vec<(f32, f32)>, Vec<(f32, f32)>) {
-    let rest = (12.0f32).atan2(50.0);
+    let rest = (15.0f32).atan2(53.0);
     let (sd, cd) = (theta - rest).sin_cos();
     let map = |q: (f32, f32)| (s0.0 + ss * (q.0 * cd + q.1 * sd) * u, s0.1 + (-q.0 * sd + q.1 * cd) * u);
     let (outer, inner) = (bezier(START, &OUTER), bezier(OUTER[2], &INNER));
@@ -78,7 +79,7 @@ impl Painter {
         let (hx, hy) = (target.0 - hand.0, target.1 - hand.1);
         let hl = hx.hypot(hy);
         let pu = if hl > 1.0 { (hx / hl, hy / hl) } else { dir };
-        let (limb, edge) = (0x5B74A8, 0x11162A);
+        let (limb, edge) = (0x44557E, 0x141B30);
 
         match *g {
             Gear::Marker { tip: _, color } => {
@@ -121,7 +122,7 @@ impl Painter {
         s.Close()?;
         dc.FillGeometry(&g, self.c(fill, 1.0), None);
         for w in shade.windows(2) { dc.DrawLine(pt(w[0].0, w[0].1), pt(w[1].0, w[1].1), self.c(0x2B3A55, 1.0), 7.5 * u, None); }
-        for w in rim.windows(2) { dc.DrawLine(pt(w[0].0, w[0].1), pt(w[1].0, w[1].1), self.c(0xB9CDF0, 0.55), 2.4 * u, None); }
+        for w in rim.windows(2) { dc.DrawLine(pt(w[0].0, w[0].1), pt(w[1].0, w[1].1), self.c(0xA9BCE4, 0.55), 2.4 * u, None); }
         dc.DrawGeometry(&g, self.c(line, 1.0), 2.8 * u, None);
         Ok(())
     }

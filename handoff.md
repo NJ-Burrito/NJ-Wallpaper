@@ -13,6 +13,14 @@ Specs: `docs/superpowers/specs/*`, `docs/design/settings-redesign.md` (Dusk Hori
 
 ## current state
 
+- **2026-12-28 pets round 7 = 0.3.0, branch `pets-3d`:** the four pets and their homes are 3D models (`tools/pets3d/PLAN.md` has the story, the
+  method and the commands). New: friends of different kinds (`pet.mixed`, on by default), six interactions (`src/pet/brain/friends.rs`), a moment per
+  home (`home_moment` in `draw/props.rs`), block-compressed sheets (`src/pet/bc3.rs`), smooth in-between frames, website and hero GIF redone.
+  297 tests pass; painter checks also pass without a graphics card (`NJW_FORCE_WARP=1`). Live runs of 40 s: no crash, 139 MB, CPU as before
+  between home moments. The app's private memory is level with 0.2.10. The exe grew from 7.5 to 12.7 MB (the sheets).
+  Known small faults: the penguin sits a little lower from behind and its live flipper looks flatter; the lizard's rear foot covers the end of its
+  text when it writes head down; the frog's cheeks show a faint double edge at a hard bounce. Nobody has heard or watched it on a desktop for long.
+  Hero build on the PC: run it in the signed-in session (`desk.ps1 -Screen -AsUser`); over SSH Chrome drops the pressed frog (now asserted).
 - **2026-12-03 website and search:** own 404 page (`docs/404.html`), English text prerendered into the raw HTML
   (`tools/site-prerender.py`, re-run after editing the page's lines), sitemap, llms.txt, og.png, JSON-LD, 14 repo topics.
   Website Arabic proofread. SEO/AEO audit: hard gates pass; local-only report `docs/superpowers/aeo-geo-audit-2026-12-03.md`
@@ -138,8 +146,7 @@ This session: nearly all of `src/` (new: `media/fit.rs`, `media/gpu.rs`, `settin
 
 ## next step
 
-- **Search (2026-12-03):** sitemap submitted in Search Console, site imported into Bing Webmaster Tools, IndexNow pinged, AlternativeTo listing in its review queue (free queue, slow). winget needs a silent install and an uninstall entry in the app first; awesome lists need 50+ stars. Optional on-page: `/ar/` page, facts list, question headings,
-  `softwareVersion`/`datePublished`, IndexNow key. First AI-visibility wave (`ai_visibility.py`, ~110-160k tokens) only when he asks.
+- **Pets round 7:** his notes after living with 0.3.0; then the known faults above. Film: `bash tools/pets3d/film.sh <out.mp4>`.
 
 0. **Nader tries v0.2.8 live (installed and running):** set Pets to 2 or 3 to see the colony; run `Desktop\NJ-Wallpaper.exe`; listen to the frog ribbit and the marker sound; watch a scribble being drawn; summon a toy from the tray and throw it off-screen; open Settings -> Pet and play the previews. Then proofread the new Arabic strings (`nj-proofread`).
 

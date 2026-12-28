@@ -3,13 +3,13 @@
 // Sheets: docs/site/pets/*.webp, made by tools/site-sprites.py. Columns: 8 headings clockwise from "faces up"; penguin: front, side, back.
 const UNITS = 280, K = 0.8, G = 900 * K; // art units per cell; page px per app logical unit; gravity in px/s²
 const ART = {
-  frog:    { cols: 8, rows: 6,  size: 150, eyes: [[71, 57], [129, 57]], es: 1, lid: '#F59A2C', shadow: [36, 34, 3.75], snout: 66,
-             r: { idle: 0, crouch: 1, launch: 2, air: 3, land: 4, eat: 5, held: [3, 2] }, gait: 'leap', max: 210, apex: 3 },   // long, high leaps
-  cricket: { cols: 8, rows: 12, size: 120, eyes: [[85, 42], [115, 42]], es: 1.15, lid: '#A2CC4A', shadow: [33, 17, 0], snout: 75,
-             r: { idle: 0, walk: [1, 0, 2, 0], crouch: 3, launch: 4, air: 4, land: 3, eat: [5, 7], sleep: 10, held: [1, 2], chirp: [8, 6, 9, 6] }, gait: 'leap', max: 56, apex: 4 }, // small hops
-  lizard:  { cols: 8, rows: 7,  size: 130, eyes: [[80, 34.6], [120, 34.6]], es: 0.85, lid: '#E5752F', shadow: [50, 21, 6], snout: 87.4,
-             r: { idle: 0, walk: [1, 2, 3, 4], eat: 5, held: [1, 3], hold: 6 }, gait: 'scurry', speed: 240, stride: 44.6 },
-  penguin: { cols: 3, rows: 10, size: 120, stand: true, eyes: [[80, 90], [120, 90]], side: [128, 90], es: 0.95, lid: '#5B74A8', feet: 83, body: 28,
+  frog:    { cols: 8, rows: 17, size: 166, eyes: [[72.9, 59.4], [127.1, 59.4]], es: 1.52, pupil: 11.4, lid: '#E9651B', shadow: [36, 34, -1.56], snout: 59, shut: [11],
+             r: { idle: 0, crouch: [6, 1], launch: [7, 2, 8], air: [3, 3, 9], land: [4, 10], eat: 5, held: [3, 2], sleep: 11 }, gait: 'leap', max: 210, apex: 3 },   // long, high leaps
+  cricket: { cols: 8, rows: 16, size: 120, eyes: [[77.2, 50], [122.8, 50]], es: 2.1, pupil: 13.6, lid: '#7EC22A', shadow: [33, 20, 0], snout: 75, shut: [],
+             r: { idle: 0, walk: [1, 12, 2, 13], crouch: [0, 3], launch: 14, air: 4, land: [15, 3], eat: [5, 7], sleep: 10, held: [1, 2], chirp: [8, 6, 9, 6] }, gait: 'leap', max: 56, apex: 4 }, // small hops
+  lizard:  { cols: 8, rows: 12, size: 130, eyes: [[71, 40.3], [129, 40.3]], es: 1.8, pupil: 10.6, lid: '#F7A51C', shadow: [50, 21, 6], snout: 87.4, shut: [11],
+             r: { idle: 0, walk: [1, 7, 2, 8, 3, 9, 4, 10], eat: 5, held: [1, 3], hold: 6, sleep: 11 }, gait: 'scurry', speed: 240, stride: 44.6 },
+  penguin: { cols: 3, rows: 12, size: 120, stand: true, eyes: [[78, 93.5], [122, 93.5]], side: [126, 90], es: 1.85, pupil: 10.5, lid: '#F3E5D3', feet: 83, body: 28, shut: [4, 5, 6, 9],
              r: { idle: 0, flap: 3, eat: [4, 5], slide: 6, held: [7, 3], sleep: 9 }, gait: 'waddle', speed: 45, stride: 22 },
 };
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,7 +80,7 @@ class Pet {
     const a = this.a, u = this.u, s = a.es, h = this.px / 2;
     this.eyes.setAttribute('viewBox', `0 0 ${this.px} ${this.px}`);
     this.eyes.replaceChildren();
-    if (a.stand && (this.col === 2 || this.row > 3)) return;
+    if (a.stand && this.col === 2 || a.shut.includes(this.row)) return; // the penguin's back, and the rows whose eyes are painted shut
     const ang = a.stand ? 0 : this.col * 45, rad = ang * Math.PI / 180;
     const list = a.stand && this.col === 1 ? [a.side] : a.eyes;
     let [lx, ly] = this.look; if (this.flip) lx = -lx;
@@ -93,9 +93,9 @@ class Pet {
         const dip = this.closed === 'happy' ? -3.4 : 2.6;
         mk('polyline', { points: `${-6 * s * u},${-.5 * s * u} 0,${dip * s * u} ${6 * s * u},${-.5 * s * u}`, fill: 'none', stroke: '#2A2118', 'stroke-width': 2 * u, 'stroke-linecap': 'round' }, g);
       } else {
-        const d = 2.6 * s * u, cx = lr[0] * d, cy = lr[1] * d;
-        mk('ellipse', { cx, cy, rx: 5.2 * s * u, ry: 6.4 * s * u, fill: '#1C150F' }, g);
-        mk('circle', { cx: cx - 1.8 * s * u, cy: cy - 3 * s * u, r: 1.8 * s * u, fill: '#fff', 'fill-opacity': .95 }, g);
+        const d = 2.4 * u, cx = lr[0] * d, cy = lr[1] * d, p = a.pupil * u, b = -rad, at = (x, y) => [cx + (x * Math.cos(b) - y * Math.sin(b)) * p, cy + (x * Math.sin(b) + y * Math.cos(b)) * p];
+        mk('circle', { cx, cy, r: p, fill: '#1C150F' }, g);
+        for (const [x, y, q, o] of [[-.36, -.38, .27, .97], [.36, .36, .12, .8]]) { const [hx, hy] = at(x, y); mk('circle', { cx: hx, cy: hy, r: q * p, fill: '#fff', 'fill-opacity': o }, g); } // the light stays at the top left
       }
     }
   }
@@ -132,7 +132,7 @@ class Pet {
     if (!this.cheeks || REDUCED) return;
     const ang = this.col * 45, rad = ang * Math.PI / 180, h = this.px / 2, u = this.u;
     this.cheeks.forEach((c, i) => {
-      const ox = ([71, 129][i] - 100) * u, oy = 58 * u;
+      const ox = ([84.6, 115.4][i] - 100) * u, oy = 36.9 * u;
       c.style.transformOrigin = `${h + ox * Math.cos(rad) - oy * Math.sin(rad)}px ${h + ox * Math.sin(rad) + oy * Math.cos(rad)}px`;
     });
     const ch = this.cheeks, t0 = performance.now(), f = now => { // the frog may turn into another animal mid-jiggle
@@ -157,18 +157,18 @@ class Pet {
       const total = ms || n * one * 1000, jumped = new Set(), landed = new Set();
       run = t => {
         const tt = t * n, k = Math.min(n - 1, Math.floor(tt)), w = (tt - k) * one, s0 = at(k / n), s1 = at((k + 1) / n);
-        if (w < ph[0]) { [this.x, this.y] = s0; this.lift = 0; this.sq = -0.24 * ease(w / ph[0]); this.cell('crouch'); }
+        if (w < ph[0]) { [this.x, this.y] = s0; this.lift = 0; this.sq = -0.24 * ease(w / ph[0]); this.cell('crouch', w < ph[0] / 2 ? 0 : 1); }
         else if (w < ph[0] + ph[1]) {
           const u = (w - ph[0]) / ph[1];
           if (!jumped.has(k)) { jumped.add(k); sfx(this.species + '_jump'); }
           this.x = s0[0] + (s1[0] - s0[0]) * u; this.y = s0[1] + (s1[1] - s0[1]) * u;
           this.lift = 4 * apex * u * (1 - u); this.sq = 0.25 * Math.max(0, 1 - 2 * u);
-          this.cell(u < 0.15 ? 'launch' : u < 0.85 ? 'air' : 'land');
+          this.leapCell(u);
         } else {
           const lt = w - ph[0] - ph[1];
           if (!landed.has(k)) { landed.add(k); sfx(this.species + '_land'); this.jiggle(); }
           [this.x, this.y] = s1; this.lift = 0; this.sq = -0.28 * Math.exp(-9 * lt) * Math.cos(16 * lt);
-          this.cell(lt < ph[2] ? 'land' : 'idle');
+          if (lt < ph[2] + .06) this.cell('land', lt < .1 ? 0 : 1); else this.cell('idle');
         }
         this.place();
       };
@@ -182,7 +182,7 @@ class Pet {
         const tt = t * n, k = Math.min(n - 1, Math.floor(tt)), w = tt - k, u = Math.min(1, w / 0.45);
         const e = (k + (1 - Math.cos(Math.PI * u)) / 2) / n; [this.x, this.y] = at(e);
         this.cyc = e * D / stride * 2 * Math.PI;
-        if (u < 1) this.cell('walk', Math.floor((this.cyc % (2 * Math.PI)) / (Math.PI / 2))); else this.cell('idle');
+        if (u < 1) this.cell('walk', Math.floor((this.cyc % (2 * Math.PI)) / (Math.PI / 4))); else this.cell('idle');
         this.place();
       };
       return this.anim(total, t => { run(t); onT && onT(t); }).then(() => this.settle());
@@ -192,19 +192,24 @@ class Pet {
     this.walking = true;
     return this.anim(total, t => {
       [this.x, this.y] = at(t); this.cyc = t * D / stride * 2 * Math.PI;
-      const s = Math.sin(this.cyc); this.row = s > 0.35 ? 1 : s < -0.35 ? 2 : 0; this.face(tx - x0, ty - y0); this.place();
+      const s = Math.sin(this.cyc); this.row = s > 0.6 ? 1 : s > 0.2 ? 10 : s < -0.6 ? 2 : s < -0.2 ? 11 : 0; this.face(tx - x0, ty - y0); this.place();
       onT && onT(t);
     }).then(() => { this.walking = false; this.settle(); });
   }
   settle() { this.lift = 0; this.sq = 0; this.cell('idle'); this.place(); }
   go(tx, ty) { return this.travel(tx, ty); }
+  // the pictures of a leap, u = 0 off the ground .. 1 back on it (an animal with fewer of them shows the same one longer)
+  leapCell(u) {
+    if (!this.a.r.launch) return this.cell('idle');
+    if (u < .28) this.cell('launch', u < .07 ? 0 : u < .18 ? 1 : 2); else if (u < .84) this.cell('air', u < .68 ? 0 : 2); else this.cell('land', 0);
+  }
   // the on-the-spot jump when clicked (brain.rs JUMP = 30 units)
   async hop() {
     const apex = 30 * K, air = 2 * Math.sqrt(2 * apex / G);
     if (this.a.stand) { this.cell('flap'); } else { this.cell('crouch'); }
     await this.anim(180, t => { this.sq = -0.24 * ease(t); this.place(); });
     if (this.a.gait === 'leap') sfx(this.species + '_jump');
-    await this.anim(air * 1000, t => { this.lift = 4 * apex * t * (1 - t); this.sq = 0.2 * Math.max(0, 1 - 2 * t); if (!this.a.stand) this.cell(t < .2 ? 'launch' : t < .85 ? 'air' : 'land'); this.place(); });
+    await this.anim(air * 1000, t => { this.lift = 4 * apex * t * (1 - t); this.sq = 0.2 * Math.max(0, 1 - 2 * t); if (!this.a.stand) this.leapCell(t); this.place(); });
     this.jiggle();
     await this.anim(200, t => { this.lift = 0; this.sq = -0.28 * Math.exp(-9 * t * .2) * Math.cos(16 * t * .2); this.place(); });
     this.settle();

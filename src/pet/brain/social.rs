@@ -13,9 +13,15 @@ pub(super) struct Social { cool: f32, met: [f32; MAX], inbox: Vec<(f32, u8, Mail
 
 impl Social {
     pub(super) fn new() -> Social { Social { cool: 8.0, met: [colony::GREET_EVERY; MAX], inbox: Vec::new(), out: Vec::new(), chase: 0 } }
+    pub(super) fn tell(&mut self, m: Msg) { self.out.push(m); }
 }
 
 impl Species {
+    /// The two friends that join this animal: pairs that have something to do with each other.
+    pub fn friends(self) -> [Species; 2] {
+        use Species::*;
+        match self { Frog => [Cricket, Penguin], Cricket => [Frog, Lizard], Lizard => [Cricket, Frog], Penguin => [Frog, Cricket] }
+    }
     /// The heading an animal lies at in its home (None: the way it already faces). The frog, lizard and cricket sprites are seen from above and
     /// turn with the heading; at their homes they lie across the picture, the head to the right, so the sleeper lies along its bed.
     pub fn home_heading(self) -> Option<f32> {
@@ -25,7 +31,7 @@ impl Species {
 
 /// What each pet shows the others, for one frame (the slice a pet gets in its `World` leaves out itself).
 pub fn snapshot(pets: &[Pet]) -> Vec<Mate> {
-    pets.iter().map(|p| Mate { slot: p.slot, x: p.x, y: p.y, awake: !matches!(p.act, Act::Sleep), free: !matches!(p.act, Act::Held | Act::Fall),
+    pets.iter().map(|p| Mate { slot: p.slot, species: p.species, home: None, x: p.x, y: p.y, awake: !matches!(p.act, Act::Sleep), free: !matches!(p.act, Act::Held | Act::Fall),
         feel: p.feel(), hunger: p.hunger }).collect()
 }
 
@@ -70,7 +76,7 @@ impl Pet {
         let Some(m) = colony::nearest(w.mates, (self.x, self.y), |m| m.awake && m.free && m.hunger >= hunger + 0.25) else { return false };
         if self.rand(0.0, 1.0) >= share { return false; }
         self.soc.out.push(Msg { to: m.slot, from: self.slot, mail: Mail::Gift(at) });
-        let s = colony::say(Say::Gift, self.slot, &colony::name(self.species, m.slot, w.ar), w.ar);
+        let s = colony::say(Say::Gift, self.slot, &self.name_of(m.slot, w), w.ar);
         self.chat(s, 2.4, w);
         self.joy(0.2);
         true
@@ -98,7 +104,7 @@ impl Pet {
         let up = m != Mood::Asleep && !self.is_held() && self.act != Act::Fall;
         for (age, from, mail) in std::mem::take(&mut self.soc.inbox) {
             let free = matches!(self.act, Act::Rest(_)) && self.dizzy <= 0.0 && up;
-            let n = colony::name(self.species, from, w.ar);
+            let n = self.name_of(from, w);
             match mail {
                 Mail::Gift(at) if up => {
                     self.fly = Some(at);
@@ -121,6 +127,7 @@ impl Pet {
                     self.chat(s, 2.0, w);
                     self.begin(Goal::Social(from, Bond::Away), w);
                 }
+                m if free && self.answer(from, m, w) => {}
                 other => self.soc.inbox.push((age, from, other)),
             }
         }
@@ -129,13 +136,14 @@ impl Pet {
     /// What a resting pet does about its mates, if anything (the stage ahead of the old pick): see `colony::decide`.
     pub(super) fn social_goal(&mut self, w: &World) -> Option<Goal> {
         if w.mates.is_empty() || self.soc.cool > 0.0 || self.fly.is_some() { return None; }
+        if let Some(g) = self.pair_goal(w) { self.soc.cool = colony::persona(self.slot).cool; return Some(g); }
         let (r1, r2) = (self.rand(0.0, 1.0), self.rand(0.0, 1.0));
         let mv = colony::decide(self.slot, (self.x, self.y), w.kp(), w.mates, &self.soc.met, r1, r2)?;
         self.soc.cool = colony::persona(self.slot).cool;
         Some(match mv {
             Move::Shoo(to) => {
                 self.soc.out.push(Msg { to, from: self.slot, mail: Mail::Shoo });
-                let s = colony::say(Say::Shoo, self.slot, &colony::name(self.species, to, w.ar), w.ar);
+                let s = colony::say(Say::Shoo, self.slot, &self.name_of(to, w), w.ar);
                 self.chat(s, 2.2, w);
                 Goal::Social(to, Bond::Away)
             }
@@ -157,6 +165,7 @@ impl Pet {
                 (self.x + dx / d * 220.0 * kp, self.y + dy / d * 150.0 * kp)
             }
             Bond::Bed => here,
+            _ => self.spot_friends(Goal::Social(s, b), w),
         }
     }
 
@@ -165,7 +174,7 @@ impl Pet {
         let (kp, dt) = (w.kp(), self.fdt);
         let Some(m) = self.mate(w, s) else { return self.set(Act::Rest(1.0)) }; // the other one has gone
         let first = self.t <= dt + 1.0 / 240.0;
-        let n = colony::name(self.species, s, w.ar);
+        let n = self.name_of(s, w);
         match b {
             Bond::Greet => {
                 self.turn(m.x, m.y);
@@ -207,6 +216,7 @@ impl Pet {
                 } else { self.lift = 0.0; }
             }
             Bond::Bed | Bond::Away => {}
+            _ => self.act_pair(s, b, m, w),
         }
     }
 
@@ -234,13 +244,16 @@ impl Pet {
     /// A scribble about a mate instead of about another animal (chosen from the die the topic already used, so a lone pet is untouched).
     pub(super) fn mate_topic(&self, w: &World, t: Topic, r: u32) -> Topic {
         match t {
-            Topic::Opinion(_) if !w.mates.is_empty() && (r / 100) % 2 == 0 => Topic::Pal(self.slot, w.mates[(r / 200) as usize % w.mates.len()].slot),
+            Topic::Opinion(_) if !w.mates.is_empty() && (r / 100) % 2 == 0 => {
+                let m = &w.mates[(r / 200) as usize % w.mates.len()];
+                if m.species == self.species { Topic::Pal(self.slot, m.slot) } else { Topic::Opinion(m.species) }
+            }
             t => t,
         }
     }
 
     /// The name this pet signs with.
-    pub(super) fn signs(&self, w: &World) -> String { colony::name(self.species, self.slot, w.ar) }
+    pub(super) fn signs(&self, w: &World) -> String { self.name_of(self.slot, w) }
 }
 
 #[cfg(test)]
@@ -506,7 +519,7 @@ mod tests {
         let p = Pet::new(1, 1920.0, 1200.0);
         let alone = World::plain(1920.0, 1200.0, K, 12, &[]);
         assert_eq!(p.mate_topic(&alone, Topic::Opinion(Species::Cricket), 0), Topic::Opinion(Species::Cricket));
-        let mates = [Mate { slot: 1, x: 0.0, y: 0.0, awake: true, free: true, feel: Feel::Content, hunger: 0.0 }];
+        let mates = [Mate { slot: 1, species: p.species, home: None, x: 0.0, y: 0.0, awake: true, free: true, feel: Feel::Content, hunger: 0.0 }];
         let mut w = alone;
         w.mates = &mates;
         assert_eq!(p.mate_topic(&w, Topic::Opinion(Species::Cricket), 0), Topic::Pal(0, 1));

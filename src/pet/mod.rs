@@ -1,3 +1,4 @@
+pub mod bc3;
 pub mod brain;
 pub mod colony;
 pub mod draw;

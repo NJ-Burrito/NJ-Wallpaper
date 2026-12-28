@@ -108,10 +108,11 @@ Its day follows your clock:
 
 ## 🏡 The colony, toys, scribbles and homes
 
-- **Colony:** two or three pets, each with its own name, temper and opinions. They greet, follow and shoo each other.
+- **Colony:** two or three pets, each with its own name, temper and opinions: friends of different kinds, or a family of one kind. They greet, follow and shoo each other.
+- **Games:** the frog tries to pull a folder away and falls on its bottom; the cricket plays and the frog covers its ears; one look from the lizard clears its rock; the penguin misses the ball, chases the cursor and slides home; the cricket jumps at the clock and is always late.
 - **Toys:** a ball, a leaf or a snowball, from the tray or Settings. Drag and throw it. Right-click or throw it off-screen to delete it.
 - **Scribbles:** a pet takes out a marker and writes on the wallpaper: your file names, the pets it likes or can't stand, its signature. Arabic is written right to left. Nothing is written to a file.
-- **Homes:** each pet has one (the penguin an igloo, the cricket a hut with a quilt) and goes there to sleep.
+- **Homes:** each pet has one (the penguin an igloo, the frog a lily pad, the lizard a warm rock, the cricket a leaf tent with a quilt) and goes there to sleep.
 - **Back to normal** wipes every scribble and toy at once.
 
 Each animal has its own gait, food and words:
@@ -143,7 +144,7 @@ Each animal has its own gait, food and words:
 <summary><b>🔧 Build and test</b></summary>
 
 ```
-powershell tools\make-sprites.ps1                  # only after editing assets\pets\pets.html: re-renders the pet sprites
+# the pets are 3D models: tools\pets3d\PLAN.md says how to render them again (Blender and Sculta)
 cargo build --release                              # target\release\NJ-Wallpaper.exe
 cargo test                                         # unit tests, the "frog never writes" gate, frog preview PNG
 cargo test live_desktop -- --ignored --nocapture   # prints your real desktop icon map
@@ -163,7 +164,7 @@ The website lives in `docs/` (GitHub Pages). After changing the sprites or the p
 - **Graphics:** one Direct3D 11 device for all screens: the GPU when there is one, WARP when not.
 - **Video:** hardware decoding through Media Foundation's Media Engine; the Source Reader without a GPU.
 - **Stills:** decoded by WIC.
-- **Pet:** painted sprites from one source, `assets/pets/pets.html`, drawn with Direct2D; eyes, cheeks and shadows are drawn live.
+- **Pet:** 3D models (`tools/pets3d`), shaped with Sculta, painted and lit in Blender, kept block-compressed on the graphics card and drawn with Direct2D; eyes, cheeks and shadows are drawn live.
 - **Speech bubbles:** DirectWrite in NJ Sans (built into the program), Arabic or English.
 - **Icon map:** the desktop's own shell view (`IFolderView`), read-only, refreshed every 5 s.
 - **Settings:** a WebView2 page in its own short-lived process (`NJ-Wallpaper.exe /settings`).

@@ -33,8 +33,10 @@ pub type Homes = [(Species, u8, (f32, f32))];
 /// The status as JSON text: one entry per pet, hunger as a fraction (1.0 = hungry enough to hunt), rounded to 1 %, and the nests.
 pub fn render(stats: &[(Species, Feel, f32)], homes: &Homes, unix: u64) -> String {
     // the stats come in slot order: 0 the main pet, 1 the kinder one, 2 the grumpier one, each with its own name (see `pet::colony`)
-    let pets: Vec<Value> = stats.iter().enumerate().map(|(i, &(s, f, h))| json!({"animal": animal_name(s), "slot": i, "name": crate::pet::colony::name(s, i as u8, false), "name_ar": crate::pet::colony::name(s, i as u8, true),
-        "feel": feel_name(f), "hunger": (h.clamp(0.0, 1.5) as f64 * 100.0).round() / 100.0})).collect();
+    let pets: Vec<Value> = stats.iter().enumerate().map(|(i, &(s, f, h))| {
+        let of = if stats.iter().filter(|e| e.0 == s).count() == 1 { 0 } else { i as u8 }; // the only one of its kind goes by its plain name
+        json!({"animal": animal_name(s), "slot": i, "name": crate::pet::colony::name(s, of, false), "name_ar": crate::pet::colony::name(s, of, true),
+        "feel": feel_name(f), "hunger": (h.clamp(0.0, 1.5) as f64 * 100.0).round() / 100.0})}).collect();
     let at = |(x, y): (f32, f32)| json!([(x as f64 * 1000.0).round() / 1000.0, (y as f64 * 1000.0).round() / 1000.0]);
     let nests: serde_json::Map<String, Value> = homes.iter().filter(|h| h.1 == 0).map(|&(s, _, p)| (animal_name(s).to_string(), at(p))).collect();
     let mut more = serde_json::Map::new();

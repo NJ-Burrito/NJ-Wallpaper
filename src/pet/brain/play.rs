@@ -117,13 +117,14 @@ impl Pet {
         let t = |x: f32| if tools { (x * mis).round() as u32 } else { 0 };
         let r2 = self.roll();
         let pick_of = |v: &[usize], r: u32| v[(r / 11) as usize % v.len()];
-        let table: [(u32, Goal); 6] = [
+        let table: [(u32, Goal); 7] = [
             (if verb_items.is_empty() { 0 } else { 40 }, Goal::Verb(if verb_items.is_empty() { 0 } else { pick_of(&verb_items, r2) })),
             (if !nest { 0 } else if m == Mood::Active { 6 } else { 14 }, Goal::Home),
             (t(14.0), Goal::Play),
             (t(10.0), Goal::Stalk),
             (t(14.0), Goal::Scribble(if any_items.is_empty() || r2 % 3 == 0 { None } else { Some(pick_of(&any_items, r2 / 3)) })),
             (if any_items.is_empty() { 0 } else { t(10.0) }, Goal::Dress(if any_items.is_empty() { 0 } else { pick_of(&any_items, r2 / 5) })),
+            self.own_game(w),
         ];
         let total: u32 = table.iter().map(|e| e.0).sum();
         if total == 0 { return None; }
@@ -156,6 +157,8 @@ impl Pet {
                     Some(Stand::Behind) => (it.r - 2.0 * k, it.b - 22.0 * k),
                     Some(Stand::Peek) => (it.cx(), it.t + 34.0 * k),
                     Some(Stand::Across) => (it.l - 14.0 * k, it.b - 12.0 * k),
+                    // the hands (43 logical units ahead of the body) on the picture's edge; the side with room to fall on
+                    Some(Stand::Grab) => { let (d, y) = (24.0 * k + 43.0 * w.kp(), it.t + (it.b - it.t) * 0.4); if it.cx() + d + 100.0 * w.kp() < w.w { (it.cx() + d, y) } else { (it.cx() - d, y) } }
                     _ => beside(it),
                 },
                 None => (self.x, self.y),
@@ -202,6 +205,27 @@ impl Pet {
                     if matches!(sc.stand, Stand::Behind | Stand::Peek) { self.cut = Some([it.l, it.t, it.r, it.b]); }
                     self.joy(0.15);
                     if sc.slide { self.slide = true; self.heading = 0.0; }
+                }
+                if sc.tug {
+                    let (spot, last) = (self.spot_extra(g, w), self.tug.then(|| tug_stage(self.t - dt).0));
+                    let (stage, u) = tug_stage(self.t);
+                    self.tug = true;
+                    if stage < 3 { self.turn(it.cx(), spot.1); }
+                    let away = if spot.0 > it.cx() { 1.0 } else { -1.0 };
+                    let strain = (self.t * 15.0).sin();
+                    let (back, up, squash) = match stage {
+                        0 => (0.0, 0.0, -0.08 * u),
+                        1 => (3.0 * u + 1.2 * strain * u, 0.0, 0.10 + 0.05 * strain),
+                        2 => (3.0 + 38.0 * u, 16.0 * (u * PI).sin(), 0.0),
+                        _ => (41.0, 0.0, 0.0),
+                    };
+                    self.x = spot.0 + away * back * kp;
+                    self.lift = up * kp;
+                    self.squash = squash;
+                    if last == Some(2) && stage == 3 {
+                        self.settle = 0.0; self.kick(9.0, 9.0); self.sfx.push(Sfx::Land);
+                        self.say(verbs::gave_up(w.ar), (sc.dur - self.t).max(1.5));
+                    }
                 }
                 if sc.hop > 0.0 { self.lift = sc.hop * kp * (self.t * 5.5).sin().abs(); self.squash = -0.1 * (self.t * 5.5).cos(); }
                 if sc.voice && (self.t % 1.5) < dt { let v = self.voice(); self.sfx.push(v); self.chirp = 0.8; }
@@ -449,7 +473,7 @@ impl Pet {
     /// Forget the toy, the prey, the marker and the cut-out (an act that is not part of the same job began).
     pub(super) fn drop_tools(&mut self, next: &Act) {
         if same_job(next) { return; }
-        self.toy = None; self.lure_at = None; self.gear = None; self.ink = None; self.cut = None; self.doze = false; self.did_tag = false;
+        self.toy = None; self.lure_at = None; self.gear = None; self.ink = None; self.cut = None; self.doze = false; self.did_tag = false; self.tug = false; self.ears = false;
         self.later.retain(|e| e.1 != Sfx::Scribble);
         if !matches!(next, Act::Travel { then: Goal::NestPut, .. } | Act::Do { goal: Goal::NestPut, .. }) && self.carrying {
             // picked up or interrupted: the nest stays where the pet left it
@@ -822,7 +846,7 @@ mod tests {
             let (x, y) = ((n % 2250) as f32, (n / 2250) as f32);
             (x - p.x).abs() < r && (y - p.y).abs() < r && q[3] == 255 && (q[2] as i32 - c.0).abs() < 6 && (q[1] as i32 - c.1).abs() < 6 && (q[0] as i32 - c.2).abs() < 6
         }).count();
-        for (p, limb) in poses.iter().zip([(0xF5, 0x9A, 0x2C), (0xA2, 0xCC, 0x4A), (0xE5, 0x75, 0x2F), (0x2B, 0x3A, 0x55)]) {
+        for (p, limb) in poses.iter().zip([(0xEC, 0x5C, 0x14), (0xA2, 0xCC, 0x4A), (0xE5, 0x75, 0x2F), (0x2B, 0x3A, 0x55)]) {
             assert!(hit(p, limb, 130.0) > 40, "{:?}: the limb that holds the marker is not drawn", p.species);
             assert!(hit(p, (0xF2, 0x70, 0x8C), 130.0) > 8, "{:?}: no tongue", p.species);
         }
@@ -893,5 +917,39 @@ mod tests {
         }
         assert_eq!((toy_of(Species::Frog), toy_of(Species::Cricket), toy_of(Species::Penguin)), (PropKind::Ball, PropKind::Leaf, PropKind::Snowball));
         assert!(nets(Species::Cricket) && nets(Species::Penguin) && !nets(Species::Frog) && !nets(Species::Lizard), "frog and lizard hunt with the tongue, the others with a net");
+    }
+
+    /// The frog takes hold of a folder, pulls, slips and ends on its bottom away from it; it says so, lands once and is done with it afterwards.
+    #[test]
+    fn the_frog_pulls_at_a_folder_and_falls() {
+        let items = desktop();
+        let (k, dt) = (1.0, 1.0 / 60.0);
+        let mut w = World::plain(1500.0, 540.0, k, 14, &items);
+        w.over = true;
+        let mut p = Pet::new(7, 1500.0, 540.0);
+        let spot = p.spot_extra(Goal::Verb(0), &w);
+        (p.x, p.y) = spot;
+        p.arrive(Goal::Verb(0), &w);
+        let (mut rows, mut thuds, mut said, mut poses) = (Vec::new(), 0, Vec::new(), Vec::new());
+        for n in 0..(5.0 / dt) as usize {
+            p.step(dt, &w);
+            thuds += p.sfx.drain(..).filter(|s| *s == Sfx::Land).count();
+            let q = p.pose(&w);
+            let r = crate::pet::draw::row_of(&q);
+            if rows.last() != Some(&r) { rows.push(r); }
+            if let Some(b) = &q.bubble { if said.last() != Some(b) { said.push(b.clone()); } }
+            if n % 30 == 5 { poses.push(q); }
+        }
+        assert_eq!(rows, [12, 13, 3, 14], "grab, pull, slip, sit");
+        assert_eq!(thuds, 1);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!((p.x - spot.0).abs() > 30.0 * k && (p.y - spot.1).abs() < 1.0, "it did not fall away from the folder: {} from {}", p.x, spot.0);
+        // the strip to look at: ten moments, the folder drawn where it always was
+        let shown: Vec<Pose> = poses.iter().enumerate().map(|(i, q)| Pose { x: q.x + (i % 5) as f32 * 300.0, y: q.y + 60.0 + (i / 5) as f32 * 260.0, ..q.clone() }).collect();
+        let its: Vec<Item> = (0..poses.len()).map(|i| { let (x, y) = ((i % 5) as f32 * 300.0, 60.0 + (i / 5) as f32 * 260.0); Item { l: items[0].l + x, r: items[0].r + x, t: items[0].t + y, b: items[0].b + y, ..it("Holiday", Kind::Folder, 0.0, 0.0) } }).collect();
+        let t = tools::Tools::default();
+        crate::pet_checks::render_png("r7-tug.png", (1500, 540), [58, 44, 40], &its, &|painter, tex| {
+            painter.draw_scene(tex, &crate::pet::draw::Scene { poses: &shown, nest: None, colony: &[], tools: &t, items: &its }, k, (1500.0, 540.0), false, None).unwrap();
+        });
     }
 }

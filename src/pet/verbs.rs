@@ -40,6 +40,8 @@ pub enum Stand {
     Peek,
     /// Across it, left to right.
     Across,
+    /// At arm's length beside it, both hands on it.
+    Grab,
 }
 
 /// One verb: where it stands, how long it takes and what the body does.
@@ -57,15 +59,17 @@ pub struct Script {
     pub doze: bool,
     /// Leaves a tidy tag on the icon (a costume on the overlay, cleared with everything else).
     pub tag: bool,
+    /// Pulls at the icon, slips and lands on its bottom. The icon stays where it is.
+    pub tug: bool,
 }
 
-const fn s(stand: Stand, dur: f32, hop: f32) -> Script { Script { stand, dur, hop, voice: false, slide: false, doze: false, tag: false } }
+const fn s(stand: Stand, dur: f32, hop: f32) -> Script { Script { stand, dur, hop, voice: false, slide: false, doze: false, tag: false, tug: false } }
 
 pub fn script(sp: Species, c: Class) -> Option<Script> {
     use Class::*; use Species::*; use Stand::*;
     Some(match (sp, c) {
         // frog: playful and sleepy
-        (Frog, Folder) => s(Top, 4.5, 16.0),
+        (Frog, Folder) => Script { tug: true, ..s(Grab, 5.2, 0.0) },
         (Frog, Image) => s(Top, 5.0, 0.0),
         (Frog, Video) => s(Beside, 4.0, 0.0),
         (Frog, Audio) => Script { voice: true, ..s(Beside, 4.5, 6.0) },
@@ -109,11 +113,14 @@ pub fn stem(name: &str, kind: &Kind) -> String {
     match kind { Kind::File(e) if !e.is_empty() => name.strip_suffix(&format!(".{e}")).unwrap_or(name).to_string(), _ => name.to_string() }
 }
 
-/// The bubble: it names the file ("Comfy, this Holiday folder!").
+/// What the frog says on its bottom, the icon still in its place.
+pub fn gave_up(ar: bool) -> String { (if ar { "حسنًا… مكانه هنا أفضل" } else { "Fine. It looks better there." }).into() }
+
+/// The bubble: it names the file ("Come here, Holiday… mine!").
 pub fn line(sp: Species, c: Class, name: &str, ar: bool) -> String {
     use Class::*; use Species::*;
     let (en, a) = match (sp, c) {
-        (Frog, Folder) => ("Comfy, this {n} folder!", "مريح، هذا مجلد «{n}»!"),
+        (Frog, Folder) => ("Come here, {n}… mine!", "تعالَ يا «{n}»… أنت لي!"),
         (Frog, Image) => ("{n}: a lily pad just for me", "«{n}»: ورقة نيلوفر لي وحدي"),
         (Frog, Video) => ("{n}… a pond cinema?", "«{n}»… سينما البركة؟"),
         (Frog, Audio) => ("Croak along with {n}!", "أنقّ مع «{n}»!"),
@@ -176,7 +183,7 @@ mod tests {
         } }
         assert!(script(Species::Frog, Class::Other).is_none() && script(Species::Frog, Class::Folder).is_some());
         // the table from the brief
-        assert!(script(Species::Frog, Class::Folder).unwrap().hop > 0.0, "the frog hops on folders");
+        assert!(script(Species::Frog, Class::Folder).unwrap().tug, "the frog tries to pull a folder away");
         assert_eq!(script(Species::Frog, Class::Image).unwrap().stand, Stand::Top, "the frog sits on images like a lily pad");
         assert!(script(Species::Frog, Class::Audio).unwrap().voice, "the frog croaks at audio");
         assert!(script(Species::Lizard, Class::Image).unwrap().doze, "the lizard basks on images");
@@ -186,7 +193,7 @@ mod tests {
         assert!(script(Species::Penguin, Class::Video).unwrap().slide, "the penguin slides across videos");
         assert_eq!(script(Species::Penguin, Class::Folder).unwrap().stand, Stand::Peek, "the penguin peeks into folders");
         assert!(script(Species::Penguin, Class::Doc).unwrap().tag, "the penguin tidies documents");
-        assert_eq!(line(Species::Frog, Class::Folder, "Holiday", false), "Comfy, this Holiday folder!");
+        assert_eq!(line(Species::Frog, Class::Folder, "Holiday", false), "Come here, Holiday… mine!");
     }
 
     #[test]

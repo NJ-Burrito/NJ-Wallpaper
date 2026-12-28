@@ -129,7 +129,7 @@ fn the_flipper_holds_the_pen_and_the_net_in_every_heading() {
     let u = 120.0 / 280.0 * k; // screen pixels per art unit
     let size = (w as f32, h as f32);
     let (x, y) = (400.0f32, 400.0f32);
-    // pen offsets from the pet's feet that the flipper reaches from the shoulder (art (158, 108)): to the right, to the left, down at the foot
+    // pen offsets from the pet's feet that the flipper reaches from the shoulder (art (154, 108)): to the right, to the left, down at the foot
     let cases: [(&str, f32, (f32, f32)); 6] = [("front, pen right", FRAC_PI_2, (46.0, -6.0)), ("front, pen left", FRAC_PI_2, (-46.0, -6.0)), ("back, pen right", -FRAC_PI_2, (46.0, -6.0)),
         ("side right, pen ahead", 0.0, (30.0, -26.0)), ("side left, pen ahead", std::f32::consts::PI, (-30.0, -26.0)), ("front, pen low at the side", FRAC_PI_2, (40.0, -4.0))];
     for (name, heading, off) in cases {
@@ -150,7 +150,7 @@ fn the_flipper_holds_the_pen_and_the_net_in_every_heading() {
         // the pen's cap and tip are red, within a few pixels of the tip it was asked to write at
         assert!(near((0xFF, 0x00, 0x00), tip, 5.0 * k) > 8, "{name}: the pen's tip is not at {tip:?}");
         // the flipper is painted (the body's blue, flat) right beside the pen: its grip is within a pen's grip of the tip
-        assert!(near((0x5B, 0x74, 0xA8), tip, 21.0 * k) > 30, "{name}: no flipper at the pen ({})", near((0x5B, 0x74, 0xA8), tip, 21.0 * k));
+        assert!(near((0x44, 0x55, 0x7E), tip, 21.0 * k) > 30, "{name}: no flipper at the pen ({})", near((0x44, 0x55, 0x7E), tip, 21.0 * k));
         // and the dark underside shade of the flipper
         assert!(near((0x2B, 0x3A, 0x55), tip, 30.0 * k) > 15, "{name}: no shaded underside on the flipper");
         let _ = u;
@@ -161,5 +161,5 @@ fn the_flipper_holds_the_pen_and_the_net_in_every_heading() {
     let (raw, _) = render(w, h, &|painter, tex| { painter.draw_scene(tex, &Scene { poses: &[pose.clone()], nest: None, colony: &[], tools: &Tools::default(), items: &[] }, k, size, false, None).unwrap(); });
     let count = |c: (u8, u8, u8), r: (usize, usize, usize, usize)| (r.1..r.3).flat_map(|j| (r.0..r.2).map(move |i| (i, j))).filter(|&(i, j)| { let q = &raw[(j * w as usize + i) * 4..][..4]; q[3] == 255 && (q[2] as i32 - c.0 as i32).abs() <= 6 && (q[1] as i32 - c.1 as i32).abs() <= 6 && (q[0] as i32 - c.2 as i32).abs() <= 6 }).count();
     assert!(count((0x7A, 0x5A, 0x32), (400, 330, 520, 400)) > 40, "the pole is not painted between the penguin and the hoop");
-    assert!(count((0x5B, 0x74, 0xA8), (395, 340, 460, 400)) > 40, "no flipper holding the pole");
+    assert!(count((0x44, 0x55, 0x7E), (395, 340, 460, 400)) > 40, "no flipper holding the pole");
 }

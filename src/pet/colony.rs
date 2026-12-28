@@ -32,7 +32,9 @@ pub const GREET_EVERY: f32 = 70.0;
 
 /// What a pet knows of a mate: where it is, whether it is up and free (not carried or falling), how it feels and how hungry it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Mate { pub slot: u8, pub x: f32, pub y: f32, pub awake: bool, pub free: bool, pub feel: Feel, pub hunger: f32 }
+pub struct Mate { pub slot: u8, pub species: Species, pub x: f32, pub y: f32, pub awake: bool, pub free: bool, pub feel: Feel, pub hunger: f32,
+    /// Where its home is, when it has one.
+    pub home: Option<(f32, f32)> }
 
 /// How two pets go about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,11 +47,19 @@ pub enum Bond {
     Bed,
     /// Moves off from a mate.
     Away,
+    /// The cricket plays for a friend; the friend covers its ears, then bobs along.
+    Serenade, Listen,
+    /// The cricket sits down on the lizard's rock; the lizard looks at it.
+    Perch, Stare,
+    /// The frog kicks a ball to the penguin; the penguin kicks air.
+    Ball, Fumble,
 }
 
 /// A note one pet leaves for another; the host carries it between frames.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Mail { Hello, Shoo, Gift((f32, f32)) }
+pub enum Mail { Hello, Shoo, Gift((f32, f32)),
+    /// A tune begins; somebody sits on your rock; the owner of the rock is looking; a ball comes your way.
+    Song, Perched, Glare, Pass }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Msg { pub to: u8, pub from: u8, pub mail: Mail }
@@ -271,7 +281,7 @@ mod tests {
         let mut same = px; tint_bgra(&mut same, 0); assert_eq!(same, px, "slot 0 is untouched");
     }
 
-    fn mate(slot: u8, x: f32, y: f32) -> Mate { Mate { slot, x, y, awake: true, free: true, feel: Feel::Content, hunger: 0.0 } }
+    fn mate(slot: u8, x: f32, y: f32) -> Mate { Mate { slot, species: Species::Frog, home: None, x, y, awake: true, free: true, feel: Feel::Content, hunger: 0.0 } }
 
     /// How often each personality does what, over many dice (never one lucky seed): the kinder pet reaches out most and never shoos, the
     /// grumpy one shoos a mate that stands too close and almost never reaches out.

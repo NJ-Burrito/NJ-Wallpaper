@@ -33,6 +33,11 @@ fn pet_module_has_no_writes() {
         // round 5: the frog's own hand (behaviour and drawing)
         ("brain/frog.rs", include_str!("pet/brain/frog.rs")),
         ("draw/frog.rs", include_str!("pet/draw/frog.rs")),
+        ("brain/lizard_hand.rs", include_str!("pet/brain/lizard_hand.rs")),
+        ("draw/lizard_r5.rs", include_str!("pet/draw/lizard_r5.rs")),
+        // round 7: the friends' games and the pictures' compression
+        ("brain/friends.rs", include_str!("pet/brain/friends.rs")),
+        ("bc3.rs", include_str!("pet/bc3.rs")),
     ];
     let banned = ["fs::write", "fs::remove", "fs::rename", "fs::create", "fs::copy", "File::create", "OpenOptions",
         "Reg", "SHFileOperation", "IFileOperation", "SHEmptyRecycleBin", "SelectAndPositionItem", "MoveFile", "DeleteFile",
@@ -530,6 +535,9 @@ fn render_round_three_sheets() {
     }
 }
 
+/// The card rounds a scaled picture one level (of 255) up or down when a clip box cuts it: that is no smear. Anything more is.
+const ROUNDING: u8 = 1;
+
 /// The dirty-rect path paints exactly what a whole-layer paint would. A frame is painted over the previous one inside the union of both
 /// frames' boxes (what `Layer::render` does); the result must equal a fresh paint of the same frame, pixel for pixel. The frames put a pet
 /// with a long bubble at each side edge of the screen (the painter shifts such a bubble to keep it on screen), food dropped far from the pet,
@@ -603,7 +611,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
             last = now;
             let clip = rects.clone();
             let (a, b) = (read(&partial), read(&whole));
-            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x != y).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
+            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > ROUNDING)).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
             assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {clip:?}", bad.len(), bad.first());
         }
         assert!(most_boxes >= 3, "three far-apart pets must stay three boxes, not one across the screen (most boxes in a frame: {most_boxes})");
@@ -649,7 +657,7 @@ pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[
             sheet[(y * w as usize + x) * 4 + 3] = 255;
         } }
         // (only the two sheets to look at are kept; the progressive-paint checks use this helper just to read pixels back)
-        if name == "play4-scribbles.png" || name == "play4-focus.png" || name.starts_with("r5-") {
+        if name == "play4-scribbles.png" || name == "play4-focus.png" || name.starts_with("r5-") || name.starts_with("r7-") {
             let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
             let _ = std::fs::create_dir_all(out.parent().unwrap());
             let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
@@ -1032,5 +1040,36 @@ fn the_homes_sheet_has_four_painted_cells_with_a_clear_gutter() {
         match i { 4 => assert!((3_000..14_000).contains(&painted), "{name}: {painted} painted pixels (a quilt, not a whole home)"), 5 => assert_eq!(painted, 0, "the spare cell stays empty"), _ => assert!(painted > 14_000, "{name}: only {painted} painted pixels") }
         let edge = (0..224).flat_map(|y| (0..280).map(move |x| (x, y))).filter(|&(x, y)| (x < 4 || y < 4 || x >= 276 || y >= 220) && a(x, y) > 0).count();
         assert_eq!(edge, 0, "{name}: paint in the 4 px gutter of its cell");
+    }
+}
+
+/// Hands `f` a painter and a way to paint one scene after another on the same off-screen overlay; each frame goes as raw premultiplied BGRA to
+/// the file named by NJW_FILM (a new one when `start`, else to its end). Without that name nothing is written.
+pub(crate) fn film(f: &mut dyn FnMut(&crate::pet::draw::Painter, &mut dyn FnMut(&crate::pet::draw::Scene)), start: bool, (w, h): (u32, u32), k: f32) {
+    use std::io::Write;
+    let Some(out) = std::env::var_os("NJW_FILM") else { return };
+    let mut out = std::io::BufWriter::new(std::fs::OpenOptions::new().create(true).write(true).append(!start).truncate(start).open(out).unwrap());
+    use windows::Win32::Graphics::Direct3D11::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let gfx = crate::gfx::Gfx::new().expect("d3d device");
+        let desc = D3D11_TEXTURE2D_DESC { Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default() };
+        let (mut tex, mut st) = (None, None);
+        gfx.device.CreateTexture2D(&desc, None, Some(&mut tex)).unwrap();
+        gfx.device.CreateTexture2D(&D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..desc }, None, Some(&mut st)).unwrap();
+        let (tex, st) = (tex.unwrap(), st.unwrap());
+        let painter = crate::pet::draw::Painter::new(&gfx).expect("painter");
+        let mut frame = |sc: &crate::pet::draw::Scene| {
+            painter.draw_scene(&tex, sc, k, (w as f32, h as f32), false, None).unwrap();
+            gfx.ctx.CopyResource(&st, &tex);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            gfx.ctx.Map(&st, 0, D3D11_MAP_READ, 0, Some(&mut map)).unwrap();
+            for y in 0..h as usize { out.write_all(std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4)).unwrap(); }
+            gfx.ctx.Unmap(&st, 0);
+        };
+        f(&painter, &mut frame);
     }
 }

@@ -207,8 +207,8 @@ pub struct PetCfg {
     pub floor: bool,
     /// Ignores the mouse: no click, no picking up (the cursor chase and the eyes still work).
     pub click_through: bool,
-    /// How many pets (1-3, all the same animal).
-    pub count: u8,
+    /// How many pets (1-3), and whether the others are different animals (friends) or the same one (a family).
+    pub count: u8, pub mixed: bool,
     /// Moods and reactions: it gets happy, annoyed, angry or dizzy by how it is treated, and shows hunger.
     pub moods: bool,
     /// Walks over the desktop icons (on a layer above them) instead of behind them.
@@ -225,7 +225,7 @@ pub struct PetCfg {
 impl Default for PetCfg {
     fn default() -> Self {
         PetCfg { enabled: true, bubbles: true, hunt: true, kind: PetKind::Auto, sound: true, volume: 35, size: 100, energy: 100,
-            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, moods: true,
+            eat: Freq::Normal, talk: Freq::Normal, night_sleep: true, floor: false, click_through: false, count: 1, mixed: true, moods: true,
             over_icons: true, tools: true, mischief: 50, toy: 0 }
     }
 }
