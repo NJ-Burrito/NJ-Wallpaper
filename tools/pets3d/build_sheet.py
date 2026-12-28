@@ -29,8 +29,9 @@ for f in files:
 bad = [(r, c) for r in range(rows) for c in range(cols) for e in [sheet[r*CELL:(r+1)*CELL, c*CELL:(c+1)*CELL, 3]] if max(e[:4].max(), e[-4:].max(), e[:, :4].max(), e[:, -4:].max())]
 assert not bad, f'poses touch the edge of their cell (row, heading): {bad}'
 Image.fromarray(sheet).save(out/f'{pet}.png', optimize=True); print(pet, rows, 'rows')
+U = CELL/280
 if pet == 'frog':   # each rump cheek is a soft round piece of the idle picture, so it can be stretched over the body
-    U = CELL/280; ch = np.zeros((2*CELL, 8*CELL, 4), np.uint8); yy, xx = np.mgrid[0:CELL, 0:CELL]+.5
+    ch = np.zeros((2*CELL, 8*CELL, 4), np.uint8); yy, xx = np.mgrid[0:CELL, 0:CELL]+.5
     for c in range(8):
         t = math.radians(45*c)
         for i, ax in enumerate((-15.4, 15.4)):
