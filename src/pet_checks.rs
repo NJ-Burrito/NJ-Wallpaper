@@ -530,6 +530,9 @@ fn render_round_three_sheets() {
     }
 }
 
+/// The card rounds a scaled picture one level (of 255) up or down when a clip box cuts it: that is no smear. Anything more is.
+const ROUNDING: u8 = 1;
+
 /// The dirty-rect path paints exactly what a whole-layer paint would. A frame is painted over the previous one inside the union of both
 /// frames' boxes (what `Layer::render` does); the result must equal a fresh paint of the same frame, pixel for pixel. The frames put a pet
 /// with a long bubble at each side edge of the screen (the painter shifts such a bubble to keep it on screen), food dropped far from the pet,
@@ -603,7 +606,7 @@ fn a_dirty_rect_paint_equals_a_whole_paint() {
             last = now;
             let clip = rects.clone();
             let (a, b) = (read(&partial), read(&whole));
-            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x != y).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
+            let bad = a.chunks(4).zip(b.chunks(4)).enumerate().filter(|(_, (x, y))| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > ROUNDING)).map(|(i, _)| ((i % w as usize) as i32, (i / w as usize) as i32)).collect::<Vec<_>>();
             assert!(bad.is_empty(), "frame {n}: {} pixels differ between the dirty-rect paint and a whole paint, first at {:?}, boxes {clip:?}", bad.len(), bad.first());
         }
         assert!(most_boxes >= 3, "three far-apart pets must stay three boxes, not one across the screen (most boxes in a frame: {most_boxes})");
@@ -649,7 +652,7 @@ pub(crate) fn render_png(name: &str, (w, h): (u32, u32), bg: [u32; 3], icons: &[
             sheet[(y * w as usize + x) * 4 + 3] = 255;
         } }
         // (only the two sheets to look at are kept; the progressive-paint checks use this helper just to read pixels back)
-        if name == "play4-scribbles.png" || name == "play4-focus.png" || name.starts_with("r5-") {
+        if name == "play4-scribbles.png" || name == "play4-focus.png" || name.starts_with("r5-") || name.starts_with("r7-") {
             let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("measurements").join("ui").join(name);
             let _ = std::fs::create_dir_all(out.parent().unwrap());
             let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();

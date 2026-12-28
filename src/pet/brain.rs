@@ -456,6 +456,8 @@ pub enum Anim {
     Held,
     /// Cricket chirping.
     Chirp,
+    /// The frog pulls at an icon with both hands, slips and lands on its bottom (`tug_stage` of `Pose::t`).
+    Tug,
 }
 
 /// An eating animation in progress: `t` seconds in, aimed at `target`.
@@ -506,6 +508,14 @@ pub struct Pose {
     pub prop: Option<PropPose>, pub lure: Option<Lure>, pub gear: Option<Gear>, pub cut: Option<[f32; 4]>,
     /// Round 5: which pet of the colony this is (0 main, 1 kinder and brighter, 2 grumpier and dimmer): the painter tints by it.
     pub slot: u8,
+    /// Where a leap is: 0..1 gathering, 1..2 in the air, 2..3 landing; below 0 when it does not leap (smooth in-between frames).
+    pub hop: f32,
+}
+
+/// The tug at an icon, `t` seconds in: 0 takes hold, 1 pulls, 2 slips, 3 sits there; and how far through that stage it is.
+pub fn tug_stage(t: f32) -> (u8, f32) {
+    const ENDS: [f32; 3] = [0.6, 2.4, 2.75];
+    if t < ENDS[0] { (0, t / ENDS[0]) } else if t < ENDS[1] { (1, (t - ENDS[0]) / (ENDS[1] - ENDS[0])) } else if t < ENDS[2] { (2, (t - ENDS[1]) / (ENDS[2] - ENDS[1])) } else { (3, 1.0) }
 }
 
 impl Pose {
@@ -513,7 +523,7 @@ impl Pose {
     pub fn at_rest(sp: Species) -> Pose {
         Pose { species: sp, x: 0.0, y: 0.0, lift: 0.0, heading: 0.5, squash: 0.0, anim: Anim::Idle, t: 0.0, cycle: 1.0, look: Some((0.6, 0.3)),
             eat: None, bubble: None, zz: false, cap: false, dig: false, fly: None, scale: 1.0,
-            feel: Feel::Content, face: Face::Plain, hunger: 0.0, cheeks: [0.0; 2], fx: 0.0, prop: None, lure: None, gear: None, cut: None, slot: 0 }
+            feel: Feel::Content, face: Face::Plain, hunger: 0.0, cheeks: [0.0; 2], fx: 0.0, prop: None, lure: None, gear: None, cut: None, slot: 0, hop: -1.0 }
     }
 }
 
@@ -538,6 +548,8 @@ pub struct Pet {
     rng: u32,
     // movement state
     moving: bool, frozen: bool, slide: bool, burst: i32,
+    /// Pulling at an icon (`Anim::Tug`).
+    tug: bool,
     // held and falling
     grab_off: (f32, f32), vy: f32,
     /// Seconds since the last hard landing (drives the damped wobble).
@@ -571,7 +583,7 @@ impl Pet {
         Pet { species: Species::Frog, slot: 0, soc: social::Social::new(), x: w * 0.5, y: h * 0.6, heading: 0.6, lift: 0.0, squash: 0.0, cycle: 0.0, breath: 0.0,
             hop: Hop::Crouch, ht: 0.0, act: Act::Rest(2.0), t: 0.0, hunger: 0.0,
             bubble: None, eat_target: None, eat_as: EatKind::Swallow, fly: None, hunt_cool: 0.0, blink: 3.0, bin_was_full: false, dig: false, rng: seed | 1,
-            moving: false, frozen: false, slide: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
+            moving: false, frozen: false, slide: false, tug: false, burst: -1, grab_off: (0.0, 0.0), vy: 0.0, settle: 10.0, chirp: 0.0, did_sfx: false,
             sfx: Vec::new(), cur: Anim::Idle,
             v: 0.0, clicks: Vec::new(), dizzy: 0.0, held_t: 0.0, shake: Shake::new(), shaken: false, feel_prev: Feel::Content, mood_cool: 0.0,
             moods_on: true, was_hungry: false, clock: 0.0, jig: [(0.0, 0.0); 2], wig: 4.0, later: Vec::new(),
@@ -1064,9 +1076,23 @@ impl Pet {
                 Hop::Land => if self.ht < LAND_S + 0.06 { Anim::Land } else { Anim::Idle },
                 _ => Anim::Idle,
             },
+            Act::Do { goal: Goal::Verb(_), .. } if self.tug => Anim::Tug,
             Act::Do { .. } => if self.eat_target.is_some() { Anim::Eat(kind) } else if self.slide { Anim::Slide }
                 else if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.lift > 1.0 { Anim::Air } else if self.moving { Anim::Walk } else { Anim::Idle },
             Act::Rest(_) => if self.chirp > 0.0 && self.species == Species::Cricket { Anim::Chirp } else if self.moving { Anim::Walk } else { Anim::Idle },
+        }
+    }
+
+    /// `Pose::hop` of a leaping animal.
+    fn hop_phase(&self) -> f32 {
+        match self.act {
+            Act::Jump => { let u = (self.t - CROUCH_S) / (8.0 * JUMP / G).sqrt(); if u < 0.0 { (self.t / CROUCH_S).clamp(0.0, 0.999) } else { 1.0 + u.min(0.999) } }
+            Act::Travel { .. } if matches!(self.species.body().gait, Gait::Leap { .. }) && !self.moving && !self.frozen => match self.hop {
+                Hop::Crouch => (self.ht / CROUCH_S).clamp(0.0, 0.999),
+                Hop::Air { dur, .. } => 1.0 + (self.ht / dur).clamp(0.0, 0.999),
+                Hop::Land => if self.ht < LAND_S + 0.06 { 2.0 + self.ht / (LAND_S + 0.06) } else { -1.0 },
+            },
+            _ => -1.0,
         }
     }
 
@@ -1097,7 +1123,7 @@ impl Pet {
             bubble: self.bubble.as_ref().map(|b| b.0.clone()), zz: asleep, cap: matches!(mood, Mood::Tired | Mood::Asleep),
             dig: self.dig, fly: self.fly, scale: w.scale,
             feel, face, hunger: self.hunger, cheeks: [self.jig[0].0, self.jig[1].0], fx: self.clock,
-            prop: self.extra_pose().0, lure: self.extra_pose().1, gear: self.extra_pose().2, cut: self.extra_pose().3, slot: self.slot }
+            prop: self.extra_pose().0, lure: self.extra_pose().1, gear: self.extra_pose().2, cut: self.extra_pose().3, slot: self.slot, hop: self.hop_phase() }
     }
 
     /// True when nothing moves but blinking: the app can draw at 10 fps.

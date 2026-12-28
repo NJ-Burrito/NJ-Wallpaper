@@ -45,8 +45,10 @@ def frog(P, name='frog', pupils=True, lids=0):
         k.ball((0, y*s, float(np.polyval(MIDZ, t))), (w/s, .13, h), 'body')
     for x in (-1, 1):
         M = lambda p: (p[0]*x, p[1], p[2])
+        k.ball(M((.17, -.42, .25)), (.21, .17, .21), 'body')   # the rump cheeks: the app makes them jiggle
         k.ball(M((.29, .43, .40)), (.195, .195, .17), 'body')
-        k.limb(*curve([M(P['hip']), M(P['knee']), M(P['ankle']), M(P['foot'])], [.25, .185, .105, .09]), 'limb'); hand(k, P['foot'], P['hang'], 4, .31, .036, .080, x, 42, True)
+        k.limb(*curve([M(P['hip']), M(P['knee']), M(P['ankle']), M(P['foot'])], [.25, .185, .105, .09]), 'limb'); hand(k, P['foot'], P['hang'], 4, .31, .036, .080, x, 42, P.get('hback', True))
+        if x == 1 and P.get('noarm'): k.limb([M(P['sho']), M(P['elb'])], [.17, .125], 'limb'); continue   # the app draws this forearm, holding the pen
         k.limb(*curve([M(P['sho']), M(P['elb']), M(P['wri'])], [.17, .125, .085]), 'limb'); hand(k, P['wri'], P['hand'], 4, .28, .034, .076, x, 45)
     o = k.mesh(name, .0125, 16); k.paint(o, ['body', 'limb', 'pad']); obj(o, sk)
     for x in (-1, 1):
@@ -57,6 +59,9 @@ def frog(P, name='frog', pupils=True, lids=0):
             j = bpy.data.objects.new(f'lash{x}', q); S.collection.objects.link(j); q.materials.append(pu); continue
         if pupils:
             d = Vector((P['pupil'][0], P['pupil'][1], 1)).normalized(); ball(f'pupil{x}', c+d*.062, (.138, .138, .108), pu); ball(f'glint{x}', c+d*.166+Vector((-.045, .046, -.006)), .034, gl); ball(f'glintb{x}', c+d*.166+Vector((.045, -.045, -.006)), .015, gl)
+    if P.get('mouth'):   # open wide: a red mouth at the snout, where the tongue starts
+        m = Mat('gape'); m.b.inputs['Base Color'].default_value = srgb('d2324a'); m.b.inputs['Roughness'].default_value = .35; e = Mat('gape in'); e.b.inputs['Base Color'].default_value = srgb('b0284a')
+        ball('gape', (0, .60, .40), (.17, .12, .08), m.m); ball('gape in', (0, .635, .455), (.105, .055, .04), e.m)
     for x in (-1, 1):   # nostrils
         hit = S.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((.055*x, .53, 3)), Vector((0, 0, -1))); ball(f'nose{x}', hit[1], (.014, .02, .008), pu, seg=16)
     return o
@@ -66,3 +71,15 @@ CROUCH = dict(IDLE, sq=.90, hip=(.34, -.30, .2), knee=(.76, .0, .22), ankle=(.56
 LAUNCH = dict(AIR, sq=1.06, hip=(.26, -.44, .24), knee=(.40, -.74, .25), ankle=(.32, -.82, .2), foot=(.42, -.92, .12), sho=(.32, .22, .24), elb=(.52, .44, .24), wri=(.50, .74, .22), hand=8, breath=0)
 LAND = dict(IDLE, sq=.92, elb=(.68, .16, .16), wri=(.78, .44, .06), knee=(.78, -.10, .22), foot=(.80, -.62, .05), pupil=(0, .3), breath=.6)
 IDLE['breath'] = 0; AIR['breath'] = 0; IN = dict(IDLE, breath=1)
+
+# ---- the app's sheet: one row per pose, in the order of `row_of` in src/pet/draw.rs. The body stays put (no `sq`): the app squashes it live.
+def flat(P, **kw): return dict(P, sq=1, breath=0, **kw)
+_i, _c, _l, _a, _d = (flat(P) for P in (IDLE, CROUCH, LAUNCH, AIR, LAND))
+SLEEP = dict(_i, knee=(.66, -.10, .22), foot=(.66, -.60, .05), elb=(.56, .16, .15), wri=(.46, .46, .06), hand=-8)
+GRAB = dict(_c, sho=(.30, .24, .22), elb=(.52, .48, .22), wri=(.24, .80, .16), hand=-6)
+PULL = dict(_l, hip=(.32, -.32, .2), knee=(.70, -.24, .24), ankle=(.62, -.56, .12), foot=(.80, -.72, .05), hang=40, sho=(.28, .28, .22), elb=(.36, .58, .22), wri=(.20, .88, .18), hand=-4)
+SIT = dict(_i, hip=(.34, -.30, .22), knee=(.70, -.06, .26), ankle=(.78, .22, .14), foot=(.86, .44, .07), hang=24, hback=False, sho=(.34, .10, .2), elb=(.66, -.10, .16), wri=(.70, -.42, .06), hand=150)
+SHEET = [('idle', _i), ('crouch', _c), ('launch', _l), ('air', _a), ('land', _d), ('mouth', dict(_i, mouth=1)), ('idle-crouch', between(_i, _c, .5)), ('crouch-launch', between(_c, _l, .5)),
+         ('launch-air', between(_l, _a, .5)), ('air-land', between(_a, _d, .5)), ('land-idle', between(_d, _i, .5)), ('sleep', SLEEP), ('grab', GRAB), ('pull', PULL), ('sit', SIT), ('hold', dict(_i, noarm=1))]
+PET, WIDE_CELL = 'frog', 3.1   # an art unit of the app is 0.903 of a hundredth of the model
+def draw(n, P): frog(P, pupils=False, lids=n == 'sleep')

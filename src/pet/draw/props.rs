@@ -21,7 +21,7 @@ pub fn nests_of<'s>(s: &'s Scene) -> impl Iterator<Item = (u8, NestDraw)> + 's {
 /// How much bigger than its sheet cell (2 art px a unit) each home is drawn, so that the animal asleep on it fits with room round it: a
 /// top-down frog is about 100 units across, a lizard 130 long, a curled cricket 60. The drawing scales about the spot the animal rests on.
 pub fn home_scale(sp: Species) -> f32 {
-    match sp { Species::Frog => 1.55, Species::Cricket => 1.3, Species::Lizard => 1.5, Species::Penguin => 1.0 }
+    match sp { Species::Frog => 1.7, Species::Cricket => 1.3, Species::Lizard => 1.5, Species::Penguin => 1.0 }
 }
 
 /// An overlay pixel rectangle (left, top, right, bottom).
@@ -36,7 +36,10 @@ pub fn pose_bbox(p: &Pose, k: f32, size: (f32, f32)) -> Rect4 {
     let kp = k * p.scale;
     let talk = p.bubble.is_some() || p.eat.is_some() || p.face != crate::pet::brain::Face::Plain;
     let reach = (p.species.body().top + p.species.max_lift()) * kp;
-    let (hw, up, down) = if talk { (160.0 * kp, reach + 50.0 * k, 70.0 * kp) } else { (90.0 * kp, reach + 24.0 * k, 50.0 * kp) };
+    // an animal seen from above can stretch its legs to the edge of its sprite, whichever way it is turned
+    let a = super::art(p.species);
+    let low = if a.stand { 50.0 } else { a.size * 0.5 + 6.0 };
+    let (hw, up, down) = if talk { (160.0 * kp, reach + 50.0 * k, low.max(70.0) * kp) } else { (90.0 * kp, reach + 24.0 * k, low * kp) };
     let body = clip_to(((p.x - hw).floor() as i32, (p.y - up).floor() as i32, (p.x + hw).ceil() as i32, (p.y + down).ceil() as i32), size);
     let Some(t) = &p.bubble else { return body };
     // The bubble is as wide as its text (up to 240 units, then it wraps), about 17 units per line (rounded up here), and sits 12 units above
@@ -221,7 +224,7 @@ impl Painter {
             for p in s.poses { r = r.and(self.overlay(p, k, size, ar)); }
             for p in s.poses {
                 if let Some(g) = p.gear { self.gear(&g, p, k); }
-                else if let (Species::Frog, Some(l)) = (p.species, p.lure) { self.frog_hold_hand(&l, p, k); }
+                else if let (Species::Frog, Some(_)) = (p.species, p.lure) { self.frog_hold_hand(p, k); }
                 else if p.species == Species::Lizard && p.lure.is_some() { self.lizard_marker(0, p, k); } // the foot on the thread
             }
             if let Some(w) = s.tools.wipe { self.wipe(w, size, k); }

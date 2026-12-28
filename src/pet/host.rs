@@ -428,7 +428,7 @@ impl Host {
 
     /// The pets curl up on the overlay (the wallpaper is paused): closed eyes, "z z", no bubble, no tools in hand.
     pub fn asleep_poses(&mut self) {
-        for p in &mut self.poses { p.look = None; p.zz = true; p.bubble = None; p.eat = None; p.lift = 0.0; p.squash = 0.0; p.anim = super::brain::Anim::Idle; p.gear = None; p.prop = None; p.lure = None; p.cut = None; }
+        for p in &mut self.poses { p.look = None; p.zz = true; p.bubble = None; p.eat = None; p.lift = 0.0; p.squash = 0.0; p.anim = super::brain::Anim::Idle; p.gear = None; p.hop = -1.0; p.prop = None; p.lure = None; p.cut = None; }
         self.ordered = self.poses.clone();
         self.ordered.sort_by(|a, b| a.y.total_cmp(&b.y));
     }
@@ -461,12 +461,12 @@ pub fn pose_sig(p: &Pose) -> Vec<i64> {
     use super::brain::{Anim, Face};
     let q = |v: f32, m: f32| (v * m).round() as i64;
     let marks = !matches!(p.face, Face::Plain | Face::Sated);
-    let anim = match p.anim { Anim::Idle => 0, Anim::Walk => 1, Anim::Crouch => 2, Anim::Launch => 3, Anim::Air => 4, Anim::Land => 5, Anim::Slide => 6, Anim::Held => 7, Anim::Chirp => 8, Anim::Eat(k) => 10 + k as i64 };
-    let moving = matches!(p.anim, Anim::Walk | Anim::Held | Anim::Slide | Anim::Eat(_) | Anim::Chirp);
+    let anim = match p.anim { Anim::Idle => 0, Anim::Walk => 1, Anim::Crouch => 2, Anim::Launch => 3, Anim::Air => 4, Anim::Land => 5, Anim::Slide => 6, Anim::Held => 7, Anim::Chirp => 8, Anim::Tug => 9, Anim::Eat(k) => 10 + k as i64 };
+    let moving = matches!(p.anim, Anim::Walk | Anim::Held | Anim::Slide | Anim::Eat(_) | Anim::Chirp | Anim::Tug);
     let bub = p.bubble.as_ref().map_or(0, |b| { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); b.hash(&mut h); (h.finish() >> 8) as i64 | 1 });
     let opt = |o: Option<(f32, f32)>| o.map_or([i64::MIN; 2], |(a, b)| [q(a, 2.0), q(b, 2.0)]);
     let mut v = vec![q(p.x, 2.0), q(p.y, 2.0), q(p.lift, 2.0), q(p.heading, 30.0), q(p.squash, 20.0), anim, p.face as i64, p.feel as i64, p.slot as i64, p.zz as i64, p.cap as i64, p.dig as i64, bub,
-        q(p.cheeks[0], 10.0), q(p.cheeks[1], 10.0), q(p.scale, 100.0), p.cut.is_some() as i64];
+        q(p.cheeks[0], 10.0), q(p.cheeks[1], 10.0), q(p.scale, 100.0), p.cut.is_some() as i64, q(p.hop, 12.0)];
     v.extend(opt(p.look.map(|l| (l.0 * 8.0, l.1 * 8.0))));
     v.extend(opt(p.fly));
     if moving { v.push(q(p.cycle, 10.0)); v.push(q(p.t, 16.0)); }

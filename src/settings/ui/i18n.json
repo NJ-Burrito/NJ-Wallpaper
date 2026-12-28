@@ -325,6 +325,7 @@
   "pv_actions_slide": {"en": "Belly slide", "ar": "ينزلق على بطنه"},
   "pv_actions_held": {"en": "Picked up", "ar": "محمول"},
   "pv_actions_chirp": {"en": "Chirping", "ar": "يصرّ"},
+  "pv_actions_tug": {"en": "Pulling an icon", "ar": "يشدّ أيقونة"},
   "pv_actions_sleep": {"en": "Sleeping", "ar": "نائم"},
   "pv_moods_plain": {"en": "Plain", "ar": "عادي"},
   "pv_moods_sated": {"en": "Full", "ar": "شبعان"},
